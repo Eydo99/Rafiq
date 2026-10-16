@@ -93,7 +93,7 @@ jobs:
     steps:
       - name: Verify all jobs succeeded
         run: |
-          if [[ "${{ needs.backend.result }}" != "success"]]; then 
+          if [[ "${{ needs.backend.result }}" != "success"]]; then
             echo "A required job did not succeed."
             exit 1
           fi
