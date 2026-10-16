@@ -87,12 +87,13 @@ jobs:
   ci-gate:
     name: CI gate
     if: always()
-    needs: [backend,]#add frontend to the list after initializing it
+    needs: [backend,] #add frontend to the list after initializing it
     runs-on: ubuntu-latest
+    #add "${{ needs.frontend.result }}" != "success" to thr run list after initializing the frontend
     steps:
       - name: Verify all jobs succeeded
         run: |
-          if [[ "${{ needs.backend.result }}" != "success" || "${{ needs.frontend.result }}" != "success" ]]; then
+          if [[ "${{ needs.backend.result }}" != "success"]]; then 
             echo "A required job did not succeed."
             exit 1
           fi
