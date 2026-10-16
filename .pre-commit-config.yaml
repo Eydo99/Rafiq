@@ -1,0 +1,34 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0        # check for the latest tag
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  # Backend: Java formatting (google-java-format), auto-fixes files
+  - repo: https://github.com/macisamuele/language-formatters-pre-commit-hooks
+    rev: v2.14.0       # check for the latest tag
+    hooks:
+      - id: pretty-format-java
+        args: [--autofix]
+        files: ^backend/.*\.java$
+
+  # Frontend: Prettier + ESLint run from the frontend/ folder
+  # (uses the versions pinned in frontend/package.json, so run `npm ci` once first)
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: bash -c 'cd frontend && npx --no-install prettier --write "${@#frontend/}"' --
+        language: system
+        files: ^frontend/.*\.(js|jsx|ts|tsx|css|json|md)$
+      - id: eslint
+        name: eslint
+        entry: bash -c 'cd frontend && npx --no-install eslint --fix "${@#frontend/}"' --
+        language: system
+        files: ^frontend/.*\.(js|jsx|ts|tsx)$
