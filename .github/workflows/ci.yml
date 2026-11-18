@@ -55,47 +55,45 @@ jobs:
       - name: Build and test
         run: ./mvnw -B verify      # compiles, runs unit + integration tests
 
-#commented until frontend is initialized
 
-#  frontend:
-#    name: Frontend (React)
-#    runs-on: ubuntu-latest
-#    defaults:
-#      run:
-#        working-directory: frontend
-#    steps:
-#      - uses: actions/checkout@v4
-#      - uses: actions/setup-node@v4
-#        with:
-#          node-version: "22"
-#          cache: npm
-#          cache-dependency-path: frontend/package-lock.json
-#      - name: Install
-#        run: npm ci
-#      - name: Lint
-#        run: npx eslint .
-#      - name: Format check
-#        run: npx prettier --check .
-#      - name: Tests
-#        run: npm test -- --watchAll=false   # for Vitest use: npm test -- --run
-#        env:
-#          CI: "true"
-#      - name: Build
-#        run: npm run build
+
+  frontend:
+    name: Frontend (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npx eslint .
+      - name: Format check
+        run: npx prettier --check .
+      - name: Tests
+        run: npm test -- --watchAll=false   # for Vitest use: npm test -- --run
+        env:
+          CI: "true"
+      - name: Build
+        run: npm run build
 
   # One single check to require in branch protection.
   # It fails if any job above failed, was cancelled, or was skipped.
   ci-gate:
     name: CI gate
     if: always()
-    needs: [backend] #add frontend to the list after initializing it
+    needs: [ backend, frontend ]
     runs-on: ubuntu-latest
-    #add "${{ needs.frontend.result }}" != "success" to thr run list after initializing the frontend
-    #          if [[ "${{ needs.backend.result }}" != "success" || "${{ needs.frontend.result }}" != "success" ]]; then
     steps:
       - name: Verify all jobs succeeded
         run: |
-          if [[ "${{ needs.backend.result }}" != "success" ]]; then
+          if [[ "${{ needs.backend.result }}" != "success" || "${{ needs.frontend.result }}" != "success" ]]; then
             echo "A required job did not succeed."
             exit 1
           fi
