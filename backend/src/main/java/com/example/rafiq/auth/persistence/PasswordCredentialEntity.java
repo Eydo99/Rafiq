@@ -22,6 +22,13 @@ public class PasswordCredentialEntity {
     @Column(name="user_id")
     private UUID userId;
 
+    /*
+    @OneToOne:one user has at most one password credential.
+    @JoinColumn(name = "user_id"):the relationship uses the user_id column in password_credential to reference the user.
+    optional =false and nullable = false: every password credential must have a user.
+    @MapsId:the credential uses that user’s ID as its own ID.JPA doesn’t generate a separate credential ID.
+    FetchType.LAZY:JPA can defer loading the user relationship until the code needs it.
+     */
     @OneToOne(fetch =FetchType.LAZY,optional = false)
     @MapsId
     @JoinColumn(name="user_id",nullable = false)

@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import java.time.Instant;
 import java.util.UUID;
 
+//An entity is a Java object JPA maps to a database row.
 @Entity
 @Table(name= "app_user")
 public class ApplicationUserEntity {
