@@ -1,5 +1,5 @@
-export type SupportedLocale = 'ar' | 'en';
-export type SupportedTheme = 'khayamiya' | 'qamariya' | 'papyrus';
+export type SupportedLocale = "ar" | "en";
+export type SupportedTheme = "khayamiya" | "qamariya" | "papyrus";
 
 export interface AppEnvironmentConfig {
   readonly apiBaseUrl: string;
@@ -9,8 +9,9 @@ export interface AppEnvironmentConfig {
 }
 
 export const ENV_CONFIG: Readonly<AppEnvironmentConfig> = Object.freeze({
-  apiBaseUrl: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080/api/v1',
+  apiBaseUrl:
+    process.env.REACT_APP_API_BASE_URL || "http://localhost:8080/api/v1",
   requestTimeoutMs: 8000,
-  defaultLocale: 'en',
-  defaultTheme: 'khayamiya',
+  defaultLocale: "en",
+  defaultTheme: "khayamiya",
 });

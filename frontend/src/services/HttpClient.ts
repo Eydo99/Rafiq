@@ -1,4 +1,4 @@
-import { ENV_CONFIG } from '../config/env.config';
+import { ENV_CONFIG } from "../config/env.config";
 
 export class ApiNetworkError extends Error {
   public readonly statusCode: number;
@@ -6,7 +6,7 @@ export class ApiNetworkError extends Error {
 
   constructor(message: string, statusCode: number, endpoint: string) {
     super(message);
-    this.name = 'ApiNetworkError';
+    this.name = "ApiNetworkError";
     this.statusCode = statusCode;
     this.endpoint = endpoint;
     Object.setPrototypeOf(this, ApiNetworkError.prototype);
@@ -14,7 +14,10 @@ export class ApiNetworkError extends Error {
 }
 
 export interface IHttpClient {
-  get<TResponse>(path: string, headers?: Record<string, string>): Promise<TResponse>;
+  get<TResponse>(
+    path: string,
+    headers?: Record<string, string>,
+  ): Promise<TResponse>;
 }
 
 export class HttpClient implements IHttpClient {
@@ -23,27 +26,27 @@ export class HttpClient implements IHttpClient {
 
   constructor(
     baseUrl: string = ENV_CONFIG.apiBaseUrl,
-    timeoutMs: number = ENV_CONFIG.requestTimeoutMs
+    timeoutMs: number = ENV_CONFIG.requestTimeoutMs,
   ) {
-    this.baseUrl = baseUrl.replace(/\/+$/, '');
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.timeoutMs = timeoutMs;
   }
 
   public async get<TResponse>(
     path: string,
-    customHeaders: Record<string, string> = {}
+    customHeaders: Record<string, string> = {},
   ): Promise<TResponse> {
-    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${normalizedPath}`;
     const abortController = new AbortController();
     const timeoutId = setTimeout(() => abortController.abort(), this.timeoutMs);
 
     try {
       const response = await fetch(url, {
-        method: 'GET',
+        method: "GET",
         headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
+          Accept: "application/json",
+          "Content-Type": "application/json",
           ...customHeaders,
         },
         signal: abortController.signal,
@@ -53,7 +56,7 @@ export class HttpClient implements IHttpClient {
         throw new ApiNetworkError(
           `HTTP request failed with status ${response.status}`,
           response.status,
-          normalizedPath
+          normalizedPath,
         );
       }
 
@@ -62,10 +65,14 @@ export class HttpClient implements IHttpClient {
       if (error instanceof ApiNetworkError) {
         throw error;
       }
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new ApiNetworkError('Request timed out', 408, normalizedPath);
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new ApiNetworkError("Request timed out", 408, normalizedPath);
       }
-      throw new ApiNetworkError('Network connection unavailable', 0, normalizedPath);
+      throw new ApiNetworkError(
+        "Network connection unavailable",
+        0,
+        normalizedPath,
+      );
     } finally {
       clearTimeout(timeoutId);
     }

@@ -1,4 +1,4 @@
-export type ArchColorVariant = 'brick' | 'teal' | 'navy';
+export type ArchColorVariant = "brick" | "teal" | "navy";
 
 export interface NavLinkDto {
   readonly id: string;
@@ -16,12 +16,12 @@ export interface TaskPreviewCardDto {
   readonly id: string;
   readonly title: string;
   readonly subtitle: string;
-  readonly variant: 'default' | 'urgent-brick';
+  readonly variant: "default" | "urgent-brick";
 }
 
 export interface PillarArchDto {
   readonly id: string;
-  readonly iconType: 'calendar' | 'notebook' | 'chat';
+  readonly iconType: "calendar" | "notebook" | "chat";
   readonly title: string;
   readonly description: string;
   readonly colorVariant: ArchColorVariant;
@@ -43,11 +43,14 @@ export interface FaqItemDto {
 export interface FooterColumnDto {
   readonly id: string;
   readonly title: string;
-  readonly links: ReadonlyArray<{ readonly label: string; readonly href: string }>;
+  readonly links: ReadonlyArray<{
+    readonly label: string;
+    readonly href: string;
+  }>;
 }
 
 export interface LandingPageResponseDto {
-  readonly locale: 'ar' | 'en';
+  readonly locale: "ar" | "en";
   readonly navLinks: ReadonlyArray<NavLinkDto>;
   readonly hero: {
     readonly eyebrow: string;
