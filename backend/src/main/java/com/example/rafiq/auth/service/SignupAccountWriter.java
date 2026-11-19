@@ -1,9 +1,6 @@
 package com.example.rafiq.auth.service;
 
-import com.example.rafiq.auth.persistence.ApplicationUserEntity;
-import com.example.rafiq.auth.persistence.ApplicationUserRepository;
-import com.example.rafiq.auth.persistence.PasswordCredentialEntity;
-import com.example.rafiq.auth.persistence.PasswordCredentialRepository;
+import com.example.rafiq.auth.persistence.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,14 +10,17 @@ public class SignupAccountWriter {
 
   private final ApplicationUserRepository userRepo;
   private final PasswordCredentialRepository passwordRepo;
+  private final RoleRepository roleRepo;
   private final PasswordEncoder passwordEncoder;
 
   public SignupAccountWriter(
       ApplicationUserRepository userRepo,
       PasswordCredentialRepository passwordRepo,
+      RoleRepository roleRepo,
       PasswordEncoder passwordEncoder) {
     this.userRepo = userRepo;
     this.passwordRepo = passwordRepo;
+    this.roleRepo = roleRepo;
     this.passwordEncoder = passwordEncoder;
   }
 
@@ -31,8 +31,15 @@ public class SignupAccountWriter {
   @Transactional
   public void create(
       String originalEmail, String canonicalEmail, String password, String username) {
-    ApplicationUserEntity user =
-        userRepo.saveAndFlush(new ApplicationUserEntity(originalEmail, canonicalEmail, username));
+
+    RoleEntity studentRole =
+        roleRepo
+            .findById("STUDENT")
+            .orElseThrow(() -> new IllegalStateException("STUDENT role is missing"));
+
+    ApplicationUserEntity user = new ApplicationUserEntity(originalEmail, canonicalEmail, username);
+    user.addRole(studentRole);
+    userRepo.saveAndFlush(user);
 
     String passwordHash = passwordEncoder.encode(password);
     passwordRepo.save(new PasswordCredentialEntity(user, passwordHash));
