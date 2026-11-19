@@ -4,12 +4,10 @@ import java.util.List;
 import java.util.UUID;
 
 public record AnnouncementNotification(
-        UUID classId,
-        UUID roomId,
-        UUID messageId,
-        UUID senderId,
-        String title,
-        String preview,
-        List<UUID> recipientUserIds
-) {
-}
+    UUID classId,
+    UUID roomId,
+    UUID messageId,
+    UUID senderId,
+    String title,
+    String preview,
+    List<UUID> recipientUserIds) {}

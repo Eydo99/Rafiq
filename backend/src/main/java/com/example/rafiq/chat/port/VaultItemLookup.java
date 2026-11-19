@@ -1,9 +1,6 @@
 package com.example.rafiq.chat.port;
 
-import com.example.rafiq.chat.enums.VaultItemStatus;
 import com.example.rafiq.chat.port.portModels.VaultItemSummary;
-
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,14 +10,9 @@ import java.util.UUID;
  */
 public interface VaultItemLookup {
 
+  /** Fetches display metadata for a vault item card. */
+  Optional<VaultItemSummary> findById(UUID itemId);
 
-    /**
-     * Fetches display metadata for a vault item card.
-     */
-    Optional<VaultItemSummary> findById(UUID itemId);
-
-    /**
-     * Verifies that the vault item exists and belongs to the specified class.
-     */
-    boolean belongsToClass(UUID itemId, UUID classId);
+  /** Verifies that the vault item exists and belongs to the specified class. */
+  boolean belongsToClass(UUID itemId, UUID classId);
 }

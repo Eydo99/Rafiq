@@ -11,31 +11,30 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SignupAccountWriter {
 
-    private final ApplicationUserRepository userRepo;
-    private final PasswordCredentialRepository passwordRepo;
-    private final PasswordEncoder passwordEncoder;
+  private final ApplicationUserRepository userRepo;
+  private final PasswordCredentialRepository passwordRepo;
+  private final PasswordEncoder passwordEncoder;
 
-    public SignupAccountWriter(
-            ApplicationUserRepository userRepo,
-            PasswordCredentialRepository passwordRepo,
-            PasswordEncoder passwordEncoder
-    ) {
-        this.userRepo = userRepo;
-        this.passwordRepo = passwordRepo;
-        this.passwordEncoder = passwordEncoder;
-    }
+  public SignupAccountWriter(
+      ApplicationUserRepository userRepo,
+      PasswordCredentialRepository passwordRepo,
+      PasswordEncoder passwordEncoder) {
+    this.userRepo = userRepo;
+    this.passwordRepo = passwordRepo;
+    this.passwordEncoder = passwordEncoder;
+  }
 
-    /*
-    @Transactional keeps the user and credential saves together:
-    if either fails, both roll back. The database’s unique constraint is still the final protection if two requests race;
-     */
-    @Transactional
-    public void create(String originalEmail, String canonicalEmail, String password,String username) {
-        ApplicationUserEntity user = userRepo.saveAndFlush(
-                new ApplicationUserEntity(originalEmail, canonicalEmail,username)
-        );
+  /*
+  @Transactional keeps the user and credential saves together:
+  if either fails, both roll back. The database’s unique constraint is still the final protection if two requests race;
+   */
+  @Transactional
+  public void create(
+      String originalEmail, String canonicalEmail, String password, String username) {
+    ApplicationUserEntity user =
+        userRepo.saveAndFlush(new ApplicationUserEntity(originalEmail, canonicalEmail, username));
 
-        String passwordHash = passwordEncoder.encode(password);
-        passwordRepo.save(new PasswordCredentialEntity(user, passwordHash));
-    }
+    String passwordHash = passwordEncoder.encode(password);
+    passwordRepo.save(new PasswordCredentialEntity(user, passwordHash));
+  }
 }

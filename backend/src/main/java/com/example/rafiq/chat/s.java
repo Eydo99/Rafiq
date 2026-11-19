@@ -1,4 +1,3 @@
 package com.example.rafiq.chat;
 
-public class s {
-}
+public class s {}
