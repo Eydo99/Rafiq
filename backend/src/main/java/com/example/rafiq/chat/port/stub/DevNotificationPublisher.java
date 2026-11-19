@@ -1,4 +1,5 @@
 package com.example.rafiq.chat.port.stub;
+
 import com.example.rafiq.chat.port.NotificationPublisher;
 import com.example.rafiq.chat.port.portModels.AnnouncementNotification;
 import org.slf4j.Logger;
@@ -10,11 +11,14 @@ import org.springframework.stereotype.Component;
 @Profile("dev")
 public class DevNotificationPublisher implements NotificationPublisher {
 
-    private static final Logger log = LoggerFactory.getLogger(DevNotificationPublisher.class);
+  private static final Logger log = LoggerFactory.getLogger(DevNotificationPublisher.class);
 
-    @Override
-    public void publishAnnouncementNotification(AnnouncementNotification notification) {
-        log.info("[DEV STUB] Queued announcement notification '{}' for {} recipients in class {}",
-                notification.title(), notification.recipientUserIds().size(), notification.classId());
-    }
+  @Override
+  public void publishAnnouncementNotification(AnnouncementNotification notification) {
+    log.info(
+        "[DEV STUB] Queued announcement notification '{}' for {} recipients in class {}",
+        notification.title(),
+        notification.recipientUserIds().size(),
+        notification.classId());
+  }
 }

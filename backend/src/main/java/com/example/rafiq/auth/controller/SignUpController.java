@@ -14,18 +14,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class SignUpController {
 
-    private final SignUpService signUpService;
+  private final SignUpService signUpService;
 
-    public SignUpController(SignUpService signUpService) {
-        this.signUpService = signUpService;
-    }
+  public SignUpController(SignUpService signUpService) {
+    this.signUpService = signUpService;
+  }
 
-    @PostMapping("/signup")
-    public ResponseEntity<SignupAck> signup(@Valid @RequestBody SignupRequest request)
-    {
-        signUpService.register(request.getEmail(), request.getPassword());
-        return ResponseEntity.ok(
-                new SignupAck("If an account can be created with this email, we’ll send you instructions.")
-        );
-    }
+  @PostMapping("/signup")
+  public ResponseEntity<SignupAck> signup(@Valid @RequestBody SignupRequest request) {
+    signUpService.register(request.getEmail(), request.getPassword(), request.getUsername());
+    return ResponseEntity.ok(
+        new SignupAck(
+            "If an account can be created with this email, we’ll send you instructions."));
+  }
 }
