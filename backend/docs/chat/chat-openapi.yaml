@@ -1,0 +1,519 @@
+openapi: 3.0.3
+info:
+  title: Rafiq Class Chat API
+  version: 1.0.0
+  description: REST API contract for the Rafiq Class Chat module (rooms, cursor-paged history, announcements, moderation, and read state).
+
+servers:
+  - url: /api/v1
+    description: Default API base path
+
+security:
+  - bearerAuth: []
+
+paths:
+  /classes/{classId}/chat/rooms:
+    get:
+      summary: List chat rooms for a class
+      tags: [Rooms]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: List of rooms (Announcements, General, Subjects) with unread counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatRoomResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/rooms/{roomId}/messages:
+    get:
+      summary: Get paged message history (cursor-based) or missed messages (polling fallback)
+      tags: [Messages]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          description: Cursor for loading older messages (base64 or ISO timestamp + messageId)
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: Message ID for polling missed messages after reconnect
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Paged list of messages (ordered oldest-to-newest within the page)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePageResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      summary: Send a message to a room
+      tags: [Messages]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '201':
+          description: Message saved and broadcast
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /chat/rooms/{roomId}/pinned:
+    get:
+      summary: List all pinned messages in a room
+      tags: [Announcements]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pinned messages ordered by pinnedAt descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessageResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/messages/{messageId}:
+    delete:
+      summary: Soft-delete a message (author or leader/moderator)
+      tags: [Moderation]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  example: "Off-topic spam"
+      responses:
+        '204':
+          description: Message soft-deleted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/messages/{messageId}/pin:
+    post:
+      summary: Pin a message (leader/co-leader only)
+      tags: [Announcements]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Message pinned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      summary: Unpin a message (leader/co-leader only)
+      tags: [Announcements]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Message unpinned
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/rooms/{roomId}/lock:
+    post:
+      summary: Lock a room (leader/moderator only)
+      tags: [Moderation]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  example: "Midterm exam in progress"
+      responses:
+        '204':
+          description: Room locked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      summary: Unlock a room (leader/moderator only)
+      tags: [Moderation]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Room unlocked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/messages/{messageId}/reports:
+    post:
+      summary: Report a message
+      tags: [Moderation]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportMessageRequest'
+      responses:
+        '201':
+          description: Report submitted
+        '409':
+          description: Already reported by this user
+
+  /classes/{classId}/chat/mutes:
+    post:
+      summary: Mute a user in a class (leader/moderator only)
+      tags: [Moderation]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MuteUserRequest'
+      responses:
+        '201':
+          description: User muted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /classes/{classId}/chat/mutes/{userId}:
+    delete:
+      summary: Unmute a user early (leader/moderator only)
+      tags: [Moderation]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: User unmuted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /chat/rooms/{roomId}/read:
+    post:
+      summary: Mark a room as read up to now
+      tags: [ReadState]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Read state updated
+
+  /chat/rooms/{roomId}/mute:
+    put:
+      summary: Mute or unmute notifications/badges for a room (per-user)
+      tags: [ReadState]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted]
+              properties:
+                muted:
+                  type: boolean
+                  example: true
+      responses:
+        '204':
+          description: Room mute preference updated
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ChatRoomResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        classId:
+          type: string
+          format: uuid
+        subjectId:
+          type: string
+          format: uuid
+          nullable: true
+        roomType:
+          type: string
+          enum: [GENERAL, SUBJECT, ANNOUNCEMENTS]
+        isLocked:
+          type: boolean
+        unreadCount:
+          type: integer
+          description: Capped at 99 (UI displays 99+ when 99)
+          example: 4
+        isMuted:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    SendMessageRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          example: "Did anyone finish question 3 on Sheet 3?"
+        replyToId:
+          type: string
+          format: uuid
+          nullable: true
+        attachedItemId:
+          type: string
+          format: uuid
+          nullable: true
+        announcementTitle:
+          type: string
+          nullable: true
+          description: Optional; used when leader posts a deadline announcement
+        deadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: Optional; triggers AnnouncementPublisher if provided
+
+    ChatMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [TEXT, ANNOUNCEMENT, SYSTEM]
+        body:
+          type: string
+        replyToId:
+          type: string
+          format: uuid
+          nullable: true
+        attachedItemId:
+          type: string
+          format: uuid
+          nullable: true
+        classItemId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum: [VISIBLE, DELETED_BY_AUTHOR, REMOVED_BY_MODERATOR]
+        pinnedAt:
+          type: string
+          format: date-time
+          nullable: true
+        pinnedBy:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    MessagePageResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessageResponse'
+        nextCursor:
+          type: string
+          nullable: true
+          description: Pass as ?before= to load older messages; null if at start of room
+        hasMore:
+          type: boolean
+
+    ReportMessageRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [GRADED_SOLUTION, EXAM_LEAK, ABUSE, SPAM, PIRATED_FILE, OTHER]
+        note:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    MuteUserRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        duration:
+          type: string
+          enum: [ONE_HOUR, ONE_DAY, UNTIL_UNMUTED]
+          default: ONE_HOUR
+        reason:
+          type: string
+          nullable: true
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: ROOM_LOCKED
+        message:
+          type: string
+          example: "This room is locked. You can read but not send."
+
+  responses:
+    BadRequest:
+      description: Validation error (e.g., empty body without attachment, blocked link)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Not a class member, insufficient role, room locked, or user muted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Rate limit exceeded (e.g., > 20 messages/minute)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
