@@ -27,14 +27,18 @@ public class ApplicationUserEntity {
     @Column(name="canonical_email",nullable = false,length =254)
     private String canonicalEmail;
 
+    @Column(name="username",nullable = false,length = 30)
+    private String username;
+
     @Column(name="created_at",nullable = false,updatable = false)
     private Instant createdAt;
 
     protected ApplicationUserEntity() {}
 
-    public ApplicationUserEntity(String originalEmail, String canonicalEmail) {
+    public ApplicationUserEntity(String originalEmail, String canonicalEmail,String username) {
         this.originalEmail = originalEmail;
         this.canonicalEmail = canonicalEmail;
+        this.username = username;
     }
 
     @PrePersist
@@ -53,5 +57,9 @@ public class ApplicationUserEntity {
     }
     public String getCanonicalEmail() {
         return canonicalEmail;
+    }
+
+    public String getUsername() {
+        return username;
     }
 }

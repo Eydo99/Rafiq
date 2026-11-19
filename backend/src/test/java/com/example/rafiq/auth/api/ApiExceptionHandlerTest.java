@@ -1,5 +1,6 @@
 package com.example.rafiq.auth.api;
 
+import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
@@ -48,6 +49,22 @@ public class ApiExceptionHandlerTest {
         assertEquals(
                 "must be a well-formed email address",
                 body.getFieldErrors().get("email")
+        );
+    }
+
+    @Test
+    void mapsUsernameConflictToConflictResponse() {
+        ApiExceptionHandler handler = new ApiExceptionHandler();
+
+        ResponseEntity<ApiValidationError> response =
+                handler.handleUsernameAlreadyTaken(new UsernameAlreadyTakenException());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("USERNAME_UNAVAILABLE", response.getBody().getCode());
+        assertEquals(
+                "This username is already in use",
+                response.getBody().getFieldErrors().get("username")
         );
     }
 

@@ -38,6 +38,7 @@ class SignupRequestTest {
         SignupRequest request = new SignupRequest();
         request.setEmail("student@example.edu");
         request.setPassword("a-long-passphrase");
+        request.setUsername("Rafiq_2026");
 
         Set<ConstraintViolation<SignupRequest>> violations =
                 validator.validate(request);
@@ -83,6 +84,7 @@ class SignupRequestTest {
         SignupRequest request = new SignupRequest();
         request.setEmail("");
         request.setPassword("");
+        request.setUsername("Rafiq");
 
         Set<ConstraintViolation<SignupRequest>> violations =
                 validator.validate(request);
@@ -133,6 +135,7 @@ class SignupRequestTest {
         SignupRequest request = new SignupRequest();
         request.setEmail(null);
         request.setPassword(null);
+        request.setUsername(null);
 
         Set<ConstraintViolation<SignupRequest>> violations =
                 validator.validate(request);
@@ -144,6 +147,43 @@ class SignupRequestTest {
         );
 
         assertTrue(violations.stream().anyMatch(violation -> violation.getPropertyPath().toString().equals("password")));
+        assertTrue(violations.stream().anyMatch(violation -> violation.getPropertyPath().toString().equals("username")));
+    }
+
+    @Test
+    void rejectsUsernameThatDoesNotStartWithALetter() {
+        assertUsernameInvalid("1rafiq");
+    }
+
+    @Test
+    void rejectsUsernameContainingDisallowedCharacters() {
+        assertUsernameInvalid("rafiq-name");
+    }
+
+    @Test
+    void rejectsUsernameOutsideAllowedLength() {
+        assertUsernameInvalid("ab");
+        assertUsernameInvalid("a" + "b".repeat(30));
+    }
+
+    @Test
+    void rejectsBlankUsername() {
+        assertUsernameInvalid("   ");
+    }
+
+    private void assertUsernameInvalid(String username) {
+        SignupRequest request = new SignupRequest();
+        request.setEmail("student@example.edu");
+        request.setPassword("a-long-passphrase");
+        request.setUsername(username);
+
+        Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
+
+        assertTrue(
+                violations.stream()
+                        .anyMatch(violation -> violation.getPropertyPath().toString().equals("username")),
+                "Expected username to be invalid: " + username
+        );
     }
 
 }

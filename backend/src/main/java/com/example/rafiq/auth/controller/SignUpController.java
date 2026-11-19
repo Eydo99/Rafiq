@@ -23,7 +23,7 @@ public class SignUpController {
     @PostMapping("/signup")
     public ResponseEntity<SignupAck> signup(@Valid @RequestBody SignupRequest request)
     {
-        signUpService.register(request.getEmail(), request.getPassword());
+        signUpService.register(request.getEmail(), request.getPassword(),request.getUsername());
         return ResponseEntity.ok(
                 new SignupAck("If an account can be created with this email, we’ll send you instructions.")
         );

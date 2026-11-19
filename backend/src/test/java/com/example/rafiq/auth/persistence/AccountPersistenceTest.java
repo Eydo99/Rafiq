@@ -35,7 +35,8 @@ class AccountPersistenceTest {
     void savesUserAndPasswordCredential() {
         ApplicationUserEntity user = new ApplicationUserEntity(
                 "student@example.edu",
-                "student@example.edu"
+                "student@example.edu",
+                "student_1"
         );
         ApplicationUserEntity savedUser = userRepository.saveAndFlush(user);
 
@@ -49,16 +50,17 @@ class AccountPersistenceTest {
         assertNotNull(savedUser.getId());
         assertEquals(savedUser.getId(), loadedCredential.getUserId());
         assertEquals("test-hash-value", loadedCredential.getPasswordHash());
+        assertEquals("student_1", savedUser.getUsername());
     }
 
     @Test
     void rejectsDuplicateCanonicalEmail() {
         userRepository.saveAndFlush(
-                new ApplicationUserEntity("student@example.edu", "student@example.edu")
+                new ApplicationUserEntity("student@example.edu", "student@example.edu", "student_1")
         );
 
         ApplicationUserEntity duplicate =
-                new ApplicationUserEntity("STUDENT@example.edu", "student@example.edu");
+                new ApplicationUserEntity("STUDENT@example.edu", "student@example.edu", "student_2");
 
         assertThrows(
                 DataIntegrityViolationException.class,
@@ -70,8 +72,9 @@ class AccountPersistenceTest {
     void storesPasswordAsHashThatMatchesThroughConfiguredEncoder() {
         String rawPassword = "integration-test-passphrase";
         String email = "signup-integration@example.edu";
+        String username = "signup_test";
 
-        signupAccountWriter.create(email, email, rawPassword);
+        signupAccountWriter.create(email, email, rawPassword, username);
 
         ApplicationUserEntity savedUser = userRepository
                 .findByCanonicalEmail(email)
@@ -80,7 +83,41 @@ class AccountPersistenceTest {
                 .findByUserId(savedUser.getId())
                 .orElseThrow();
 
+        assertEquals(username, savedUser.getUsername());
         assertNotEquals(rawPassword, savedCredential.getPasswordHash());
         assertTrue(passwordEncoder.matches(rawPassword, savedCredential.getPasswordHash()));
+    }
+
+    @Test
+    void rejectsDuplicateUsername() {
+        userRepository.saveAndFlush(
+                new ApplicationUserEntity("first@example.edu", "first@example.edu", "Rafiq")
+        );
+
+        ApplicationUserEntity duplicateUsername = new ApplicationUserEntity(
+                "second@example.edu",
+                "second@example.edu",
+                "Rafiq"
+        );
+
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> userRepository.saveAndFlush(duplicateUsername)
+        );
+    }
+
+    @Test
+    void treatsUsernameUniquenessAsCaseSensitive() {
+        userRepository.saveAndFlush(
+                new ApplicationUserEntity("upper@example.edu", "upper@example.edu", "Rafiq")
+        );
+
+        ApplicationUserEntity lowercaseUsername = new ApplicationUserEntity(
+                "lower@example.edu",
+                "lower@example.edu",
+                "rafiq"
+        );
+
+        assertNotNull(userRepository.saveAndFlush(lowercaseUsername).getId());
     }
 }

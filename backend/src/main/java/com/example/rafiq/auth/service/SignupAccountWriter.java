@@ -28,12 +28,11 @@ public class SignupAccountWriter {
     /*
     @Transactional keeps the user and credential saves together:
     if either fails, both roll back. The database’s unique constraint is still the final protection if two requests race;
-    any duplicate outcome must keep the same public response.
      */
     @Transactional
-    public void create(String originalEmail, String canonicalEmail, String password) {
+    public void create(String originalEmail, String canonicalEmail, String password,String username) {
         ApplicationUserEntity user = userRepo.saveAndFlush(
-                new ApplicationUserEntity(originalEmail, canonicalEmail)
+                new ApplicationUserEntity(originalEmail, canonicalEmail,username)
         );
 
         String passwordHash = passwordEncoder.encode(password);

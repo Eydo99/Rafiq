@@ -1,5 +1,7 @@
 package com.example.rafiq.auth.api;
 
+import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -30,5 +32,20 @@ public class ApiExceptionHandler {
         response.setFieldErrors(fieldErrors);
 
         return ResponseEntity.badRequest().body(response);
+    }
+
+
+    @ExceptionHandler(UsernameAlreadyTakenException.class)
+    public ResponseEntity<ApiValidationError> handleUsernameAlreadyTaken(
+            UsernameAlreadyTakenException exception
+    ) {
+        ApiValidationError response = new ApiValidationError();
+        response.setCode("USERNAME_UNAVAILABLE");
+        response.setMessage("Username is unavailable");
+        response.setFieldErrors(Map.of(
+                "username", "This username is already in use"
+        ));
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 }

@@ -1,11 +1,11 @@
 package com.example.rafiq.auth.service;
 
-import com.example.rafiq.auth.persistence.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.ApplicationUserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+
 
 @Service
 public class SignUpService {
@@ -18,7 +18,7 @@ public class SignUpService {
         this.accountWriter = accountWriter;
     }
 
-    public void register(String email, String password) {
+    public void register(String email, String password, String username) {
         String originalEmail = email.trim();
         String canonicalEmail = canonicalizeEmail(originalEmail);
 
@@ -26,13 +26,18 @@ public class SignUpService {
             return;
         }
 
+        if(userRepo.existsByUsername(username)) {
+            throw new UsernameAlreadyTakenException();
+        }
+
         try {
-            accountWriter.create(originalEmail, canonicalEmail, password);
+            accountWriter.create(originalEmail, canonicalEmail, password, username);
         } catch (DataIntegrityViolationException exception) {
-            if (isCanonicalEmailUniqueViolation(exception)) {
-                return;
-            }
-            throw exception;
+
+            String constraintName=getConstraintName(exception);
+            if("unique_user_canonical_email".equals(constraintName)) return;
+            if("unique_user_username".equals(constraintName)) throw new UsernameAlreadyTakenException();
+            throw  exception;
         }
     }
 
@@ -40,22 +45,16 @@ public class SignUpService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-
-    private boolean isCanonicalEmailUniqueViolation(
-            DataIntegrityViolationException exception
-    ) {
+    private String getConstraintName(Throwable exception) {
         Throwable cause = exception;
 
         while (cause != null) {
-            if (cause instanceof org.hibernate.exception.ConstraintViolationException hibernateException) {
-                return "unique_user_canonical_email".equals(
-                        hibernateException.getConstraintName()
-                );
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
+                return violation.getConstraintName();
             }
-
             cause = cause.getCause();
         }
 
-        return false;
+        return null;
     }
 }

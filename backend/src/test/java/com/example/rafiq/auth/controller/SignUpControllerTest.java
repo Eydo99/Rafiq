@@ -32,6 +32,7 @@ class SignUpControllerTest {
         SignupRequest request = new SignupRequest();
         request.setEmail("student@example.edu");
         request.setPassword("a-long-passphrase");
+        request.setUsername("student_1");
 
         ResponseEntity<SignupAck> firstResponse = controller.signup(request);
         ResponseEntity<SignupAck> secondResponse = controller.signup(request);
@@ -43,6 +44,6 @@ class SignUpControllerTest {
         assertEquals(GENERIC_MESSAGE, firstResponse.getBody().getMessage());
         assertEquals(firstResponse.getBody().getMessage(), secondResponse.getBody().getMessage());
         verify(signUpService, org.mockito.Mockito.times(2))
-                .register("student@example.edu", "a-long-passphrase");
+                .register("student@example.edu", "a-long-passphrase", "student_1");
     }
 }

@@ -37,12 +37,13 @@ class SignUpServiceTest {
         when(userRepository.existsByCanonicalEmail("student@example.edu"))
                 .thenReturn(false);
 
-        signUpService.register(" Student@Example.edu ", "a-long-passphrase");
+        signUpService.register(" Student@Example.edu ", "a-long-passphrase", "student_1");
 
         verify(accountWriter).create(
                 "Student@Example.edu",
                 "student@example.edu",
-                "a-long-passphrase"
+                "a-long-passphrase",
+                "student_1"
         );
     }
 
@@ -51,12 +52,61 @@ class SignUpServiceTest {
         when(userRepository.existsByCanonicalEmail("student@example.edu"))
                 .thenReturn(true);
 
-        signUpService.register("STUDENT@example.edu", "a-long-passphrase");
+        signUpService.register("STUDENT@example.edu", "a-long-passphrase", "student_2");
 
         verify(accountWriter, never()).create(
                 "STUDENT@example.edu",
                 "student@example.edu",
-                "a-long-passphrase"
+                "a-long-passphrase",
+                "student_2"
+        );
+    }
+
+    @Test
+    void rejectsUsernameAlreadyInUseBeforeCallingWriter() {
+        when(userRepository.existsByCanonicalEmail("student@example.edu"))
+                .thenReturn(false);
+        when(userRepository.existsByUsername("student_1"))
+                .thenReturn(true);
+
+        assertThrows(
+                UsernameAlreadyTakenException.class,
+                () -> signUpService.register(
+                        "student@example.edu",
+                        "a-long-passphrase",
+                        "student_1"
+                )
+        );
+
+        verify(accountWriter, never()).create(
+                "student@example.edu",
+                "student@example.edu",
+                "a-long-passphrase",
+                "student_1"
+        );
+    }
+
+    @Test
+    void convertsUsernameConstraintRaceToUsernameConflict() {
+        when(userRepository.existsByCanonicalEmail("student@example.edu"))
+                .thenReturn(false);
+        when(userRepository.existsByUsername("student_1"))
+                .thenReturn(false);
+        doThrow(integrityViolation("unique_user_username"))
+                .when(accountWriter).create(
+                        "student@example.edu",
+                        "student@example.edu",
+                        "a-long-passphrase",
+                        "student_1"
+                );
+
+        assertThrows(
+                UsernameAlreadyTakenException.class,
+                () -> signUpService.register(
+                        "student@example.edu",
+                        "a-long-passphrase",
+                        "student_1"
+                )
         );
     }
 
@@ -68,12 +118,14 @@ class SignUpServiceTest {
                 .when(accountWriter).create(
                 "student@example.edu",
                 "student@example.edu",
-                "a-long-passphrase"
+                "a-long-passphrase",
+                "student_1"
         );
 
         assertDoesNotThrow(() -> signUpService.register(
                 "student@example.edu",
-                "a-long-passphrase"
+                "a-long-passphrase",
+                "student_1"
         ));
     }
 
@@ -87,12 +139,13 @@ class SignUpServiceTest {
                 .when(accountWriter).create(
                 "student@example.edu",
                 "student@example.edu",
-                "a-long-passphrase"
+                "a-long-passphrase",
+                "student_1"
         );
 
         DataIntegrityViolationException thrown = assertThrows(
                 DataIntegrityViolationException.class,
-                () -> signUpService.register("student@example.edu", "a-long-passphrase")
+                () -> signUpService.register("student@example.edu", "a-long-passphrase", "student_1")
         );
 
         org.junit.jupiter.api.Assertions.assertSame(unrelatedViolation, thrown);
