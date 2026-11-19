@@ -1,0 +1,38 @@
+package com.example.rafiq.chat.port.stub;
+
+
+import com.example.rafiq.chat.port.CurrentUserProvider;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+@Profile("dev")
+public class DevCurrentUserProvider implements CurrentUserProvider {
+
+    private static final Map<String, UUID> DEV_TOKENS = Map.of(
+            "dev-leader",   DevSeedData.LEADER_ID,
+            "dev-mod",      DevSeedData.MODERATOR_ID,
+            "dev-member1",  DevSeedData.MEMBER_1_ID,
+            "dev-member2",  DevSeedData.MEMBER_2_ID,
+            "dev-outsider", DevSeedData.OUTSIDER_ID
+    );
+
+    @Override
+    public UUID getCurrentUserId() {
+        // Default dev user; can be swapped or read from a custom header later if needed
+        return DevSeedData.LEADER_ID;
+    }
+
+    @Override
+    public Optional<UUID> resolveUserIdFromToken(String token) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        String cleaned = token.startsWith("Bearer ") ? token.substring(7).trim() : token.trim();
+        return Optional.ofNullable(DEV_TOKENS.get(cleaned));
+    }
+}
