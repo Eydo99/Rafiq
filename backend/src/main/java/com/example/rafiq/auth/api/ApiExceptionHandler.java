@@ -1,0 +1,34 @@
+package com.example.rafiq.auth.api;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Map;
+import java.util.TreeMap;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiValidationError> handleValidation(MethodArgumentNotValidException exception) {
+
+        Map<String, String> fieldErrors = new TreeMap<>();
+
+        for (FieldError error : exception.getBindingResult().getFieldErrors()) {
+            fieldErrors.putIfAbsent(
+                    error.getField(),
+                    error.getDefaultMessage()
+            );
+        }
+
+        ApiValidationError response = new ApiValidationError();
+        response.setCode("VALIDATION_ERROR");
+        response.setMessage("Request validation failed");
+        response.setFieldErrors(fieldErrors);
+
+        return ResponseEntity.badRequest().body(response);
+    }
+}
