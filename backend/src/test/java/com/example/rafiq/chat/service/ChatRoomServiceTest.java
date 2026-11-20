@@ -1,9 +1,13 @@
 package com.example.rafiq.chat.service;
 
+import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatRoomType;
+import com.example.rafiq.chat.enums.ClassRole;
+import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
+import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,25 +17,31 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Optional;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class ChatRoomServiceTest {
 
     @Mock
     private ChatRoomRepository chatRoomRepository;
+
+    @Mock
+    private ChatMessageRepository chatMessageRepository;
 
     @Mock
     private ClassMembershipChecker classMembershipChecker;
@@ -194,5 +204,169 @@ class ChatRoomServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
         verifyNoInteractions(currentUserProvider, classMembershipChecker, chatRoomRepository);
+    }
+
+    @Test
+    void leaderLocksRoomAndCreatesGenericSystemMessage() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID leaderId = UUID.randomUUID();
+        ChatRoomEntity room = room(roomId, classId, false);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(leaderId);
+        when(classMembershipChecker.getRole(classId, leaderId)).thenReturn(Optional.of(ClassRole.LEADER));
+        when(chatRoomRepository.save(room)).thenReturn(room);
+
+        chatRoomService.lockRoom(roomId);
+
+        verify(room).setLocked(true);
+        verify(chatRoomRepository).save(room);
+        ChatMessageEntity systemMessage = savedSystemMessage();
+        assertEquals(roomId, systemMessage.getRoomId());
+        assertEquals(leaderId, systemMessage.getUserId());
+        assertEquals(ChatMessageKind.SYSTEM, systemMessage.getKind());
+        assertEquals("A moderator locked this room", systemMessage.getBody());
+    }
+
+    @Test
+    void moderatorUnlocksRoomAndCreatesGenericSystemMessage() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID moderatorId = UUID.randomUUID();
+        ChatRoomEntity room = room(roomId, classId, true);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(moderatorId);
+        when(classMembershipChecker.getRole(classId, moderatorId))
+                .thenReturn(Optional.of(ClassRole.MODERATOR));
+        when(chatRoomRepository.save(room)).thenReturn(room);
+
+        chatRoomService.unlockRoom(roomId);
+
+        verify(room).setLocked(false);
+        verify(chatRoomRepository).save(room);
+        ChatMessageEntity systemMessage = savedSystemMessage();
+        assertEquals(roomId, systemMessage.getRoomId());
+        assertEquals(moderatorId, systemMessage.getUserId());
+        assertEquals(ChatMessageKind.SYSTEM, systemMessage.getKind());
+        assertEquals("A moderator unlocked this room", systemMessage.getBody());
+    }
+
+    @Test
+    void repeatingTheCurrentLockStateDoesNotSaveOrCreateAnotherSystemMessage() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID leaderId = UUID.randomUUID();
+        ChatRoomEntity alreadyLockedRoom = mock(ChatRoomEntity.class);
+        when(alreadyLockedRoom.getClassId()).thenReturn(classId);
+        when(alreadyLockedRoom.isLocked()).thenReturn(true);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(alreadyLockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(leaderId);
+        when(classMembershipChecker.getRole(classId, leaderId)).thenReturn(Optional.of(ClassRole.LEADER));
+
+        chatRoomService.lockRoom(roomId);
+
+        verify(alreadyLockedRoom, never()).setLocked(any(Boolean.class));
+        verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
+        verifyNoInteractions(chatMessageRepository);
+    }
+
+    @Test
+    void repeatingUnlockForAnAlreadyUnlockedRoomDoesNotCreateSystemMessage() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID moderatorId = UUID.randomUUID();
+        ChatRoomEntity alreadyUnlockedRoom = mock(ChatRoomEntity.class);
+        when(alreadyUnlockedRoom.getClassId()).thenReturn(classId);
+        when(alreadyUnlockedRoom.isLocked()).thenReturn(false);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(alreadyUnlockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(moderatorId);
+        when(classMembershipChecker.getRole(classId, moderatorId))
+                .thenReturn(Optional.of(ClassRole.MODERATOR));
+
+        chatRoomService.unlockRoom(roomId);
+
+        verify(alreadyUnlockedRoom, never()).setLocked(any(Boolean.class));
+        verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
+        verifyNoInteractions(chatMessageRepository);
+    }
+
+    @Test
+    void rejectsMemberFromChangingRoomLock() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        ChatRoomEntity room = mock(ChatRoomEntity.class);
+        when(room.getClassId()).thenReturn(classId);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(memberId);
+        when(classMembershipChecker.getRole(classId, memberId)).thenReturn(Optional.of(ClassRole.MEMBER));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.lockRoom(roomId));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(room, never()).setLocked(any(Boolean.class));
+        verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
+        verifyNoInteractions(chatMessageRepository);
+    }
+
+    @Test
+    void rejectsRoomLockChangeWhenActorHasNoClassRole() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID outsiderId = UUID.randomUUID();
+        ChatRoomEntity room = mock(ChatRoomEntity.class);
+        when(room.getClassId()).thenReturn(classId);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(outsiderId);
+        when(classMembershipChecker.getRole(classId, outsiderId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.unlockRoom(roomId));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(room, never()).setLocked(any(Boolean.class));
+        verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
+        verifyNoInteractions(chatMessageRepository);
+    }
+
+    @Test
+    void returnsNotFoundWhenLockingUnknownRoom() {
+        UUID roomId = UUID.randomUUID();
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.lockRoom(roomId));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verifyNoInteractions(currentUserProvider, classMembershipChecker, chatMessageRepository);
+    }
+
+    @Test
+    void rejectsMissingRoomIdBeforeLookingItUp() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.lockRoom(null));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(chatRoomRepository, currentUserProvider,
+                classMembershipChecker, chatMessageRepository);
+    }
+
+    private ChatRoomEntity room(UUID roomId, UUID classId, boolean locked) {
+        ChatRoomEntity room = mock(ChatRoomEntity.class);
+        when(room.getId()).thenReturn(roomId);
+        when(room.getClassId()).thenReturn(classId);
+        when(room.isLocked()).thenReturn(locked);
+        return room;
+    }
+
+    private ChatMessageEntity savedSystemMessage() {
+        ArgumentCaptor<ChatMessageEntity> captor = ArgumentCaptor.forClass(ChatMessageEntity.class);
+        verify(chatMessageRepository).save(captor.capture());
+        return captor.getValue();
     }
 }

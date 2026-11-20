@@ -73,6 +73,10 @@ public class ChatRoomEntity {
         return locked;
     }
 
+    public void setLocked(boolean locked) {
+        this.locked = locked;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

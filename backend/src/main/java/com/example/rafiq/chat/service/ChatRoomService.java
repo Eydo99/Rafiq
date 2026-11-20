@@ -1,9 +1,13 @@
 package com.example.rafiq.chat.service;
 
+import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatRoomType;
+import com.example.rafiq.chat.enums.ClassRole;
+import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
+import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,14 +21,17 @@ import java.util.UUID;
 public class ChatRoomService {
 
     private final ChatRoomRepository chatRoomRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final ClassMembershipChecker classMembershipChecker;
     private final CurrentUserProvider currentUserProvider;
 
     public ChatRoomService(
             ChatRoomRepository chatRoomRepository,
+            ChatMessageRepository chatMessageRepository,
             ClassMembershipChecker classMembershipChecker,
             CurrentUserProvider currentUserProvider) {
         this.chatRoomRepository = chatRoomRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.classMembershipChecker = classMembershipChecker;
         this.currentUserProvider = currentUserProvider;
     }
@@ -62,6 +69,47 @@ public class ChatRoomService {
                 .forEach(subjectId -> ensureRoom(classId, ChatRoomType.SUBJECT, subjectId));
 
         return chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
+    }
+
+    @Transactional
+    public void lockRoom(UUID roomId) {
+        changeRoomLock(roomId, true);
+    }
+
+    @Transactional
+    public void unlockRoom(UUID roomId) {
+        changeRoomLock(roomId, false);
+    }
+
+    private void changeRoomLock(UUID roomId, boolean locked) {
+        if (roomId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
+        }
+
+        ChatRoomEntity room = chatRoomRepository.findById(roomId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Chat room was not found"));
+
+        UUID userId = currentUserProvider.getCurrentUserId();
+        ClassRole role = classMembershipChecker.getRole(room.getClassId(), userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "Only class leaders and moderators can change room locks"));
+        if (role != ClassRole.LEADER && role != ClassRole.MODERATOR) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only class leaders and moderators can change room locks");
+        }
+
+        if (room.isLocked() == locked) {
+            return;
+        }
+
+        room.setLocked(locked);
+        chatRoomRepository.save(room);
+        String body = locked
+                ? "A moderator locked this room"
+                : "A moderator unlocked this room";
+        chatMessageRepository.save(new ChatMessageEntity(
+                room.getId(), userId, ChatMessageKind.SYSTEM, body, null, null));
     }
 
     private ChatRoomEntity ensureRoom(UUID classId, ChatRoomType roomType, UUID subjectId) {

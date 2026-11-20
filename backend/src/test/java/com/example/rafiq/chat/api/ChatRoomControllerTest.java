@@ -49,7 +49,7 @@ class ChatRoomControllerTest {
                 .andExpect(jsonPath("$[0].unreadCount").value(0))
                 .andExpect(jsonPath("$[0].isMuted").value(false));
 
-        verify(chatRoomService).listRooms(classId);
+        verify(chatRoomSergit commit -m "SCRUM-92 Implement room locking and unlocking"vice).listRooms(classId);
     }
 
     @Test
