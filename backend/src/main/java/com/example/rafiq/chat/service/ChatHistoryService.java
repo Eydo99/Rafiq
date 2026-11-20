@@ -9,6 +9,7 @@ import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-
+@Slf4j
 @Service
 public class ChatHistoryService {
 
@@ -123,4 +124,45 @@ public class ChatHistoryService {
     }
 
     private record MessageCursor(Instant createdAt, UUID messageId) {}
+
+    public MessagePageResponse getMessagesAfter(UUID roomId, UUID afterMessageId, Integer requestedLimit) {
+        ChatRoomEntity room = chatRoomRepository.findById(roomId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Chat room was not found"));
+
+        UUID userId = currentUserProvider.getCurrentUserId();
+        if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You must be a class member to view messages");
+        }
+
+        ChatMessageEntity anchor = chatMessageRepository.findByIdAndRoomId(afterMessageId, roomId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Anchor message was not found in this room"));
+
+        int limit = (requestedLimit == null)
+                ? 50
+                : Math.min(Math.max(requestedLimit, 1), 50);
+
+        // Fetch limit + 1 to detect if more messages exist (Scenario 7.6)
+        List<ChatMessageEntity> fetched = chatMessageRepository.findVisibleMessagesAfter(
+                roomId,
+                anchor.getCreatedAt(),
+                anchor.getId(),
+                PageRequest.of(0, limit + 1)
+        );
+
+        boolean hasMore = fetched.size() > limit;
+        List<ChatMessageEntity> page = hasMore ? fetched.subList(0, limit) : fetched;
+
+        List<ChatMessageResponse> responses = page.stream()
+                .map(ChatMessageResponse::from)
+                .toList();
+
+        String nextCursor = hasMore && !responses.isEmpty()
+                ? responses.get(responses.size() - 1).id().toString()
+                : null;
+
+        return new MessagePageResponse(responses, nextCursor, hasMore);
+    }
 }
