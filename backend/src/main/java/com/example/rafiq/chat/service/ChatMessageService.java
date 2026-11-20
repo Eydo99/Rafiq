@@ -41,9 +41,7 @@ public class ChatMessageService {
         return sendTextMessage(roomId, currentUserProvider.getCurrentUserId(), body);
     }
 
-    /**
-     * Used by WebSocket controller (resolves user from StompPrincipal).
-     */
+    
     @Transactional
     public ChatMessageEntity sendTextMessage(UUID roomId, UUID userId, String body) {
         if (roomId == null) {
@@ -66,7 +64,7 @@ public class ChatMessageService {
                     .orElse(ClassRole.MEMBER);
             if (role == ClassRole.MEMBER) {
                 throw new ResponseStatusException(
-                        HttpStatus.FORBIDDEN, "This room is locked. You can read but not send.");
+                        HttpStatus.FORBIDDEN, "This room is locked");
             }
         }
 
