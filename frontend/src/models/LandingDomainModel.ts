@@ -11,6 +11,15 @@ export const LandingDomainModel = {
         ...link,
         href: sanitizeHref(link.href),
       })),
+      ...(dto.navActions
+        ? {
+            navActions: {
+              ...dto.navActions,
+              loginHref: sanitizeHref(dto.navActions.loginHref),
+              signupHref: sanitizeHref(dto.navActions.signupHref),
+            },
+          }
+        : {}),
       hero: {
         ...dto.hero,
         primaryCtaHref: sanitizeHref(dto.hero.primaryCtaHref),

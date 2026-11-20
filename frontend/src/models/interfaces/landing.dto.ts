@@ -7,6 +7,15 @@ export interface NavLinkDto {
   readonly isActive?: boolean;
 }
 
+export interface NavActionsDto {
+  readonly loginLabel: string;
+  readonly loginHref: string;
+  readonly signupLabel: string;
+  readonly signupHref: string;
+  readonly toggleThemeAriaLabel: string;
+  readonly switchLanguageAriaLabel: string;
+}
+
 export interface PillTagDto {
   readonly id: string;
   readonly label: string;
@@ -52,6 +61,7 @@ export interface FooterColumnDto {
 export interface LandingPageResponseDto {
   readonly locale: "ar" | "en";
   readonly navLinks: ReadonlyArray<NavLinkDto>;
+  readonly navActions?: NavActionsDto;
   readonly hero: {
     readonly eyebrow: string;
     readonly titleLine1: string;
