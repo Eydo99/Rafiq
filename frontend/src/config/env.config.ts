@@ -6,6 +6,7 @@ export interface AppEnvironmentConfig {
   readonly requestTimeoutMs: number;
   readonly defaultLocale: SupportedLocale;
   readonly defaultTheme: SupportedTheme;
+  readonly useRemoteLandingApi: boolean;
 }
 
 export const ENV_CONFIG: Readonly<AppEnvironmentConfig> = Object.freeze({
@@ -14,4 +15,5 @@ export const ENV_CONFIG: Readonly<AppEnvironmentConfig> = Object.freeze({
   requestTimeoutMs: 8000,
   defaultLocale: "en",
   defaultTheme: "khayamiya",
+  useRemoteLandingApi: process.env.REACT_APP_USE_REMOTE_LANDING === "true",
 });
