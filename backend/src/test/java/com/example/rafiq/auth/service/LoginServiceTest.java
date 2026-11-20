@@ -11,7 +11,9 @@ import com.example.rafiq.auth.persistence.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.ApplicationUserRepository;
 import com.example.rafiq.auth.persistence.PasswordCredentialEntity;
 import com.example.rafiq.auth.persistence.PasswordCredentialRepository;
+import com.example.rafiq.auth.persistence.RoleEntity;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,18 +40,23 @@ class LoginServiceTest {
   }
 
   @Test
-  void returnsUserIdWhenEmailAndPasswordAreCorrect() {
+  void returnsAuthenticatedAccountWhenEmailAndPasswordAreCorrect() {
     ApplicationUserEntity user = mock(ApplicationUserEntity.class);
     PasswordCredentialEntity credential = mock(PasswordCredentialEntity.class);
     when(user.getId()).thenReturn(USER_ID);
+    when(user.getUsername()).thenReturn("student_1");
+    when(user.getRoles()).thenReturn(Set.of(new RoleEntity("STUDENT")));
     when(credential.getPasswordHash()).thenReturn(PASSWORD_HASH);
     when(userRepository.findByCanonicalEmail("student@example.edu")).thenReturn(Optional.of(user));
     when(passwordCredentialRepository.findByUserId(USER_ID)).thenReturn(Optional.of(credential));
     when(passwordEncoder.matches("correct-password", PASSWORD_HASH)).thenReturn(true);
 
-    UUID authenticatedUserId = loginService.login(" Student@Example.edu ", "correct-password");
+    AuthenticatedAccount authenticatedAccount =
+        loginService.login(" Student@Example.edu ", "correct-password");
 
-    assertEquals(USER_ID, authenticatedUserId);
+    assertEquals(USER_ID, authenticatedAccount.getUserId());
+    assertEquals("student_1", authenticatedAccount.getUsername());
+    assertEquals(Set.of("STUDENT"), authenticatedAccount.getRoleCodes());
     verify(userRepository).findByCanonicalEmail("student@example.edu");
     verify(passwordEncoder).matches("correct-password", PASSWORD_HASH);
   }

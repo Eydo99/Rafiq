@@ -1,0 +1,94 @@
+package com.example.rafiq.auth.config;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+
+// SecurityConfig creates the rules Spring Security applies to every HTTP request
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+  @Bean
+  SecurityContextRepository securityContextRepository() {
+    return new HttpSessionSecurityContextRepository();
+  }
+
+  @Bean
+  SessionAuthenticationStrategy sessionAuthenticationStrategy() {
+    return new ChangeSessionIdAuthenticationStrategy();
+  }
+
+  // SecurityFilterChain runs before the request reaches a controller.
+  @Bean
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
+    return http
+
+        /*
+        This says:
+        - POST /api/auth/signup and POST /api/auth/login don’t require an existing signed-in session.
+        - Every other request requires authentication.
+         */
+        .authorizeHttpRequests(
+            authorize ->
+                authorize
+                    .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+
+        /*
+        This keeps Spring Security’s default CSRF protection enabled. CSRF protection requires a valid token
+        on state-changing requests made using the session cookie, helping prevent another site from making
+        unwanted requests as a signed-in user.
+         */
+        .csrf(Customizer.withDefaults())
+
+        /*
+        When authentication succeeds, Spring can change the session ID while preserving the session.
+        This helps prevent session fixation, where someone tries to make a user authenticate using
+        a session ID the attacker already knows
+         */
+        .sessionManagement(
+            session ->
+                session.sessionFixation(sessionFixation -> sessionFixation.changeSessionId()))
+
+        /*
+        This configures logout to:
+        1. Accept POST /api/auth/logout.
+        2. Invalidate the server-side session.
+        3. Clear the current authentication.
+        4. Tell the browser to delete the JSESSIONID cookie.
+        5. Return 204 No Content instead of redirecting to an HTML page.
+        Because CSRF is enabled, the logout POST must include a valid CSRF token
+         */
+        .logout(
+            logout ->
+                logout
+                    .logoutUrl("/api/auth/logout")
+                    .invalidateHttpSession(true)
+                    .clearAuthentication(true)
+                    .deleteCookies("JSESSIONID")
+                    .logoutSuccessHandler(
+                        (request, response, authentication) ->
+                            response.setStatus(HttpServletResponse.SC_NO_CONTENT)))
+        .securityContext(context -> context.securityContextRepository(securityContextRepository))
+        /*
+        This finishes the configuration and gives Spring the SecurityFilterChain bean.
+        The filter chain runs before your controllers, so a protected request without
+        an authenticated session is rejected before it reaches its controller.
+         */
+
+        .build();
+  }
+}

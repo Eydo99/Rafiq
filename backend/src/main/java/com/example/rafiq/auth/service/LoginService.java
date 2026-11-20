@@ -1,14 +1,14 @@
 package com.example.rafiq.auth.service;
 
-import com.example.rafiq.auth.persistence.ApplicationUserEntity;
-import com.example.rafiq.auth.persistence.ApplicationUserRepository;
-import com.example.rafiq.auth.persistence.PasswordCredentialEntity;
-import com.example.rafiq.auth.persistence.PasswordCredentialRepository;
+import com.example.rafiq.auth.persistence.*;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LoginService {
@@ -28,7 +28,10 @@ public class LoginService {
     this.dummyPasswordHash = encoder.encode(UUID.randomUUID().toString());
   }
 
-  public UUID login(String email, String password) {
+  // The read-only transaction lets the service safely read the user’s lazy-loaded roles before
+  // returning
+  @Transactional(readOnly = true)
+  public AuthenticatedAccount login(String email, String password) {
     String canonicalEmail = email.trim().toLowerCase(Locale.ROOT);
 
     Optional<ApplicationUserEntity> userOptional = userRepo.findByCanonicalEmail(canonicalEmail);
@@ -54,6 +57,11 @@ public class LoginService {
       throw new InvalidCredentialException();
     }
 
-    return user.getId();
+    Set<String> roleCodes =
+        user.getRoles().stream()
+            .map(RoleEntity::getRoleCode)
+            .collect(Collectors.toUnmodifiableSet());
+
+    return new AuthenticatedAccount(user.getId(), user.getUsername(), roleCodes);
   }
 }
