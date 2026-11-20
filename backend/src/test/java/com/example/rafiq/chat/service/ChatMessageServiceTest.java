@@ -1,0 +1,149 @@
+package com.example.rafiq.chat.service;
+
+import com.example.rafiq.chat.enums.ChatMessageKind;
+import com.example.rafiq.chat.enums.ChatMessageStatus;
+import com.example.rafiq.chat.persistence.ChatMessageEntity;
+import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.port.ClassMembershipChecker;
+import com.example.rafiq.chat.port.CurrentUserProvider;
+import com.example.rafiq.chat.repository.ChatMessageRepository;
+import com.example.rafiq.chat.repository.ChatRoomRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ChatMessageServiceTest {
+
+    @Mock
+    private ChatMessageRepository chatMessageRepository;
+
+    @Mock
+    private ChatRoomRepository chatRoomRepository;
+
+    @Mock
+    private ClassMembershipChecker classMembershipChecker;
+
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
+    @InjectMocks
+    private ChatMessageService chatMessageService;
+
+    @Test
+    void savesTextMessageForRoomMember() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        ChatRoomEntity room = mock(ChatRoomEntity.class);
+        when(room.getId()).thenReturn(roomId);
+        when(room.getClassId()).thenReturn(classId);
+        when(chatRoomRepository.findById(roomId))
+                .thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+        when(chatMessageRepository.save(any(ChatMessageEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChatMessageEntity saved = chatMessageService.sendTextMessage(roomId, "Hello class");
+
+        ArgumentCaptor<ChatMessageEntity> captor = ArgumentCaptor.forClass(ChatMessageEntity.class);
+        verify(chatMessageRepository).save(captor.capture());
+        assertEquals(roomId, saved.getRoomId());
+        assertEquals(userId, saved.getUserId());
+        assertEquals("Hello class", saved.getBody());
+        assertEquals(ChatMessageKind.TEXT, saved.getKind());
+        assertEquals(ChatMessageStatus.VISIBLE, saved.getStatus());
+        assertEquals("Hello class", captor.getValue().getBody());
+    }
+
+    @Test
+    void acceptsTwoThousandUnicodeCharacters() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String body = "😀".repeat(ChatMessageService.MAX_MESSAGE_LENGTH);
+        ChatRoomEntity room = mock(ChatRoomEntity.class);
+        when(room.getId()).thenReturn(roomId);
+        when(room.getClassId()).thenReturn(classId);
+        when(chatRoomRepository.findById(roomId))
+                .thenReturn(Optional.of(room));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+        when(chatMessageRepository.save(any(ChatMessageEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChatMessageEntity saved = chatMessageService.sendTextMessage(roomId, body);
+
+        assertEquals(body, saved.getBody());
+    }
+
+    @Test
+    void rejectsBlankMessageWithoutQueryingRepositories() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(UUID.randomUUID(), "   "));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(chatRoomRepository, chatMessageRepository);
+    }
+
+    @Test
+    void rejectsMessageLongerThanTwoThousandCharacters() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(
+                        UUID.randomUUID(), "x".repeat(ChatMessageService.MAX_MESSAGE_LENGTH + 1)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(chatRoomRepository, chatMessageRepository);
+    }
+
+    @Test
+    void rejectsNonMemberWithoutSavingMessage() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(chatRoomRepository.findById(roomId))
+                .thenReturn(Optional.of(new ChatRoomEntity(classId, null, null)));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(roomId, "Hello class"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(chatMessageRepository, never()).save(any(ChatMessageEntity.class));
+    }
+
+    @Test
+    void returnsNotFoundWhenRoomDoesNotExist() {
+        UUID roomId = UUID.randomUUID();
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(roomId, "Hello class"));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verifyNoInteractions(classMembershipChecker, chatMessageRepository);
+    }
+}

@@ -15,7 +15,7 @@ repos:
     rev: v2.14.0       # check for the latest tag
     hooks:
       - id: pretty-format-java
-        args: [--autofix]
+        args: [--autofix, --google-java-formatter-version=1.37.0]
         files: ^backend/.*\.java$
 
   # Frontend: Prettier + ESLint run from the frontend/ folder

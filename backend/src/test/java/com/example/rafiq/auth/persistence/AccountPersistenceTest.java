@@ -1,57 +1,104 @@
 package com.example.rafiq.auth.persistence;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.example.rafiq.auth.config.PasswordEncodingConfig;
+import com.example.rafiq.auth.service.SignupAccountWriter;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @DataJpaTest
-@AutoConfigureTestDatabase(
-        replace = AutoConfigureTestDatabase.Replace.NONE
-)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({SignupAccountWriter.class, PasswordEncodingConfig.class})
 class AccountPersistenceTest {
 
-    @Autowired
-    private ApplicationUserRepository userRepository;
+  @Autowired private ApplicationUserRepository userRepository;
 
-    @Autowired
-    private PasswordCredentialRepository credentialRepository;
+  @Autowired private PasswordCredentialRepository credentialRepository;
 
-    @Test
-    void savesUserAndPasswordCredential() {
-        ApplicationUserEntity user = new ApplicationUserEntity(
-                "student@example.edu",
-                "student@example.edu"
-        );
-        ApplicationUserEntity savedUser = userRepository.saveAndFlush(user);
+  @Autowired private SignupAccountWriter signupAccountWriter;
 
-        PasswordCredentialEntity credential =
-                new PasswordCredentialEntity(savedUser, "test-hash-value");
-        credentialRepository.saveAndFlush(credential);
+  @Autowired private PasswordEncoder passwordEncoder;
 
-        PasswordCredentialEntity loadedCredential =
-                credentialRepository.findById(savedUser.getId()).orElseThrow();
+  @Test
+  void savesUserAndPasswordCredential() {
+    ApplicationUserEntity user =
+        new ApplicationUserEntity("student@example.edu", "student@example.edu", "student_1");
+    ApplicationUserEntity savedUser = userRepository.saveAndFlush(user);
 
-        assertNotNull(savedUser.getId());
-        assertEquals(savedUser.getId(), loadedCredential.getUserId());
-        assertEquals("test-hash-value", loadedCredential.getPasswordHash());
-    }
+    PasswordCredentialEntity credential =
+        new PasswordCredentialEntity(savedUser, "test-hash-value");
+    credentialRepository.saveAndFlush(credential);
 
-    @Test
-    void rejectsDuplicateCanonicalEmail() {
-        userRepository.saveAndFlush(
-                new ApplicationUserEntity("student@example.edu", "student@example.edu")
-        );
+    PasswordCredentialEntity loadedCredential =
+        credentialRepository.findById(savedUser.getId()).orElseThrow();
 
-        ApplicationUserEntity duplicate =
-                new ApplicationUserEntity("STUDENT@example.edu", "student@example.edu");
+    assertNotNull(savedUser.getId());
+    assertEquals(savedUser.getId(), loadedCredential.getUserId());
+    assertEquals("test-hash-value", loadedCredential.getPasswordHash());
+    assertEquals("student_1", savedUser.getUsername());
+  }
 
-        assertThrows(
-                DataIntegrityViolationException.class,
-                () -> userRepository.saveAndFlush(duplicate)
-        );
-    }
+  @Test
+  void rejectsDuplicateCanonicalEmail() {
+    userRepository.saveAndFlush(
+        new ApplicationUserEntity("student@example.edu", "student@example.edu", "student_1"));
+
+    ApplicationUserEntity duplicate =
+        new ApplicationUserEntity("STUDENT@example.edu", "student@example.edu", "student_2");
+
+    assertThrows(
+        DataIntegrityViolationException.class, () -> userRepository.saveAndFlush(duplicate));
+  }
+
+  @Test
+  void storesPasswordHashAndAssignsStudentRole() {
+    String rawPassword = "integration-test-passphrase";
+    String email = "signup-integration@example.edu";
+    String username = "signup_test";
+
+    signupAccountWriter.create(email, email, rawPassword, username);
+
+    ApplicationUserEntity savedUser = userRepository.findByCanonicalEmail(email).orElseThrow();
+    PasswordCredentialEntity savedCredential =
+        credentialRepository.findByUserId(savedUser.getId()).orElseThrow();
+    Set<String> roleCodes =
+        savedUser.getRoles().stream().map(RoleEntity::getRoleCode).collect(Collectors.toSet());
+
+    assertEquals(username, savedUser.getUsername());
+    assertEquals(Set.of("STUDENT"), roleCodes);
+    assertNotEquals(rawPassword, savedCredential.getPasswordHash());
+    assertTrue(passwordEncoder.matches(rawPassword, savedCredential.getPasswordHash()));
+  }
+
+  @Test
+  void rejectsDuplicateUsername() {
+    userRepository.saveAndFlush(
+        new ApplicationUserEntity("first@example.edu", "first@example.edu", "Rafiq"));
+
+    ApplicationUserEntity duplicateUsername =
+        new ApplicationUserEntity("second@example.edu", "second@example.edu", "Rafiq");
+
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> userRepository.saveAndFlush(duplicateUsername));
+  }
+
+  @Test
+  void treatsUsernameUniquenessAsCaseSensitive() {
+    userRepository.saveAndFlush(
+        new ApplicationUserEntity("upper@example.edu", "upper@example.edu", "Rafiq"));
+
+    ApplicationUserEntity lowercaseUsername =
+        new ApplicationUserEntity("lower@example.edu", "lower@example.edu", "rafiq");
+
+    assertNotNull(userRepository.saveAndFlush(lowercaseUsername).getId());
+  }
 }

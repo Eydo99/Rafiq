@@ -129,14 +129,17 @@ class ResourceRepositoryIntegrationTest {
     private UUID insertUser(String label) {
         UUID id = UUID.randomUUID();
         String email = label + "-" + id + "@test.example";
+
         entityManager
                 .createNativeQuery(
-                        "insert into app_user (id, original_email, canonical_email)"
-                                + " values (:id, :original, :canonical)")
+                        "insert into app_user (id, original_email, canonical_email, username)"
+                                + " values (:id, :original, :canonical, :username)")
                 .setParameter("id", id)
                 .setParameter("original", email)
                 .setParameter("canonical", email)
+                .setParameter("username", label)
                 .executeUpdate();
+
         return id;
     }
 
