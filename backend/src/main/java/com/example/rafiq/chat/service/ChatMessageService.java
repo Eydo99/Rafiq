@@ -55,14 +55,19 @@ public class ChatMessageService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Chat room was not found"));
 
-        var role = classMembershipChecker.getRole(room.getClassId(), userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.FORBIDDEN, "You must be a class member to send messages"));
-
-        // Check point for locked rooms  full lock endpoints built in M3)
-        if (room.isLocked() && role == ClassRole.MEMBER) {
+        if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "This room is locked. You can read but not send.");
+                    HttpStatus.FORBIDDEN, "You must be a class member to send messages");
+        }
+
+        // Only check role when the room is locked (Scenario 12.5; full lock endpoints built in M3)
+        if (room.isLocked()) {
+            var role = classMembershipChecker.getRole(room.getClassId(), userId)
+                    .orElse(ClassRole.MEMBER);
+            if (role == ClassRole.MEMBER) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "This room is locked. You can read but not send.");
+            }
         }
 
         ChatMessageEntity message = new ChatMessageEntity(
