@@ -1,0 +1,151 @@
+.navbar {
+  height: 80px;
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  padding: 0 max(70px, calc((100% - 1400px) / 2));
+  gap: 32px;
+  background: var(--bg);
+  border-bottom: 1.2px dashed color-mix(in srgb, var(--stitch) 35%, transparent);
+}
+
+.brand {
+  display: block;
+  width: 86px;
+  height: 40px;
+}
+
+.brand img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left;
+}
+
+.brandDark {
+  display: none !important;
+}
+
+:global(.dark) .brandLight {
+  display: none !important;
+}
+
+:global(.dark) .brandDark {
+  display: block !important;
+}
+
+.navlinks {
+  display: flex;
+  gap: 32px;
+  margin: auto;
+}
+
+.navlinks a {
+  position: relative;
+  text-decoration: none;
+  color: inherit;
+  font-size: 16px;
+}
+
+.activeLink::after,
+.navlinks a:first-child::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brick);
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.language,
+.theme {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.theme {
+  border: 2px solid var(--text);
+  border-radius: 999px;
+  min-width: 48px;
+}
+
+.language span {
+  opacity: 0.35;
+  padding: 0 5px;
+}
+
+@media (max-width: 1180px) {
+  .navbar {
+    padding-inline: 56px;
+  }
+
+  .navlinks {
+    gap: 16px;
+  }
+
+  .navlinks a {
+    font-size: 14px;
+  }
+
+  .actions {
+    gap: 6px;
+  }
+
+  .actionBtn {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 980px) {
+  .navlinks,
+  .actionBtn,
+  .language {
+    display: none;
+  }
+
+  .actions {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 800px) {
+  .navbar {
+    height: 68px;
+    padding: 0 18px;
+  }
+
+  .brand {
+    height: 36px;
+  }
+
+  .language {
+    display: block;
+    font-size: 13px;
+  }
+
+  .actions {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand {
+    width: 76px;
+  }
+
+  .theme {
+    min-width: 42px;
+  }
+}
