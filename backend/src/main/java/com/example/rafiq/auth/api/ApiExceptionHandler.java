@@ -1,5 +1,6 @@
 package com.example.rafiq.auth.api;
 
+import com.example.rafiq.auth.service.InvalidCredentialException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import java.util.Map;
 import java.util.TreeMap;
@@ -40,5 +41,16 @@ public class ApiExceptionHandler {
     response.setFieldErrors(Map.of("username", "This username is already in use"));
 
     return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+  }
+
+  @ExceptionHandler(InvalidCredentialException.class)
+  public ResponseEntity<ApiValidationError> handleInvalidCredentials(
+      InvalidCredentialException exception) {
+    ApiValidationError response = new ApiValidationError();
+    response.setCode("INVALID_CREDENTIALS");
+    response.setMessage("Email or password is incorrect");
+    response.setFieldErrors(Map.of());
+
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
   }
 }

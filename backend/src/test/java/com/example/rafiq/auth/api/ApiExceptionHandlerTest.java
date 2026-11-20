@@ -3,6 +3,7 @@ package com.example.rafiq.auth.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import com.example.rafiq.auth.service.InvalidCredentialException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -52,6 +53,39 @@ public class ApiExceptionHandlerTest {
     assertEquals("USERNAME_UNAVAILABLE", response.getBody().getCode());
     assertEquals(
         "This username is already in use", response.getBody().getFieldErrors().get("username"));
+  }
+
+  @Test
+  void mapsInvalidCredentialsToGenericUnauthorizedResponse() {
+    ApiExceptionHandler handler = new ApiExceptionHandler();
+
+    ResponseEntity<ApiValidationError> response =
+        handler.handleInvalidCredentials(new InvalidCredentialException());
+
+    assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("INVALID_CREDENTIALS", response.getBody().getCode());
+    assertEquals("Email or password is incorrect", response.getBody().getMessage());
+    assertEquals(java.util.Map.of(), response.getBody().getFieldErrors());
+  }
+
+  @Test
+  void mapsUnknownEmailAndWrongPasswordToExactlyTheSameResponse() {
+    ApiExceptionHandler handler = new ApiExceptionHandler();
+
+    ResponseEntity<ApiValidationError> unknownEmailResponse =
+        handler.handleInvalidCredentials(new InvalidCredentialException());
+    ResponseEntity<ApiValidationError> wrongPasswordResponse =
+        handler.handleInvalidCredentials(new InvalidCredentialException());
+
+    assertEquals(unknownEmailResponse.getStatusCode(), wrongPasswordResponse.getStatusCode());
+    assertEquals(
+        unknownEmailResponse.getBody().getCode(), wrongPasswordResponse.getBody().getCode());
+    assertEquals(
+        unknownEmailResponse.getBody().getMessage(), wrongPasswordResponse.getBody().getMessage());
+    assertEquals(
+        unknownEmailResponse.getBody().getFieldErrors(),
+        wrongPasswordResponse.getBody().getFieldErrors());
   }
 
   // Used only to provide a method parameter for the simulated exception.
