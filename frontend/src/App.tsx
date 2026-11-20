@@ -9,6 +9,7 @@ import { WorkspaceGate } from "./features/auth/WorkspaceGate";
 import { useBrowserSession } from "./features/auth/useBrowserSession";
 import noticeStyles from "./RouteNotice.module.css";
 import { LoginPage } from "./features/auth/LoginPage.view";
+import { ChatPage } from "./features/chat";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
 import { appPaths, workspacePages } from "./routing/appPaths";
@@ -53,9 +54,13 @@ function AppRoutes() {
                   locale={landing.locale}
                   title={page[landing.locale]}
                 >
-                  <main className={noticeStyles.notice}>
-                    <h1>{page[landing.locale]}</h1>
-                  </main>
+                  {page.path === appPaths.chat ? (
+                    <ChatPage />
+                  ) : (
+                    <main className={noticeStyles.notice}>
+                      <h1>{page[landing.locale]}</h1>
+                    </main>
+                  )}
                 </WorkspaceGate>
               }
             />

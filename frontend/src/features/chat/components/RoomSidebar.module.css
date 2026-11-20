@@ -1,0 +1,67 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 296px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--stitch);
+  overflow-y: auto;
+  padding-block: 14px;
+  padding-inline: 12px;
+  gap: 10px;
+}
+
+@media (max-width: 1320px) {
+  .sidebar {
+    width: 280px;
+  }
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block-end: 10px;
+  padding-inline: 4px;
+  border-block-end: 1px dashed var(--color-divider);
+}
+
+.className {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.privacyChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding-block: 4px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--teal);
+  color: var(--teal);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sectionLabel {
+  margin: 0;
+  padding-block: 4px;
+  padding-inline: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

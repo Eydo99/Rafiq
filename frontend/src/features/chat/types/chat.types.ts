@@ -1,0 +1,122 @@
+/* DTOs matching the backend chat contract (com.example.rafiq.chat). */
+
+export type ChatRoomType = "GENERAL" | "SUBJECT" | "ANNOUNCEMENTS";
+export type ChatMessageKind = "TEXT" | "ANNOUNCEMENT" | "SYSTEM";
+export type ChatMessageStatus =
+  | "VISIBLE"
+  | "DELETED_BY_AUTHOR"
+  | "REMOVED_BY_MODERATOR";
+export type ChatRole = "LEADER" | "MODERATOR";
+
+export interface ChatRoom {
+  readonly id: string;
+  readonly classId: string;
+  readonly subjectId: string | null;
+  readonly roomType: ChatRoomType;
+  readonly isLocked: boolean;
+  readonly unreadCount: number;
+  readonly isMuted: boolean;
+  readonly createdAt: string;
+}
+
+export interface ChatReplyRef {
+  readonly id: string;
+  readonly authorName: string;
+  readonly snippet: string;
+}
+
+export interface ChatAttachedItem {
+  readonly id: string;
+  readonly type: "SHEET" | "LAB" | "LECTURE";
+  readonly title: string;
+  readonly subject?: string;
+  readonly deadline?: string;
+  readonly problemCount?: number;
+  readonly state?: "UPDATED" | "REMOVED" | null;
+}
+
+/**
+ * The backend sends `userId`; the guide calls it `senderId`. Both are accepted
+ * and normalised by `normalizeMessage`. Optional display fields are not sent by
+ * the backend yet and stay undefined.
+ */
+export interface ChatMessage {
+  readonly id: string;
+  readonly roomId: string;
+  readonly senderId: string;
+  readonly senderName?: string;
+  readonly senderRole?: ChatRole | null;
+  readonly kind?: ChatMessageKind;
+  readonly body: string;
+  readonly status?: ChatMessageStatus;
+  readonly replyTo?: ChatReplyRef | null;
+  readonly replyCount?: number;
+  readonly attachedItem?: ChatAttachedItem | null;
+  readonly pinnedAt?: string | null;
+  readonly createdAt: string;
+}
+
+export type LocalSendState = "sending" | "sent" | "failed";
+
+export interface LocalMessage extends ChatMessage {
+  readonly clientMessageId?: string;
+  readonly localState?: LocalSendState;
+  readonly failReason?: string;
+}
+
+export interface MessagePageResponse {
+  readonly messages: ChatMessage[];
+  readonly nextCursor: string | null;
+  readonly hasMore: boolean;
+}
+
+export interface WsSendMessageRequest {
+  readonly clientMessageId: string;
+  readonly body: string;
+  readonly replyToId?: string | null;
+  readonly attachedItemId?: string | null;
+}
+
+export interface WsRoomEvent {
+  readonly eventType: "MESSAGE_CREATED" | string;
+  readonly roomId: string;
+  readonly timestamp: string;
+  readonly payload: ChatMessage & { clientMessageId?: string };
+}
+
+export interface WsClassSummaryEvent {
+  readonly roomId: string;
+  readonly messageId: string;
+  readonly senderId: string;
+  readonly preview: string;
+  readonly createdAt: string;
+}
+
+export interface WsErrorEvent {
+  readonly code: string;
+  readonly message: string;
+  readonly clientMessageId?: string;
+  readonly timestamp: string;
+}
+
+export type ConnectionState = "connecting" | "connected" | "reconnecting" | "offline";
+
+/** Raw shape from the backend (`userId` instead of `senderId`). */
+type RawMessage = Partial<ChatMessage> & {
+  readonly id: string;
+  readonly roomId: string;
+  readonly userId?: string;
+  readonly body?: string;
+  readonly createdAt: string;
+  readonly clientMessageId?: string;
+};
+
+export function normalizeMessage(raw: RawMessage): ChatMessage & {
+  clientMessageId?: string;
+} {
+  return {
+    ...raw,
+    senderId: raw.senderId ?? raw.userId ?? "",
+    body: raw.body ?? "",
+  };
+}
