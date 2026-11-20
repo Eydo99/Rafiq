@@ -1,0 +1,57 @@
+# Resource workspace API
+
+Proposed frontend contract for the Overview and workspace search. Paths are relative to the configured API base, which defaults to `/api/v1` on the backend. Responses are JSON.
+
+## Authorization
+
+Resolve the student from the authenticated request. Return only personal resources they own and class resources they can currently access. Never accept a student identifier from the client to scope these reads. Enforce membership again on future detail requests. Progress and display name are viewer-specific.
+
+Use `401` for a missing or expired session, `403` when the session lacks access, and `5xx` for service failures. Send `Cache-Control: private, no-store` for personalized responses. The shared frontend client can send headers via an injected client once app-wide session wiring is available.
+
+## GET /resources/overview
+
+Fetch all three Overview sections together. Return `200` for a valid account without data. Use empty arrays for empty sections.
+
+| Field           | Type and semantics                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayName`   | String or null. The current student's preferred display name.                                                                                                                                                  |
+| `continuing`    | Up to 2 entries, most recently opened first, from the current student's resumable work. Each contains `resource`, `position`, and `progressPercent`.                                                           |
+| `dueSoon`       | Up to 4 entries with `resource` and `dueAt`, nearest deadline first. Include unfinished sheets and labs due in the next 7 days.                                                                                |
+| `classActivity` | Up to 5 recent publish or update events from accessible classes, newest first. Each contains `id`, `resource`, `change` (`new` or `updated`), and `occurredAt`. The event ID is distinct from the resource ID. |
+
+`position` is either `{ kind: "page", current, total }` for a PDF or `{ kind: "problem", current }` for a sheet or lab. Positions are one-based. `progressPercent` is a number from 0 to 100 or null where no percentage is available. Timestamps use ISO 8601 with an explicit offset or UTC `Z`.
+
+## GET /resources/search
+
+Provide at least one of these optional query parameters. The server applies all supplied conditions together to accessible resources.
+
+| Parameter  | Match                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| `q`        | Trimmed, case-insensitive partial match on title.                                                        |
+| `kind`     | Exact resource kind from the list below.                                                                 |
+| `courseId` | Exact ID of a course in the student’s enrolled course list. Return no matches for an unavailable course. |
+
+Filters can be used without a title query. Return `400` if all parameters are absent or blank, or if `kind` is invalid. Limit results to 20 and order by title, breaking ties by ID. Return `200` with `{ items: [], hasMore: false }` when there are no matches. Set `hasMore` to true when the match count exceeds the limit.
+
+## GET /resources/enrolled-courses
+
+Return `200` with `{ items: [{ id, name }] }` for the authenticated student's enrolled courses, sorted by name. De-duplicate courses the student reaches through multiple classes. Return `{ items: [] }` when the student has no enrollments. Course IDs are stable and used by the `courseId` search filter.
+
+## Resource summary
+
+Each `resource` above and each search result has the same shape.
+
+| Field        | Type                                                             |
+| ------------ | ---------------------------------------------------------------- |
+| `id`         | Stable string, unique across resource kinds.                     |
+| `kind`       | `sheet`, `lab`, `lecture`, `reference`, `exam`, or `past-paper`. |
+| `title`      | String.                                                          |
+| `courseName` | String. Display label for the resource's course.                 |
+
+The frontend uses the kind and ID to build internal navigation links. Resource detail views and their APIs are scheduled with the individual tabs.
+
+## Design choices
+
+- A combined Overview endpoint keeps the first screen to one request and lets the server apply consistent authorization and ordering. Separate endpoints would let the cards load, fail, and refresh independently.
+- A separate server search covers the entire accessible library. Filtering in memory would only cover the records already returned by the Overview.
+- The feature currently uses URL links for tab navigation so refresh and browser history work. The same URLs can move into the student router when it is added.

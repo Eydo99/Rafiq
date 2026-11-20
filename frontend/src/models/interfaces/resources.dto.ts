@@ -1,0 +1,60 @@
+export type ResourceKind =
+  "sheet" | "lab" | "lecture" | "reference" | "exam" | "past-paper";
+
+export interface ResourceSummaryDto {
+  readonly id: string;
+  readonly kind: ResourceKind;
+  readonly title: string;
+  readonly courseName: string;
+}
+
+export interface ResourceResumeDto {
+  readonly resource: ResourceSummaryDto;
+  readonly position:
+    | {
+        readonly kind: "page";
+        readonly current: number;
+        readonly total: number;
+      }
+    | { readonly kind: "problem"; readonly current: number };
+  readonly progressPercent: number | null;
+}
+
+export interface ResourceDeadlineDto {
+  readonly resource: ResourceSummaryDto & { readonly kind: "sheet" | "lab" };
+  readonly dueAt: string;
+}
+
+export interface ResourceActivityDto {
+  readonly id: string;
+  readonly resource: ResourceSummaryDto;
+  readonly change: "new" | "updated";
+  readonly occurredAt: string;
+}
+
+export interface ResourceOverviewResponseDto {
+  readonly displayName: string | null;
+  readonly continuing: ReadonlyArray<ResourceResumeDto>;
+  readonly dueSoon: ReadonlyArray<ResourceDeadlineDto>;
+  readonly classActivity: ReadonlyArray<ResourceActivityDto>;
+}
+
+export interface ResourceSearchResponseDto {
+  readonly items: ReadonlyArray<ResourceSummaryDto>;
+  readonly hasMore: boolean;
+}
+
+export interface ResourceSearchFilters {
+  readonly query: string;
+  readonly kind: ResourceKind | "";
+  readonly courseId: string;
+}
+
+export interface EnrolledCourseDto {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface EnrolledCoursesResponseDto {
+  readonly items: ReadonlyArray<EnrolledCourseDto>;
+}

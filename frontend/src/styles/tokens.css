@@ -1,0 +1,13 @@
+:root {
+  --color-ink-primary: #101828;
+  --color-ink-muted: #505667;
+  --color-outer-navy: #0b1220;
+  --color-papyrus: #faf6ee;
+  --color-panel: #fffcf5;
+  --color-divider: #ded4bd;
+  --color-primary-teal: #0b7065;
+  --color-brick: #963e30;
+  --color-saffron: #f5a524;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-body);
+}
