@@ -2,6 +2,7 @@ package com.example.rafiq.chat.service;
 
 import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
@@ -132,6 +133,101 @@ class ChatMessageServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
         verify(chatMessageRepository, never()).save(any(ChatMessageEntity.class));
+    }
+
+    @Test
+    void rejectsOrdinaryMemberFromSendingToLockedRoom() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        ChatRoomEntity lockedRoom = mock(ChatRoomEntity.class);
+        when(lockedRoom.getId()).thenReturn(roomId);
+        when(lockedRoom.getClassId()).thenReturn(classId);
+        when(lockedRoom.isLocked()).thenReturn(true);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(lockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(memberId);
+        when(classMembershipChecker.isMember(classId, memberId)).thenReturn(true);
+        when(classMembershipChecker.getRole(classId, memberId)).thenReturn(Optional.of(ClassRole.MEMBER));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(roomId, "Please unlock this room"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(chatMessageRepository, never()).save(any(ChatMessageEntity.class));
+    }
+
+    @Test
+    void rejectsLockedRoomSendWhenMemberRoleIsMissing() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        ChatRoomEntity lockedRoom = mock(ChatRoomEntity.class);
+        when(lockedRoom.getId()).thenReturn(roomId);
+        when(lockedRoom.getClassId()).thenReturn(classId);
+        when(lockedRoom.isLocked()).thenReturn(true);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(lockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(memberId);
+        when(classMembershipChecker.isMember(classId, memberId)).thenReturn(true);
+        when(classMembershipChecker.getRole(classId, memberId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendTextMessage(roomId, "Hello"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(chatMessageRepository, never()).save(any(ChatMessageEntity.class));
+    }
+
+    @Test
+    void allowsClassLeaderAndModeratorsToSendToLockedRoom() {
+        assertLockedRoomSendAllowed(ClassRole.LEADER);
+        assertLockedRoomSendAllowed(ClassRole.MODERATOR);
+    }
+
+    private void assertLockedRoomSendAllowed(ClassRole role) {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        ChatRoomEntity lockedRoom = mock(ChatRoomEntity.class);
+        when(lockedRoom.getId()).thenReturn(roomId);
+        when(lockedRoom.getClassId()).thenReturn(classId);
+        when(lockedRoom.isLocked()).thenReturn(true);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(lockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+        when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(role));
+        when(chatMessageRepository.save(any(ChatMessageEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChatMessageEntity saved = chatMessageService.sendTextMessage(roomId, "Important update");
+
+        assertEquals(roomId, saved.getRoomId());
+        assertEquals(userId, saved.getUserId());
+        assertEquals("Important update", saved.getBody());
+        verify(chatMessageRepository).save(any(ChatMessageEntity.class));
+    }
+
+    @Test
+    void doesNotLookUpRoleWhenRoomIsUnlocked() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        ChatRoomEntity unlockedRoom = mock(ChatRoomEntity.class);
+        when(unlockedRoom.getId()).thenReturn(roomId);
+        when(unlockedRoom.getClassId()).thenReturn(classId);
+        when(unlockedRoom.isLocked()).thenReturn(false);
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(unlockedRoom));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(memberId);
+        when(classMembershipChecker.isMember(classId, memberId)).thenReturn(true);
+        when(chatMessageRepository.save(any(ChatMessageEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChatMessageEntity saved = chatMessageService.sendTextMessage(roomId, "Open discussion");
+
+        assertEquals("Open discussion", saved.getBody());
+        verify(classMembershipChecker, never()).getRole(classId, memberId);
+        verify(chatMessageRepository).save(any(ChatMessageEntity.class));
     }
 
     @Test
