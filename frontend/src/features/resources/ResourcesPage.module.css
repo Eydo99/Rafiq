@@ -165,7 +165,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workspace :is(button, summary, a) {
+  .workspace :is(button:enabled, summary, a) {
     transition:
       transform 160ms ease,
       filter 160ms ease;
@@ -173,19 +173,19 @@
 }
 
 @media (hover: hover) {
-  .workspace :is(button, summary, a):hover {
+  .workspace :is(button:enabled, summary, a):hover {
     filter: brightness(0.92);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .workspace :is(button, summary, a):hover {
+  .workspace :is(button:enabled, summary, a):hover {
     transform: translateY(-1px);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workspace :is(button, summary, a):active {
+  .workspace :is(button:enabled, summary, a):active {
     transform: translateY(0) scale(0.98);
   }
 }

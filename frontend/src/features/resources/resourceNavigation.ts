@@ -2,7 +2,7 @@ import type { ResourceSummaryDto } from "../../models/interfaces/resources.dto";
 
 export const resourceTabs = [
   { id: "overview", label: "Overview" },
-  { id: "sheets", label: "Sheets/Labs" },
+  { id: "sheets", label: "Sheets & Labs" },
   { id: "study-room", label: "Study Room" },
   { id: "saved", label: "Saved" },
 ] as const;
@@ -17,6 +17,12 @@ export function getResourceTab(): ResourceTab {
 export function resourceHref(tab: ResourceTab, resourceId?: string): string {
   const params = new URLSearchParams();
   if (tab !== "overview") params.set("tab", tab);
+  if (
+    process.env.NODE_ENV === "development" &&
+    new URLSearchParams(window.location.search).get("preview") === "1"
+  ) {
+    params.set("preview", "1");
+  }
   if (resourceId !== undefined) params.set("resource", resourceId);
   const query = params.toString();
   return query ? `/resources?${query}` : "/resources";

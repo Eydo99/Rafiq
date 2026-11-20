@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ResourceOverviewResponseDto } from "../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
@@ -110,9 +111,7 @@ it("submits type and course filters without a title query and clears both", asyn
   render(<ResourcesPage service={new ResourcesApiService({ get })} />);
   await screen.findByText("Welcome, Student");
 
-  const details = screen.getByText("Filters").closest("details")!;
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
+  fireEvent.click(screen.getByText("Filters"));
   await screen.findByRole("option", { name: "Engineering Mathematics" });
   fireEvent.change(screen.getByLabelText("Resource type"), {
     target: { value: "past-paper" },
@@ -135,4 +134,52 @@ it("submits type and course filters without a title query and clears both", asyn
   ).toBe("");
   expect((screen.getByLabelText("Course") as HTMLSelectElement).value).toBe("");
   await screen.findByText("Welcome, Student");
+});
+
+it("keeps search results visible when the search request fails", async () => {
+  const get = jest
+    .fn()
+    .mockResolvedValueOnce(overview)
+    .mockRejectedValueOnce(new Error("Offline"));
+  render(<ResourcesPage service={new ResourcesApiService({ get })} />);
+  await screen.findByText("Welcome, Student");
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "Linear algebra" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+  expect(
+    await screen.findByText("No search results to show right now."),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Search results" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+it.each([
+  ["/resources", "Resources"],
+  ["/resources?tab=sheets", "Sheets & Labs"],
+  ["/resources?tab=study-room", "Study Room"],
+  ["/resources?tab=saved", "Saved"],
+])("dismisses Filters on an outside click at %s", async (path, heading) => {
+  window.history.replaceState(null, "", path);
+  const get = jest.fn().mockImplementation((endpoint: string) => {
+    if (endpoint === "/resources/overview") {
+      return Promise.resolve({ ...overview, displayName: null });
+    }
+    if (endpoint === "/resources/enrolled-courses") {
+      return Promise.resolve({
+        items: [{ id: "algorithms", name: "Algorithms" }],
+      });
+    }
+    return Promise.resolve({ items: [] });
+  });
+  render(<ResourcesPage service={new ResourcesApiService({ get })} />);
+
+  fireEvent.click(screen.getByText("Filters"));
+  await screen.findByRole("option", { name: "Algorithms" });
+  const filter = screen.getByLabelText("Resource type");
+  expect(filter).toBeVisible();
+  fireEvent.click(screen.getByRole("heading", { name: heading }));
+  expect(filter).not.toBeVisible();
 });

@@ -4,7 +4,6 @@ type QueryState<T> =
   { status: "loading" } | { status: "error" } | { status: "ready"; data: T };
 
 export function useResourceQuery<T>(load: () => Promise<T>) {
-  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<QueryState<T>>({ status: "loading" });
 
   useEffect(() => {
@@ -20,12 +19,7 @@ export function useResourceQuery<T>(load: () => Promise<T>) {
     return () => {
       active = false;
     };
-  }, [load, attempt]);
+  }, [load]);
 
-  function retry() {
-    setState({ status: "loading" });
-    setAttempt((value) => value + 1);
-  }
-
-  return { state, retry };
+  return { state };
 }

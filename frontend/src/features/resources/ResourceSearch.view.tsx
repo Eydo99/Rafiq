@@ -23,7 +23,7 @@ export function ResourceSearch({ filters, service, onClear }: Props) {
     }
     return service.search(filters);
   }, [service, filters]);
-  const { state, retry } = useResourceQuery(load);
+  const { state } = useResourceQuery(load);
 
   return (
     <section className={styles.panel} aria-labelledby="resource-search-heading">
@@ -35,12 +35,7 @@ export function ResourceSearch({ filters, service, onClear }: Props) {
       </div>
       {state.status === "loading" && <p role="status">Searching resources…</p>}
       {state.status === "error" && (
-        <div role="alert">
-          <p>Search is currently unavailable.</p>
-          <button type="button" onClick={retry}>
-            Try again
-          </button>
-        </div>
+        <p role="status">No search results to show right now.</p>
       )}
       {state.status === "ready" && (
         <>

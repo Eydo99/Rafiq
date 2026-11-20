@@ -55,3 +55,27 @@ The frontend uses the kind and ID to build internal navigation links. Resource d
 - A combined Overview endpoint keeps the first screen to one request and lets the server apply consistent authorization and ordering. Separate endpoints would let the cards load, fail, and refresh independently.
 - A separate server search covers the entire accessible library. Filtering in memory would only cover the records already returned by the Overview.
 - The feature currently uses URL links for tab navigation so refresh and browser history work. The same URLs can move into the student router when it is added.
+
+## GET /resources/sheets-labs
+
+List sheet and lab assignments the authenticated student can access. With no filters, return all accessible sheets and labs. Apply supplied filters together.
+
+| Parameter          | Match                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`                | Trimmed, case-insensitive partial match on the assignment title.                                                                                          |
+| `kind`             | Optional `sheet` or `lab`.                                                                                                                                |
+| `courseId`         | Optional exact enrolled course ID, with the same rules as workspace search.                                                                               |
+| `submissionLabel`  | Optional button label such as `MS Teams`. Blank or omitted labels use `Submit`. Without a usable submission URL, the UI displays a disabled `TBD` button. |
+| `submissionStatus` | Optional `submitted` or `unsubmitted`, evaluated for the current student.                                                                                 |
+
+Return `400` for an invalid `kind` or `submissionStatus`. Return `200` with `{ items: [] }` for an empty list. Order by earliest due date first, with assignments without due dates last. Use title and then ID to break ties.
+
+Each item includes all resource summary fields plus the following fields.
+
+| Field              | Type and semantics                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| `dueAt`            | ISO 8601 deadline with timezone, or null.                                                   |
+| `resourceUrl`      | HTTP(S) URL or app-relative path to the sheet or lab, or null.                              |
+| `submissionUrl`    | HTTP(S) URL or app-relative path to the submission page, or null.                           |
+| `submissionStatus` | `submitted` or `unsubmitted`. Opening a submission link does not change the status.         |
+| `submittedAt`      | ISO 8601 timestamp with timezone, or null when unsubmitted or the timestamp is unavailable. |

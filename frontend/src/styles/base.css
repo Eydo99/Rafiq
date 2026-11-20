@@ -73,3 +73,25 @@ ol {
   outline: 2px solid var(--color-primary-teal);
   outline-offset: 2px;
 }
+
+.themed-scrollbar {
+  scrollbar-color: var(--color-primary-teal) var(--color-papyrus);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: red blue) {
+  .themed-scrollbar::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .themed-scrollbar::-webkit-scrollbar-track {
+    border-radius: 8px;
+    background: var(--color-papyrus);
+  }
+
+  .themed-scrollbar::-webkit-scrollbar-thumb {
+    border: 2px solid var(--color-papyrus);
+    border-radius: 8px;
+    background: var(--color-primary-teal);
+  }
+}

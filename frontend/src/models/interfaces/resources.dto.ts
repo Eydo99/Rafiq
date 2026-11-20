@@ -58,3 +58,23 @@ export interface EnrolledCourseDto {
 export interface EnrolledCoursesResponseDto {
   readonly items: ReadonlyArray<EnrolledCourseDto>;
 }
+
+export type SubmissionStatus = "submitted" | "unsubmitted";
+
+export interface SheetLabDto extends ResourceSummaryDto {
+  readonly kind: "sheet" | "lab";
+  readonly dueAt: string | null;
+  readonly resourceUrl: string | null;
+  readonly submissionUrl: string | null;
+  readonly submissionLabel?: string | null;
+  readonly submissionStatus: SubmissionStatus;
+  readonly submittedAt: string | null;
+}
+
+export interface SheetLabListResponseDto {
+  readonly items: ReadonlyArray<SheetLabDto>;
+}
+
+export interface SheetLabFilters extends ResourceSearchFilters {
+  readonly submissionStatus?: SubmissionStatus;
+}
