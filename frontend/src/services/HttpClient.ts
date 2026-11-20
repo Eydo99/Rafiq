@@ -20,7 +20,20 @@ export interface IHttpClient {
   ): Promise<TResponse>;
 }
 
-export class HttpClient implements IHttpClient {
+export interface IHttpWriter {
+  post<TResponse>(
+    path: string,
+    body: object,
+    headers?: Record<string, string>,
+  ): Promise<TResponse>;
+  patch<TResponse>(
+    path: string,
+    body: object,
+    headers?: Record<string, string>,
+  ): Promise<TResponse>;
+}
+
+export class HttpClient implements IHttpClient, IHttpWriter {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
 
@@ -32,9 +45,34 @@ export class HttpClient implements IHttpClient {
     this.timeoutMs = timeoutMs;
   }
 
-  public async get<TResponse>(
+  public get<TResponse>(
     path: string,
     customHeaders: Record<string, string> = {},
+  ): Promise<TResponse> {
+    return this.request<TResponse>("GET", path, customHeaders);
+  }
+
+  public post<TResponse>(
+    path: string,
+    body: object,
+    headers: Record<string, string> = {},
+  ): Promise<TResponse> {
+    return this.request<TResponse>("POST", path, headers, body);
+  }
+
+  public patch<TResponse>(
+    path: string,
+    body: object,
+    headers: Record<string, string> = {},
+  ): Promise<TResponse> {
+    return this.request<TResponse>("PATCH", path, headers, body);
+  }
+
+  private async request<TResponse>(
+    method: "GET" | "POST" | "PATCH",
+    path: string,
+    customHeaders: Record<string, string>,
+    body?: object,
   ): Promise<TResponse> {
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = `${this.baseUrl}${normalizedPath}`;
@@ -43,7 +81,8 @@ export class HttpClient implements IHttpClient {
 
     try {
       const response = await fetch(url, {
-        method: "GET",
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",

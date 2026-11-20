@@ -17,6 +17,7 @@ export function EnrolledCourseSelect({
     <label>
       Course
       <select
+        className="themed-select"
         value={courseId}
         disabled={!courses?.length}
         onChange={(event) => onChange(event.target.value)}

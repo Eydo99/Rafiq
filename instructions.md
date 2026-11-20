@@ -42,6 +42,7 @@ Build for Arabic and RTL first, with English support and readable mixed-directio
 - Keep Resource tabs, cards, and search results visible whenever there are no items to display, including when an API returns no data or a request fails. Show a short, contextual message in place, such as “You’re all caught up” for an empty deadline list or “No sheets or labs to show right now” when the list cannot be loaded. Use a quiet loading state while the request is pending. Avoid “Unavailable” notices and “Try again” buttons for these empty states.
 - Use the shared Filters menu on the Resource page so click-away and Escape dismissal apply across current and future tabs. Keep the menu overlaid so opening it leaves the surrounding layout in place.
 - When an inner list needs scrolling, apply the shared `themed-scrollbar` class from `frontend/src/styles/base.css` to the scroll container. Give the container a maximum height and keyboard access, as in Sheets & Labs. Use `overflow-y: auto` and reserve no scrollbar gutter so the track appears only when content overflows. The shared style uses the project’s teal thumb and papyrus track.
+- Use the shared `themed-select` class from `frontend/src/styles/base.css` for dropdowns on every Resource tab, including search filters and Saved folder selectors. Keep native select semantics for keyboard and assistive technology. Browsers that support styling the option picker use the same project tokens for its background, hover, and selected states.
 
 ## Backend and data boundaries
 

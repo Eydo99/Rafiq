@@ -78,3 +78,21 @@ export interface SheetLabListResponseDto {
 export interface SheetLabFilters extends ResourceSearchFilters {
   readonly submissionStatus?: SubmissionStatus;
 }
+
+export interface SavedFolderDto {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface SavedResourceDto {
+  readonly id: string;
+  readonly resource: ResourceSummaryDto;
+  readonly courseId: string | null;
+  readonly folderId: string | null;
+  readonly openUrl: string | null;
+}
+
+export interface SavedLibraryDto {
+  readonly folders: ReadonlyArray<SavedFolderDto>;
+  readonly items: ReadonlyArray<SavedResourceDto>;
+}

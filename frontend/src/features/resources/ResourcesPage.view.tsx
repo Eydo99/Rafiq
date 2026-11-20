@@ -7,6 +7,7 @@ import type {
 } from "../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
 import { EnrolledCourseSelect } from "./EnrolledCourseSelect";
+import { ResourceTypeSelect } from "./ResourceTypeSelect";
 import { ResourceSearch } from "./ResourceSearch.view";
 import {
   getResourceTab,
@@ -14,12 +15,12 @@ import {
   resourceTabs,
 } from "./resourceNavigation";
 import { ResourceOverview } from "./sections/Overview/ResourceOverview.view";
+import { SavedResources } from "./sections/Saved/SavedResources.view";
 import { SheetsLabs } from "./sections/SheetsLabs/SheetsLabs.view";
 import { useFilterMenu } from "./useFilterMenu";
 import styles from "./ResourcesPage.module.css";
 
 const defaultService = new ResourcesApiService();
-
 export function ResourcesPage({
   service = defaultService,
 }: {
@@ -27,7 +28,11 @@ export function ResourcesPage({
 }) {
   const tab = getResourceTab();
   const isSheets = tab === "sheets";
-  const searchLabel = isSheets ? "Search sheets and labs" : "Search resources";
+  const searchLabel = isSheets
+    ? "Search sheets and labs"
+    : tab === "saved"
+      ? "Search saved resources"
+      : "Search resources";
   const filterMenu = useFilterMenu();
   const [input, setInput] = useState("");
   const [kind, setKind] = useState<ResourceKind | "">("");
@@ -123,27 +128,11 @@ export function ResourcesPage({
               {filterCount > 0 && ` (${filterCount})`}
             </summary>
             <div className={styles.filterPanel}>
-              <label>
-                Resource type
-                <select
-                  value={kind}
-                  onChange={(event) =>
-                    setKind(event.target.value as ResourceKind | "")
-                  }
-                >
-                  <option value="">All types</option>
-                  <option value="sheet">Sheets</option>
-                  <option value="lab">Labs</option>
-                  {!isSheets && (
-                    <>
-                      <option value="lecture">Lectures</option>
-                      <option value="reference">References</option>
-                      <option value="exam">Exams</option>
-                      <option value="past-paper">Past papers</option>
-                    </>
-                  )}
-                </select>
-              </label>
+              <ResourceTypeSelect
+                sheetsOnly={isSheets}
+                value={kind}
+                onChange={setKind}
+              />
               <EnrolledCourseSelect
                 courseId={courseId}
                 courses={courses}
@@ -154,6 +143,7 @@ export function ResourcesPage({
                 <label>
                   Submission status
                   <select
+                    className="themed-select"
                     value={status}
                     onChange={(event) =>
                       setStatus(event.target.value as SubmissionStatus | "")
@@ -175,6 +165,12 @@ export function ResourcesPage({
         {isSheets ? (
           <SheetsLabs
             key={JSON.stringify(filters) ?? "all"}
+            filters={filters}
+            service={service}
+            onClear={clearSearch}
+          />
+        ) : tab === "saved" ? (
+          <SavedResources
             filters={filters}
             service={service}
             onClear={clearSearch}

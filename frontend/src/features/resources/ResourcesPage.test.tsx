@@ -167,6 +167,9 @@ it.each([
     if (endpoint === "/resources/overview") {
       return Promise.resolve({ ...overview, displayName: null });
     }
+    if (endpoint === "/resources/saved") {
+      return Promise.resolve({ folders: [], items: [] });
+    }
     if (endpoint === "/resources/enrolled-courses") {
       return Promise.resolve({
         items: [{ id: "algorithms", name: "Algorithms" }],

@@ -79,3 +79,23 @@ Each item includes all resource summary fields plus the following fields.
 | `submissionUrl`    | HTTP(S) URL or app-relative path to the submission page, or null.                           |
 | `submissionStatus` | `submitted` or `unsubmitted`. Opening a submission link does not change the status.         |
 | `submittedAt`      | ISO 8601 timestamp with timezone, or null when unsubmitted or the timestamp is unavailable. |
+
+## GET /resources/saved
+
+Return the current student's saved library as `{ folders, items }`. Return empty arrays when they have no bookmarks or folders. Return only resources the student currently has permission to open, ordered most recently saved first. The frontend scopes title search and type, course, and folder filters to this library.
+
+A folder has a stable `id` and a `name`. A saved item has a bookmark `id`, a `resource` with the resource summary shape above, and the following fields.
+
+| Field      | Type and semantics                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| `courseId` | Course ID used by the course filter, or null.                                                     |
+| `folderId` | ID of a folder owned by the current student, or null for Unfiled.                                 |
+| `openUrl`  | HTTP(S) or app-relative URL to open the original resource, or null to use its existing app route. |
+
+## POST /resources/saved/folders
+
+Accept `{ name }` and return the created folder with `201`. Trim the name and require 1–80 characters. Enforce case-insensitive name uniqueness per student. Return `400` for invalid names and `409` for a duplicate. Folders are private and flat.
+
+## PATCH /resources/saved/{bookmarkId}
+
+Accept `{ folderId }` and return the updated saved item with `200`. Use null to move an item to Unfiled. Repeating the same move is safe. Validate both the bookmark and destination folder against the current student, and return `404` if either record is outside their library or absent.
