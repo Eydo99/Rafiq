@@ -36,6 +36,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private static final Pattern ROOM_TOPIC_PATTERN =
             Pattern.compile("^/topic/rooms/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$");
 
+    private static final Pattern CLASS_SUMMARY_TOPIC_PATTERN =
+            Pattern.compile("^/topic/classes/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/summary$");
+
     private static final Pattern ROOM_SEND_PATTERN =
             Pattern.compile("^/app/rooms/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/send$");
 
@@ -91,7 +94,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
         if (sessionAttributes != null) {
             sessionAttributes.put(SESSION_TOKEN_KEY, rawAuthHeader);
-            sessionAttributes.put(SESSION_SUBSCRIPTIONS_KEY, new ConcurrentHashMap<String, UUID>());
+            sessionAttributes.put(SESSION_SUBSCRIPTIONS_KEY, new ConcurrentHashMap<String, String>());
         }
 
         log.debug("STOMP CONNECT accepted for userId={} (sessionId={})",
@@ -106,26 +109,40 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             throw new MessageDeliveryException("FORBIDDEN");
         }
 
-        // Allow personal error queue
+        // 1. Allow personal error queue
         if (USER_ERRORS_DESTINATION.equals(destination)) {
             return true;
         }
 
-        // Only allow /topic/rooms/{roomId}
-        UUID roomId = extractRoomId(ROOM_TOPIC_PATTERN, destination);
-        verifyRoomMembership(roomId, userId, "SUBSCRIBE");
+        // 2. Check /topic/rooms/{roomId} OR /topic/classes/{classId}/summary
+        Matcher roomMatcher = ROOM_TOPIC_PATTERN.matcher(destination);
+        Matcher classSummaryMatcher = CLASS_SUMMARY_TOPIC_PATTERN.matcher(destination);
 
-        // Prevent duplicate subscription to the same room on the same session
-        Map<String, UUID> activeSubs = getSessionSubscriptions(accessor);
+        if (roomMatcher.matches()) {
+            UUID roomId = UUID.fromString(roomMatcher.group(1));
+            verifyRoomMembership(roomId, userId, "SUBSCRIBE");
+        } else if (classSummaryMatcher.matches()) {
+            UUID classId = UUID.fromString(classSummaryMatcher.group(1));
+            if (!classMembershipChecker.isMember(classId, userId)) {
+                log.warn("STOMP SUBSCRIBE rejected: user {} is not a member of class {}", userId, classId);
+                throw new MessageDeliveryException("FORBIDDEN");
+            }
+        } else {
+            log.warn("STOMP SUBSCRIBE rejected: disallowed destination '{}'", destination);
+            throw new MessageDeliveryException("FORBIDDEN");
+        }
+
+        // 3. Prevent duplicate subscription to the same destination on the same session
+        Map<String, String> activeSubs = getSessionSubscriptions(accessor);
         if (activeSubs != null) {
-            if (activeSubs.containsValue(roomId)) {
-                log.debug("Ignoring duplicate SUBSCRIBE to room {} for userId={} (sessionId={})",
-                        roomId, userId, accessor.getSessionId());
+            if (activeSubs.containsValue(destination)) {
+                log.debug("Ignoring duplicate SUBSCRIBE to '{}' for userId={} (sessionId={})",
+                        destination, userId, accessor.getSessionId());
                 return false;
             }
             String subId = accessor.getSubscriptionId();
             if (subId != null) {
-                activeSubs.put(subId, roomId);
+                activeSubs.put(subId, destination);
             }
         }
 
@@ -133,7 +150,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     private void handleUnsubscribe(StompHeaderAccessor accessor) {
-        Map<String, UUID> activeSubs = getSessionSubscriptions(accessor);
+        Map<String, String> activeSubs = getSessionSubscriptions(accessor);
         String subId = accessor.getSubscriptionId();
         if (activeSubs != null && subId != null) {
             activeSubs.remove(subId);
@@ -196,11 +213,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, UUID> getSessionSubscriptions(StompHeaderAccessor accessor) {
+    private Map<String, String> getSessionSubscriptions(StompHeaderAccessor accessor) {
         Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
         if (sessionAttributes == null) {
             return null;
         }
-        return (Map<String, UUID>) sessionAttributes.get(SESSION_SUBSCRIPTIONS_KEY);
+        return (Map<String, String>) sessionAttributes.get(SESSION_SUBSCRIPTIONS_KEY);
     }
 }
