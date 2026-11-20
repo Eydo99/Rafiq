@@ -1,14 +1,18 @@
 package com.example.rafiq.auth.service;
 
 import dev.samstevens.totp.code.CodeGenerator;
-import dev.samstevens.totp.code.CodeVerifier;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeVerifier;
 import dev.samstevens.totp.code.HashingAlgorithm;
+import dev.samstevens.totp.exceptions.CodeGenerationException;
 import dev.samstevens.totp.qr.QrData;
 import dev.samstevens.totp.secret.DefaultSecretGenerator;
 import dev.samstevens.totp.secret.SecretGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
+import dev.samstevens.totp.time.TimeProvider;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Objects;
+import java.util.OptionalLong;
 import org.springframework.stereotype.Component;
 
 /*
@@ -20,31 +24,24 @@ public class TotpCodeService {
 
   private static final int TIMER_PERIOD_SECONDS = 30;
   private static final int SECRET_LENGTH = 32;
+  private static final int ALLOWED_TIME_STEP_DISCREPANCY = 1;
 
   // creates a tool that generates a new secret for an authenticator app.
   private final SecretGenerator secretGenerator = new DefaultSecretGenerator(SECRET_LENGTH);
 
-  // checks whether a code matches a secret and the current time.
-  private final CodeVerifier codeVerifier;
+  // Generates codes for one specific TOTP time step and supplies the current epoch time.
+  private final CodeGenerator codeGenerator;
+  private final TimeProvider timeProvider;
 
   public TotpCodeService() {
-    /*
-    configures how TOTP codes are calculated. SHA-1 here is the HMAC algorithm used by common authenticator apps,
-    so it needs to match the algorithm included in the setup URI.
-     */
-    CodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1);
+    this.codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1);
+    this.timeProvider = new SystemTimeProvider();
+  }
 
-    /*
-    The verifier uses the server’s system clock and expects codes to change every 30 seconds.
-    A discrepancy of 1 accepts a code from the current time step or one adjacent step to
-    allow for small clock differences
-     */
-    DefaultCodeVerifier verifier = new DefaultCodeVerifier(codeGenerator, new SystemTimeProvider());
-
-    verifier.setTimePeriod(TIMER_PERIOD_SECONDS);
-    verifier.setAllowedTimePeriodDiscrepancy(1);
-
-    this.codeVerifier = verifier;
+  // Package-private constructor lets tests control time and generate deterministic TOTP codes.
+  TotpCodeService(CodeGenerator codeGenerator, TimeProvider timeProvider) {
+    this.codeGenerator = Objects.requireNonNull(codeGenerator);
+    this.timeProvider = Objects.requireNonNull(timeProvider);
   }
 
   // makes the secret that the app and Rafiq will share.Later, the enrollment service must encrypt
@@ -75,6 +72,68 @@ public class TotpCodeService {
   then asks the library to check the six digits against the secret and time window
    */
   public boolean isValidCode(String secret, String code) {
-    return code != null && code.matches("\\d{6}") && codeVerifier.isValidCode(secret, code);
+    return findMatchingTimeStep(secret, code).isPresent();
+  }
+
+  /*
+   * Returns the TOTP time step that generated the code, including the adjacent steps allowed for
+   * small clock skew. When the code happens to match more than one step, returns the newest match.
+   */
+  public OptionalLong findMatchingTimeStep(String secret, String code) {
+
+    // If the code is missing, malformed, or doesn’t match any of those counters, it returns
+    // OptionalLong.empty()
+    if (secret == null || code == null || !code.matches("\\d{6}")) {
+      return OptionalLong.empty();
+    }
+
+    /*
+    timeProvider.getTime() returns the current time in seconds. Dividing by the 30-second period converts that into
+    a time-step number. For example, if the time is 300 seconds, the current step is 10.
+     */
+    long currentTimeStep = Math.floorDiv(timeProvider.getTime(), TIMER_PERIOD_SECONDS);
+
+    // Long.MIN_VALUE is a sentinel meaning no candidate has matched yet. It can’t be confused with
+    // a normal, nonnegative TOTP time step
+    long matchingTimeStep = Long.MIN_VALUE;
+
+    // This prepares the code for MessageDigest.isEqual(), which compares byte arrays in constant
+    // time
+    byte[] submittedCode = code.getBytes(StandardCharsets.US_ASCII);
+
+    // Always check every allowed step, even after a match, to avoid leaking which step matched.
+    // With the discrepancy set to 1, this loop checks offsets -1, 0, and 1: the previous, current,
+    // and next time steps.
+    for (int offset = -ALLOWED_TIME_STEP_DISCREPANCY;
+        offset <= ALLOWED_TIME_STEP_DISCREPANCY;
+        offset++) {
+
+      // If the current step is 10, the candidates are 9, 10, and 11.
+      long candidateTimeStep = currentTimeStep + offset;
+      try {
+
+        // The code generator uses the user’s secret and candidate step to calculate what the
+        // authenticator code should be for that window
+        byte[] expectedCode =
+            codeGenerator.generate(secret, candidateTimeStep).getBytes(StandardCharsets.US_ASCII);
+
+        /*
+        If they match, the code records that step. It uses Math.max so that if the same six-digit value happens
+        to match multiple candidate steps, it keeps the newest one
+         */
+        if (MessageDigest.isEqual(expectedCode, submittedCode)) {
+          matchingTimeStep = Math.max(matchingTimeStep, candidateTimeStep);
+        }
+      } catch (CodeGenerationException exception) {
+        // The library reports malformed or unusable secrets as code-generation failures.
+        // Continue checking the other allowed steps, matching the prior verifier's behavior.
+      }
+    }
+
+    // If nothing matched, it returns OptionalLong.empty(). Otherwise, it returns the matched step,
+    // such as OptionalLong.of(10)
+    return matchingTimeStep == Long.MIN_VALUE
+        ? OptionalLong.empty()
+        : OptionalLong.of(matchingTimeStep);
   }
 }

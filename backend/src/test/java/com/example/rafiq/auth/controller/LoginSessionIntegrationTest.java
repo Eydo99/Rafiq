@@ -1,17 +1,27 @@
 package com.example.rafiq.auth.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.rafiq.auth.api.ApiExceptionHandler;
 import com.example.rafiq.auth.config.SecurityConfig;
 import com.example.rafiq.auth.service.AuthenticatedAccount;
+import com.example.rafiq.auth.service.InvalidTotpCodeException;
 import com.example.rafiq.auth.service.LoginService;
+import com.example.rafiq.auth.service.MfaChallengeRequiredException;
+import com.example.rafiq.auth.service.MfaLoginService;
+import com.example.rafiq.auth.service.PendingMfaChallenge;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -34,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 @WebMvcTest(LoginController.class)
 @Import({
   SecurityConfig.class,
+  ApiExceptionHandler.class,
   LoginSessionIntegrationTest.TestLoginConfiguration.class,
   LoginSessionIntegrationTest.ProtectedRouteProbe.class
 })
@@ -42,6 +53,151 @@ class LoginSessionIntegrationTest {
   private static final AuthenticatedAccount TEST_ACCOUNT =
       new AuthenticatedAccount(
           UUID.fromString("9b68a55a-b1ac-44a6-8929-22444591e34c"), "student_1", Set.of("STUDENT"));
+
+  @Test
+  void passwordLoginForMfaAccountReturnsChallengeWithoutCreatingAuthenticatedSession()
+      throws Exception {
+    MockHttpSession preLoginSession = new MockHttpSession();
+    String oldSessionId = preLoginSession.getId();
+
+    MvcResult loginResult =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .with(csrf())
+                    .session(preLoginSession)
+                    .contentType("application/json")
+                    .content(
+                        """
+                        {
+                          "email": "mfa@example.edu",
+                          "password": "correct-password"
+                        }
+                        """))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.status").value("MFA_REQUIRED"))
+            .andReturn();
+
+    MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+    assertNotNull(session);
+    assertNotEquals(oldSessionId, session.getId());
+
+    PendingMfaChallenge pendingChallenge =
+        (PendingMfaChallenge) session.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE);
+    assertNotNull(pendingChallenge);
+    assertEquals(TEST_ACCOUNT.userId(), pendingChallenge.getUserId());
+    assertFalse(pendingChallenge.isExpired(Instant.now()));
+
+    assertNull(
+        session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+
+    mockMvc.perform(get("/api/test/protected").session(session)).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void rejectsTotpVerificationWhenSessionHasNoPendingChallenge() throws Exception {
+    MockHttpSession sessionWithoutChallenge = new MockHttpSession();
+
+    mockMvc
+        .perform(
+            post("/api/auth/login/mfa/verify")
+                .with(csrf())
+                .session(sessionWithoutChallenge)
+                .contentType("application/json")
+                .content("{\"code\":\"123456\"}"))
+        .andExpect(status().isUnauthorized());
+
+    assertNull(
+        sessionWithoutChallenge.getAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+    mockMvc
+        .perform(get("/api/test/protected").session(sessionWithoutChallenge))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void rejectsExpiredTotpChallengeAndRemovesItFromSession() throws Exception {
+    MockHttpSession expiredChallengeSession = new MockHttpSession();
+    expiredChallengeSession.setAttribute(
+        PendingMfaChallenge.SESSION_ATTRIBUTE,
+        new PendingMfaChallenge(TEST_ACCOUNT.userId(), Instant.now().minusSeconds(1)));
+
+    mockMvc
+        .perform(
+            post("/api/auth/login/mfa/verify")
+                .with(csrf())
+                .session(expiredChallengeSession)
+                .contentType("application/json")
+                .content("{\"code\":\"123456\"}"))
+        .andExpect(status().isUnauthorized());
+
+    assertNull(expiredChallengeSession.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE));
+    assertNull(
+        expiredChallengeSession.getAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+  }
+
+  @Test
+  void validTotpConsumesPendingChallengeAndCreatesAuthenticatedSession() throws Exception {
+    MockHttpSession pendingSession = new MockHttpSession();
+    String pendingSessionId = pendingSession.getId();
+    pendingSession.setAttribute(
+        PendingMfaChallenge.SESSION_ATTRIBUTE,
+        new PendingMfaChallenge(TEST_ACCOUNT.userId(), Instant.now().plusSeconds(300)));
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login/mfa/verify")
+                    .with(csrf())
+                    .session(pendingSession)
+                    .contentType("application/json")
+                    .content("{\"code\":\"123456\"}"))
+            .andExpect(status().isNoContent())
+            .andReturn();
+
+    MockHttpSession authenticatedSession = (MockHttpSession) result.getRequest().getSession(false);
+    assertNotNull(authenticatedSession);
+    assertNotEquals(pendingSessionId, authenticatedSession.getId());
+    assertNull(authenticatedSession.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE));
+
+    Object contextValue =
+        authenticatedSession.getAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+    assertTrue(contextValue instanceof SecurityContext);
+    SecurityContext securityContext = (SecurityContext) contextValue;
+    assertTrue(securityContext.getAuthentication().isAuthenticated());
+
+    mockMvc
+        .perform(get("/api/test/protected").session(authenticatedSession))
+        .andExpect(status().isOk())
+        .andExpect(content().string("student_1"));
+  }
+
+  @Test
+  void invalidTotpDoesNotAuthenticateOrRemovePendingChallenge() throws Exception {
+    MockHttpSession pendingSession = new MockHttpSession();
+    pendingSession.setAttribute(
+        PendingMfaChallenge.SESSION_ATTRIBUTE,
+        new PendingMfaChallenge(TEST_ACCOUNT.userId(), Instant.now().plusSeconds(300)));
+
+    mockMvc
+        .perform(
+            post("/api/auth/login/mfa/verify")
+                .with(csrf())
+                .session(pendingSession)
+                .contentType("application/json")
+                .content("{\"code\":\"000000\"}"))
+        .andExpect(status().isBadRequest());
+
+    assertNotNull(pendingSession.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE));
+    assertNull(
+        pendingSession.getAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+    mockMvc
+        .perform(get("/api/test/protected").session(pendingSession))
+        .andExpect(status().isForbidden());
+  }
 
   @Autowired private MockMvc mockMvc;
 
@@ -114,10 +270,26 @@ class LoginSessionIntegrationTest {
             }
           };
 
-      return new LoginService(null, null, harmlessTestEncoder) {
+      return new LoginService(null, null, null, harmlessTestEncoder) {
         @Override
         public AuthenticatedAccount login(String email, String password) {
+          if (email.equals("mfa@example.edu")) {
+            throw new MfaChallengeRequiredException(TEST_ACCOUNT.userId());
+          }
           return TEST_ACCOUNT;
+        }
+      };
+    }
+
+    @Bean
+    MfaLoginService mfaLoginService() {
+      return new MfaLoginService(null, null, null, null) {
+        @Override
+        public AuthenticatedAccount verify(UUID userId, String code) {
+          if (TEST_ACCOUNT.userId().equals(userId) && code.equals("123456")) {
+            return TEST_ACCOUNT;
+          }
+          throw new InvalidTotpCodeException("The authenticator code is invalid");
         }
       };
     }

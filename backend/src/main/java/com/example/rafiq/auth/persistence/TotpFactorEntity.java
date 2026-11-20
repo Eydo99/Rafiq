@@ -25,6 +25,9 @@ public class TotpFactorEntity {
   @Column(name = "status", length = 16, nullable = false)
   private TotpFactorStatus status;
 
+  @Column(name = "last_used_step")
+  private Long lastUsedStep;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 

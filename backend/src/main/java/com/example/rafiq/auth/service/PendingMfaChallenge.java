@@ -1,0 +1,26 @@
+package com.example.rafiq.auth.service;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+public final class PendingMfaChallenge {
+
+  public static final String SESSION_ATTRIBUTE = "PENDING_MFA_CHALLENGE";
+
+  private final UUID userId;
+  private final Instant expiresAt;
+
+  public PendingMfaChallenge(UUID userId, Instant expiresAt) {
+    this.userId = Objects.requireNonNull(userId);
+    this.expiresAt = Objects.requireNonNull(expiresAt);
+  }
+
+  public UUID getUserId() {
+    return userId;
+  }
+
+  public boolean isExpired(Instant now) {
+    return !now.isBefore(expiresAt);
+  }
+}
