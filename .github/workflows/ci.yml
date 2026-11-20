@@ -52,6 +52,8 @@ jobs:
           distribution: temurin
           java-version: "21"       # match your pom.xml java.version
           cache: maven
+      - name: Generate test encryption key
+        run: echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
       - name: Build and test
         run: ./mvnw -B verify      # compiles, runs unit + integration tests
 
