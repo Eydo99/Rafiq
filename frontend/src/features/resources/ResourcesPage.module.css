@@ -43,7 +43,7 @@
 .search button {
   border-color: var(--color-ink-primary);
   background: var(--color-primary-teal);
-  color: white;
+  color: var(--color-on-primary);
 }
 
 .search {

@@ -18,6 +18,11 @@
   color: var(--color-ink-muted);
 }
 
+.heading div > p {
+  font-family: var(--font-accent);
+  font-size: 1.1rem;
+}
+
 .heading .privacy {
   padding: 6px 10px;
   border: 1px solid var(--color-divider);
@@ -93,7 +98,7 @@
 .badge,
 .marker {
   background: var(--color-primary-teal);
-  color: white;
+  color: var(--color-on-primary);
 }
 
 .badge {
@@ -118,6 +123,7 @@
 .badge[data-kind="sheet"],
 .marker[data-kind="sheet"] {
   background: var(--color-brick);
+  color: white;
 }
 
 .badge[data-kind="lecture"],
@@ -138,7 +144,7 @@
   padding: 10px 12px;
   border: 2px solid var(--color-ink-primary);
   background: var(--color-primary-teal);
-  color: white;
+  color: var(--color-on-primary);
   text-decoration: none;
   cursor: pointer;
 }

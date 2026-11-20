@@ -6,8 +6,22 @@
   --color-panel: #fffcf5;
   --color-divider: #ded4bd;
   --color-primary-teal: #0b7065;
+  --color-on-primary: #fff;
   --color-brick: #963e30;
   --color-saffron: #f5a524;
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-body);
+  --font-body: "Readex Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Reem Kufi", var(--font-body);
+  --font-accent: "Aref Ruqaa", serif;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --color-ink-primary: #f3ebd3;
+  --color-ink-muted: #c2ccdf;
+  --color-papyrus: #1c2540;
+  --color-panel: #232e46;
+  --color-divider: #52617c;
+  --color-brick: #b45748;
+  --color-primary-teal: #72cfc1;
+  --color-on-primary: #101828;
 }

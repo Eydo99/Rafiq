@@ -35,7 +35,7 @@
   height: 44px;
   padding: 0;
   background: var(--color-primary-teal);
-  color: white;
+  color: var(--color-on-primary);
   font-size: 1.4rem;
   line-height: 1;
 }
@@ -51,7 +51,7 @@
 .folders li button[aria-current="true"] {
   background: var(--color-primary-teal);
   border-color: var(--color-primary-teal);
-  color: white;
+  color: var(--color-on-primary);
 }
 
 .folderForm,
@@ -121,12 +121,13 @@
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  color: white;
+  color: var(--color-on-primary);
   background: var(--color-primary-teal);
 }
 
 .kindIcon[data-kind="sheet"],
 .kindIcon[data-kind="exam"] {
+  color: white;
   background: var(--color-brick);
 }
 
