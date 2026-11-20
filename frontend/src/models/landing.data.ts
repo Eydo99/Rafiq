@@ -382,7 +382,8 @@ const AR_LANDING_CONTENT: LandingPageResponseDto = {
       {
         id: "faq-free",
         question: "هل رفيق مجاني؟",
-        answer: "نعم، رفيق مجاني بالكامل خلال فترة التجربة مع الدفعات الجامعية.",
+        answer:
+          "نعم، رفيق مجاني بالكامل خلال فترة التجربة مع الدفعات الجامعية.",
       },
       {
         id: "faq-class",

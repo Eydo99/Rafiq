@@ -74,10 +74,7 @@ export const AppConfigProvider: React.FC<{
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(
-        THEME_STORAGE_KEY,
-        isDark ? "night" : "day",
-      );
+      window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? "night" : "day");
     } catch {
       /* ignore storage errors */
     }
@@ -119,9 +116,9 @@ export const AppConfigProvider: React.FC<{
     }
     setIsSwitchingTheme(true);
     const midpointTimer = window.setTimeout(() => {
-      setThemeState((prev) =>
-        prev === "qamariya" ? "khayamiya" : "qamariya",
-      );
+      setThemeState((prev) => {
+        return prev === "qamariya" ? "khayamiya" : "qamariya";
+      });
     }, SHUTTER_MIDPOINT_MS);
     const endTimer = window.setTimeout(() => {
       setIsSwitchingTheme(false);
