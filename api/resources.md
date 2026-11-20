@@ -10,6 +10,10 @@ Use `401` for a missing or expired session, `403` when the session lacks access,
 
 ## GET /resources/overview
 
+## GET /resources/materials
+
+List reference, exam, and past-paper resources from the authenticated student's enrolled courses. Optional `courseId` limits results to one enrolled course; an unavailable course returns `{ items: [] }`. Return `400` for an invalid `courseId`. Order by course name, then title, then ID. Each item has the resource summary fields plus `resourceUrl` (HTTP(S) URL or app-relative path, or null). The frontend groups items by kind.
+
 Fetch all three Overview sections together. Return `200` for a valid account without data. Use empty arrays for empty sections.
 
 | Field           | Type and semantics                                                                                                                                                                                             |
