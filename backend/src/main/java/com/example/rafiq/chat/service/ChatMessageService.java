@@ -1,6 +1,7 @@
 package com.example.rafiq.chat.service;
 
 import com.example.rafiq.chat.enums.ChatMessageKind;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
@@ -35,11 +36,16 @@ public class ChatMessageService {
         this.currentUserProvider = currentUserProvider;
     }
 
-    /**
-     * Saves a text message after validating its content and the sender's class membership.
-     */
     @Transactional
     public ChatMessageEntity sendTextMessage(UUID roomId, String body) {
+        return sendTextMessage(roomId, currentUserProvider.getCurrentUserId(), body);
+    }
+
+    /**
+     * Used by WebSocket controller (resolves user from StompPrincipal).
+     */
+    @Transactional
+    public ChatMessageEntity sendTextMessage(UUID roomId, UUID userId, String body) {
         if (roomId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
         }
@@ -49,10 +55,14 @@ public class ChatMessageService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Chat room was not found"));
 
-        UUID userId = currentUserProvider.getCurrentUserId();
-        if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
+        var role = classMembershipChecker.getRole(room.getClassId(), userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "You must be a class member to send messages"));
+
+        // Check point for locked rooms  full lock endpoints built in M3)
+        if (room.isLocked() && role == ClassRole.MEMBER) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You must be a class member to send messages");
+                    HttpStatus.FORBIDDEN, "This room is locked. You can read but not send.");
         }
 
         ChatMessageEntity message = new ChatMessageEntity(
