@@ -2,6 +2,7 @@ export const appPaths = {
   home: "/",
   resources: "/resources",
   dashboard: "/dashboard",
+  chat: "/chat",
   classes: "/classes",
   communities: "/communities",
   login: "/login",
@@ -17,6 +18,7 @@ export function isAppHref(href: string): boolean {
 
 export const workspacePages = [
   { path: appPaths.dashboard, en: "Dashboard", ar: "لوحة التحكم" },
+  { path: appPaths.chat, en: "Chat", ar: "الدردشة" },
   { path: appPaths.classes, en: "Classes", ar: "الصفوف" },
   { path: appPaths.communities, en: "Communities", ar: "المجتمعات" },
 ] as const;

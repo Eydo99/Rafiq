@@ -27,14 +27,17 @@ public class DevCurrentUserProvider implements CurrentUserProvider {
         if (attributes instanceof ServletRequestAttributes servletAttributes) {
             HttpServletRequest request = servletAttributes.getRequest();
             String authHeader = request.getHeader("Authorization");
-            if (authHeader != null && !authHeader.isBlank()) {
-                return resolveUserIdFromToken(authHeader)
-                        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                                org.springframework.http.HttpStatus.UNAUTHORIZED,
-                                "Invalid dev token"));
+            if (authHeader == null || authHeader.isBlank()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED,
+                        "Missing Authorization header");
             }
+            return resolveUserIdFromToken(authHeader)
+                    .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.UNAUTHORIZED,
+                            "Invalid dev token"));
         }
-        // Fallback for unit tests or requests without an Authorization header
+        // Fallback only for non-HTTP unit tests
         return DevSeedData.LEADER_ID;
     }
 

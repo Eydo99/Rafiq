@@ -8,7 +8,7 @@ import { ResourcesApiService } from "./services/ResourcesApiService";
 
 beforeEach(() => {
   window.localStorage.clear();
-  jest.spyOn(window, "scrollTo").mockImplementation(() => {});
+  jest.spyOn(window, "scrollTo").mockImplementation(() => { });
   jest
     .spyOn(AuthSessionService.prototype, "getSession")
     .mockRejectedValue(
@@ -67,7 +67,7 @@ it("shows workspace navigation on a signed-in Study deep link", async () => {
       .getAllByRole("link")
       .slice(1)
       .map((link) => link.textContent),
-  ).toEqual(["Home", "Dashboard", "Study", "Classes", "Communities"]);
+  ).toEqual(["Home", "Dashboard", "Study", "Chat", "Classes", "Communities"]);
   expect(within(navigation).queryByRole("link", { name: "Log in" })).toBeNull();
   expect(
     await screen.findByRole("heading", { name: "Sheets & Labs" }),
