@@ -1,7 +1,11 @@
 .workspace {
-  min-height: 100vh;
+  min-height: calc(100vh - 108px);
   color: var(--color-ink-primary);
-  background: var(--color-papyrus);
+}
+
+.workspace ul {
+  list-style: none;
+  padding-inline-start: 0;
 }
 
 .topPanel {
@@ -81,8 +85,9 @@
 .panel {
   padding: 20px;
   background: var(--color-panel);
-  border: 2px solid var(--color-ink-primary);
+  border: 2px solid var(--stitch);
   border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--stitch);
 }
 
 .panelHeading {

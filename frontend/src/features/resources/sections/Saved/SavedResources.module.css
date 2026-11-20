@@ -54,8 +54,7 @@
   color: var(--color-on-primary);
 }
 
-.folderForm,
-.move {
+.folderForm {
   display: grid;
   gap: 6px;
   font-size: 0.875rem;
@@ -92,14 +91,13 @@
 }
 
 .message,
-.metadata small,
-.move span {
+.metadata small {
   color: var(--color-ink-muted);
 }
 
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(105px, 155px);
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   gap: 10px 14px;
   padding: 14px 8px;
@@ -143,12 +141,37 @@
   }
 }
 
-@media (max-width: 460px) {
-  .row {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
+.row[draggable="true"] {
+  cursor: grab;
+}
 
-  .move {
-    grid-column: 2;
-  }
+.row[data-picked="true"] {
+  background: var(--color-papyrus);
+}
+
+.row .grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--color-ink-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: grab;
+}
+
+.row .grip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.folders button[data-destination="true"] {
+  border-style: dashed;
+  border-color: var(--color-primary-teal);
+}
+
+.folders button[data-drag-over="true"] {
+  background: var(--color-primary-teal);
+  color: var(--color-on-primary);
 }

@@ -1,10 +1,10 @@
 import { useCallback } from "react";
+import { Link, useLocation } from "react-router-dom";
 import type { ResourceOverviewResponseDto } from "../../../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../../../services/ResourcesApiService";
 import { resourceDetailHref } from "../../resourceNavigation";
 import { useResourceQuery } from "../../useResourceQuery";
 import styles from "./ResourceOverview.module.css";
-
 const deadlineFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
@@ -30,7 +30,7 @@ function ResumeCard({
                 <small>
                   {resource.courseName} ·{" "}
                   {position.kind === "page"
-                    ? `Page ${position.current} of ${position.total}`
+                    ? `Page ${position.current}${position.total === null ? "" : ` of ${position.total}`}`
                     : `Problem ${position.current}`}
                 </small>
                 <strong>{resource.title}</strong>
@@ -42,13 +42,13 @@ function ResumeCard({
                   />
                 )}
               </div>
-              <a
+              <Link
                 className={styles.resumeLink}
-                href={resourceDetailHref(resource)}
+                to={resourceDetailHref(resource)}
                 aria-label={`Resume ${resource.title}`}
               >
                 Resume <span aria-hidden="true">→</span>
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
@@ -72,7 +72,10 @@ function DueSoonCard({
         <ul>
           {dueSoon.map(({ resource, dueAt }) => (
             <li key={resource.id}>
-              <a className={styles.rowLink} href={resourceDetailHref(resource)}>
+              <Link
+                className={styles.rowLink}
+                to={resourceDetailHref(resource)}
+              >
                 <span
                   className={styles.marker}
                   data-kind={resource.kind}
@@ -87,7 +90,7 @@ function DueSoonCard({
                 <time dateTime={dueAt}>
                   {deadlineFormat.format(new Date(dueAt))}
                 </time>
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
@@ -111,7 +114,10 @@ function ClassActivityCard({
         <ul>
           {classActivity.map(({ id, resource, change }) => (
             <li key={id}>
-              <a className={styles.rowLink} href={resourceDetailHref(resource)}>
+              <Link
+                className={styles.rowLink}
+                to={resourceDetailHref(resource)}
+              >
                 <span className={styles.badge} data-kind={resource.kind}>
                   {resource.kind.replace("-", " ")}
                 </span>
@@ -122,7 +128,7 @@ function ClassActivityCard({
                 <span className={styles.change}>
                   {change === "new" ? "New" : "Updated"}
                 </span>
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
@@ -138,20 +144,20 @@ export function ResourceOverview({
 }: {
   readonly service: ResourcesApiService;
 }) {
+  const { search } = useLocation();
   const load = useCallback(async () => {
     if (
       process.env.NODE_ENV === "development" &&
-      new URLSearchParams(window.location.search).get("preview") === "1"
+      new URLSearchParams(search).get("preview") === "1"
     ) {
       const { getOverviewPreview } = await import("./overviewPreview");
       return getOverviewPreview();
     }
     return service.getOverview();
-  }, [service]);
+  }, [search, service]);
   const { state } = useResourceQuery(load);
   const data = state.status === "ready" ? state.data : undefined;
   const displayName = data?.displayName;
-
   return (
     <>
       <header className={styles.heading}>
@@ -161,7 +167,6 @@ export function ResourceOverview({
         </div>
         <p className={styles.privacy}>Your notes and solutions are private</p>
       </header>
-
       <div className={styles.grid} aria-busy={state.status === "loading"}>
         <ResumeCard
           continuing={data?.continuing ?? []}

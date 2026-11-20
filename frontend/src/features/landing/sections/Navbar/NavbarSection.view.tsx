@@ -1,10 +1,12 @@
 import React from "react";
+import { useLocation } from "react-router-dom";
+import { AppLink } from "../../../../routing/AppLink";
 import { Button } from "../../../../components/ui/Button";
 import {
   NavActionsDto,
   NavLinkDto,
 } from "../../../../models/interfaces/landing.dto";
-import { useNavbarSectionController } from "./NavbarSection.controller";
+import { sanitizeHref } from "../../../../config/security.util";
 import styles from "./NavbarSection.module.css";
 
 export interface NavbarSectionProps {
@@ -13,7 +15,6 @@ export interface NavbarSectionProps {
   readonly isDark: boolean;
   readonly onToggleTheme: () => void;
   readonly onToggleLocale: () => void;
-  readonly onNavigate: (href: string) => void;
 }
 
 export const NavbarSection: React.FC<NavbarSectionProps> = ({
@@ -22,44 +23,65 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
   isDark,
   onToggleTheme,
   onToggleLocale,
-  onNavigate,
 }) => {
-  const { handleActionClick } = useNavbarSectionController({ onNavigate });
+  const { pathname, hash, search } = useLocation();
+  const path = pathname.replace(/\/+$/, "") || "/";
 
   const loginLabel = navActions?.loginLabel ?? "Log in";
-  const loginHref = navActions?.loginHref ?? "#about";
   const signupLabel = navActions?.signupLabel ?? "Sign up";
-  const signupHref = navActions?.signupHref ?? "#faq";
+  const loginHref = accountHref(navActions?.loginHref, "/login");
+  const signupHref = accountHref(navActions?.signupHref, "/signup");
+  const preview =
+    process.env.NODE_ENV === "development" &&
+    new URLSearchParams(search).get("preview") === "1";
+
   const toggleThemeAriaLabel =
     navActions?.toggleThemeAriaLabel ?? "Toggle dark mode";
   const switchLanguageAriaLabel =
     navActions?.switchLanguageAriaLabel ?? "Switch language";
 
   return (
-    <nav className={styles.navbar}>
-      <picture className={styles.brand}>
-        <img
-          className={styles.brandLight}
-          src="/brand/rafiq-nav-light-ltr.svg"
-          alt="Rafiq"
-        />
-        <img
-          className={styles.brandDark}
-          src="/brand/rafiq-nav-dark-ltr.svg"
-          alt="Rafiq"
-        />
-      </picture>
+    <nav className={styles.navbar} aria-label="Main navigation">
+      <AppLink className={styles.brand} href="/">
+        <picture>
+          <img
+            className={styles.brandLight}
+            src="/brand/rafiq-nav-light-ltr.svg"
+            alt="Rafiq"
+          />
+          <img
+            className={styles.brandDark}
+            src="/brand/rafiq-nav-dark-ltr.svg"
+            alt="Rafiq"
+          />
+        </picture>
+      </AppLink>
 
       <div className={styles.navlinks}>
-        {navLinks.map((link) => (
-          <a
-            key={link.id}
-            href={link.href}
-            className={link.isActive ? styles.activeLink : undefined}
-          >
-            {link.label}
-          </a>
-        ))}
+        {navLinks.map((link) => {
+          const section = link.href.startsWith("#");
+          const active = section
+            ? path === "/" && (hash ? hash === link.href : link.isActive)
+            : path === link.href;
+          const href =
+            section && path !== "/"
+              ? `/${link.href}`
+              : preview && link.href === "/resources"
+                ? "/resources?preview=1"
+                : link.href;
+          return (
+            <AppLink
+              key={link.id}
+              href={href}
+              className={active ? styles.activeLink : undefined}
+              aria-current={
+                active ? (section ? "location" : "page") : undefined
+              }
+            >
+              {link.label}
+            </AppLink>
+          );
+        })}
       </div>
 
       <div className={styles.actions}>
@@ -71,17 +93,10 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
         >
           EN <span>|</span> عربي
         </button>
-        <Button
-          secondary
-          className={styles.actionBtn}
-          onClick={() => handleActionClick(loginHref)}
-        >
+        <Button secondary className={styles.actionBtn} href={loginHref}>
           {loginLabel}
         </Button>
-        <Button
-          className={styles.actionBtn}
-          onClick={() => handleActionClick(signupHref)}
-        >
+        <Button className={styles.actionBtn} href={signupHref}>
           {signupLabel}
         </Button>
         <button
@@ -89,6 +104,7 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
           className={styles.theme}
           onClick={onToggleTheme}
           aria-label={toggleThemeAriaLabel}
+          aria-pressed={isDark}
         >
           {isDark ? "☼" : "◐"}
         </button>
@@ -96,3 +112,8 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
     </nav>
   );
 };
+
+function accountHref(href: string | undefined, fallback: string): string {
+  const safe = sanitizeHref(href ?? fallback);
+  return safe.startsWith("#") ? fallback : safe;
+}

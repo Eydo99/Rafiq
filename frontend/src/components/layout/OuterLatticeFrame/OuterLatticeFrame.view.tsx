@@ -21,7 +21,7 @@ export const OuterLatticeFrame: React.FC<OuterLatticeFrameProps> = ({
     .join(" ");
 
   return (
-    <main className={frameClassName}>
+    <div className={frameClassName}>
       <div className="qamariya-shutter" aria-hidden="true">
         <i />
         <i />
@@ -29,6 +29,6 @@ export const OuterLatticeFrame: React.FC<OuterLatticeFrameProps> = ({
         <i />
       </div>
       {children}
-    </main>
+    </div>
   );
 };

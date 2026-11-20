@@ -34,6 +34,7 @@
 }
 
 .siteCanvas > nav,
+.siteCanvas > main,
 .siteCanvas > section,
 .siteCanvas > footer {
   position: relative;

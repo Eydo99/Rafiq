@@ -1,4 +1,7 @@
 import { useCallback } from "react";
+import { useLocation } from "react-router-dom";
+import { AppLink } from "../../routing/AppLink";
+import { sanitizeHref } from "../../config/security.util";
 import type { ResourceSearchFilters } from "../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
 import { resourceDetailHref } from "./resourceNavigation";
@@ -12,17 +15,18 @@ interface Props {
 }
 
 export function ResourceSearch({ filters, service, onClear }: Props) {
+  const { search } = useLocation();
   const load = useCallback(async () => {
     if (
       process.env.NODE_ENV === "development" &&
-      new URLSearchParams(window.location.search).get("preview") === "1"
+      new URLSearchParams(search).get("preview") === "1"
     ) {
       const { searchOverviewPreview } =
         await import("./sections/Overview/overviewPreview");
       return searchOverviewPreview(filters);
     }
     return service.search(filters);
-  }, [service, filters]);
+  }, [service, filters, search]);
   const { state } = useResourceQuery(load);
 
   return (
@@ -43,16 +47,21 @@ export function ResourceSearch({ filters, service, onClear }: Props) {
             <p role="status">No resources match your search or filters.</p>
           )}
           <ul className={styles.searchResults}>
-            {state.data.items.map((resource) => (
-              <li key={resource.id}>
-                <a href={resourceDetailHref(resource)}>
-                  <strong>{resource.title}</strong>
-                  <small>
-                    {resource.courseName} · {resource.kind.replace("-", " ")}
-                  </small>
-                </a>
-              </li>
-            ))}
+            {state.data.items.map((resource) => {
+              const url = sanitizeHref(resource.resourceUrl ?? "");
+              return (
+                <li key={resource.id}>
+                  <AppLink
+                    href={url === "#" ? resourceDetailHref(resource) : url}
+                  >
+                    <strong>{resource.title}</strong>
+                    <small>
+                      {resource.courseName} · {resource.kind.replace("-", " ")}
+                    </small>
+                  </AppLink>
+                </li>
+              );
+            })}
           </ul>
           {state.data.hasMore && (
             <p>

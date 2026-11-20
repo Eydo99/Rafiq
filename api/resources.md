@@ -1,29 +1,25 @@
 # Resource workspace API
 
-Proposed frontend contract for the Overview and workspace search. Paths are relative to the configured API base, which defaults to `/api/v1` on the backend. Responses are JSON.
+Session-authenticated Resource workspace endpoints and response shapes. Paths are relative to the configured API base, which defaults to `/api/v1` on the backend. Responses are JSON.
 
 ## Authorization
 
-Resolve the student from the authenticated request. Return only personal resources they own and class resources they can currently access. Never accept a student identifier from the client to scope these reads. Enforce membership again on future detail requests. Progress and display name are viewer-specific.
+Resolve the student from the authenticated request. Return only resources in the student’s enrolled courses. Resource progress and bookmarks belong to the authenticated student. Never accept a student identifier from the client to scope these reads. Enforce membership again on future detail requests. Progress and display name are viewer-specific.
 
-Use `401` for a missing or expired session, `403` when the session lacks access, and `5xx` for service failures. Send `Cache-Control: private, no-store` for personalized responses. The shared frontend client can send headers via an injected client once app-wide session wiring is available.
+Use `401` for a missing or expired session, `403` when the session lacks access, and `5xx` for service failures. Send `Cache-Control: private, no-store` for personalized responses. Send the session cookie with reads and the CSRF header with writes. See [Browser session API](session.md).
 
 ## GET /resources/overview
 
-## GET /resources/materials
-
-List reference, exam, and past-paper resources from the authenticated student's enrolled courses. Optional `courseId` limits results to one enrolled course; an unavailable course returns `{ items: [] }`. Return `400` for an invalid `courseId`. Order by course name, then title, then ID. Each item has the resource summary fields plus `resourceUrl` (HTTP(S) URL or app-relative path, or null). The frontend groups items by kind.
-
 Fetch all three Overview sections together. Return `200` for a valid account without data. Use empty arrays for empty sections.
 
-| Field           | Type and semantics                                                                                                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `displayName`   | String or null. The current student's preferred display name.                                                                                                                                                  |
-| `continuing`    | Up to 2 entries, most recently opened first, from the current student's resumable work. Each contains `resource`, `position`, and `progressPercent`.                                                           |
-| `dueSoon`       | Up to 4 entries with `resource` and `dueAt`, nearest deadline first. Include unfinished sheets and labs due in the next 7 days.                                                                                |
-| `classActivity` | Up to 5 recent publish or update events from accessible classes, newest first. Each contains `id`, `resource`, `change` (`new` or `updated`), and `occurredAt`. The event ID is distinct from the resource ID. |
+| Field           | Type and semantics                                                                                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayName`   | String or null. The current student’s username.                                                                                                                                                                                 |
+| `continuing`    | Up to 2 entries, most recently opened first, from the current student’s unfinished lectures. Each contains `resource`, `position`, and `progressPercent`.                                                                       |
+| `dueSoon`       | Up to 4 entries with `resource` and `dueAt`, nearest deadline first. Include unfinished sheets and labs due in the next 7 days.                                                                                                 |
+| `classActivity` | Up to 5 recent resource additions or updates from enrolled courses, newest first. Each contains `id`, `resource`, `change` (`new` or `updated`), and `occurredAt`. The event ID is the resource ID followed by its change type. |
 
-`position` is either `{ kind: "page", current, total }` for a PDF or `{ kind: "problem", current }` for a sheet or lab. Positions are one-based. `progressPercent` is a number from 0 to 100 or null where no percentage is available. Timestamps use ISO 8601 with an explicit offset or UTC `Z`.
+For implemented resume entries, `position` is `{ kind: "page", current, total }`. Pages are one-based. The database stores current page and completion status, so `total` and `progressPercent` can be null. Timestamps are ISO 8601 with an explicit offset or UTC `Z`.
 
 ## GET /resources/search
 
@@ -31,7 +27,7 @@ Provide at least one of these optional query parameters. The server applies all 
 
 | Parameter  | Match                                                                                                    |
 | ---------- | -------------------------------------------------------------------------------------------------------- |
-| `q`        | Trimmed, case-insensitive partial match on title.                                                        |
+| `q`        | Trimmed, case-insensitive partial match on title, up to 200 characters.                                  |
 | `kind`     | Exact resource kind from the list below.                                                                 |
 | `courseId` | Exact ID of a course in the student’s enrolled course list. Return no matches for an unavailable course. |
 
@@ -45,12 +41,13 @@ Return `200` with `{ items: [{ id, name }] }` for the authenticated student's en
 
 Each `resource` above and each search result has the same shape.
 
-| Field        | Type                                                             |
-| ------------ | ---------------------------------------------------------------- |
-| `id`         | Stable string, unique across resource kinds.                     |
-| `kind`       | `sheet`, `lab`, `lecture`, `reference`, `exam`, or `past-paper`. |
-| `title`      | String.                                                          |
-| `courseName` | String. Display label for the resource's course.                 |
+| Field         | Type                                                             |
+| ------------- | ---------------------------------------------------------------- |
+| `id`          | Stable string, unique across resource kinds.                     |
+| `kind`        | `sheet`, `lab`, `lecture`, `reference`, `exam`, or `past-paper`. |
+| `title`       | String.                                                          |
+| `courseName`  | String. Display label for the resource's course.                 |
+| `resourceUrl` | HTTP(S) URL or app-relative path, or null.                       |
 
 The frontend uses the kind and ID to build internal navigation links. Resource detail views and their APIs are scheduled with the individual tabs.
 
@@ -58,19 +55,18 @@ The frontend uses the kind and ID to build internal navigation links. Resource d
 
 - A combined Overview endpoint keeps the first screen to one request and lets the server apply consistent authorization and ordering. Separate endpoints would let the cards load, fail, and refresh independently.
 - A separate server search covers the entire accessible library. Filtering in memory would only cover the records already returned by the Overview.
-- The feature currently uses URL links for tab navigation so refresh and browser history work. The same URLs can move into the student router when it is added.
+- React Router keeps the selected Resource tab in the URL.
 
 ## GET /resources/sheets-labs
 
 List sheet and lab assignments the authenticated student can access. With no filters, return all accessible sheets and labs. Apply supplied filters together.
 
-| Parameter          | Match                                                                                                                                                     |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `q`                | Trimmed, case-insensitive partial match on the assignment title.                                                                                          |
-| `kind`             | Optional `sheet` or `lab`.                                                                                                                                |
-| `courseId`         | Optional exact enrolled course ID, with the same rules as workspace search.                                                                               |
-| `submissionLabel`  | Optional button label such as `MS Teams`. Blank or omitted labels use `Submit`. Without a usable submission URL, the UI displays a disabled `TBD` button. |
-| `submissionStatus` | Optional `submitted` or `unsubmitted`, evaluated for the current student.                                                                                 |
+| Parameter          | Match                                                                       |
+| ------------------ | --------------------------------------------------------------------------- |
+| `q`                | Trimmed, case-insensitive partial match on the assignment title.            |
+| `kind`             | Optional `sheet` or `lab`.                                                  |
+| `courseId`         | Optional exact enrolled course ID, with the same rules as workspace search. |
+| `submissionStatus` | Optional `submitted` or `unsubmitted`, evaluated for the current student.   |
 
 Return `400` for an invalid `kind` or `submissionStatus`. Return `200` with `{ items: [] }` for an empty list. Order by earliest due date first, with assignments without due dates last. Use title and then ID to break ties.
 
@@ -84,11 +80,19 @@ Each item includes all resource summary fields plus the following fields.
 | `submissionStatus` | `submitted` or `unsubmitted`. Opening a submission link does not change the status.         |
 | `submittedAt`      | ISO 8601 timestamp with timezone, or null when unsubmitted or the timestamp is unavailable. |
 
+## GET /resources/lectures
+
+Returns `{ items }` with summaries of lectures from the current student's enrolled courses. Optional `q` and `courseId` use the same matching rules as workspace search. Without filters, return all accessible lectures sorted by title and ID.
+
+## GET /resources/materials
+
+List reference, exam, and past-paper resources from the authenticated student's enrolled courses. Optional `courseId` limits results to one enrolled course; an unavailable course returns `{ items: [] }`. Return `400` for an invalid `courseId`. Order by course name, then title, then ID. Each item has the resource summary fields plus `resourceUrl` (HTTP(S) URL or app-relative path, or null). The frontend lists these alongside lectures in the Study Room and applies the remaining title and kind filters there.
+
 ## GET /resources/saved
 
 Return the current student's saved library as `{ folders, items }`. Return empty arrays when they have no bookmarks or folders. Return only resources the student currently has permission to open, ordered most recently saved first. The frontend scopes title search and type, course, and folder filters to this library.
 
-A folder has a stable `id` and a `name`. A saved item has a bookmark `id`, a `resource` with the resource summary shape above, and the following fields.
+A folder has a stable `id` and a `name`. A saved item has a bookmark `id` equal to its resource UUID within this student’s library, a `resource` with the resource summary shape above, and the following fields.
 
 | Field      | Type and semantics                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------- |

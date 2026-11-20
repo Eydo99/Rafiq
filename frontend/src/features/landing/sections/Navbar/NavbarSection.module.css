@@ -48,8 +48,7 @@
   font-size: 16px;
 }
 
-.activeLink::after,
-.navlinks a:first-child::after {
+.activeLink::after {
   content: "";
   position: absolute;
   width: 6px;
@@ -109,43 +108,58 @@
 }
 
 @media (max-width: 980px) {
-  .navlinks,
-  .actionBtn,
-  .language {
-    display: none;
-  }
-
-  .actions {
-    margin-left: auto;
-  }
-}
-
-@media (max-width: 800px) {
   .navbar {
-    height: 68px;
-    padding: 0 18px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 16px;
+    height: auto;
+    padding: 12px 20px;
   }
 
-  .brand {
-    height: 36px;
+  .navlinks {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 16px;
+    margin: 0;
+    padding-block-end: 8px;
   }
 
-  .language {
-    display: block;
-    font-size: 13px;
+  .activeLink::after {
+    bottom: -5px;
   }
 
   .actions {
-    gap: 6px;
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
 }
 
 @media (max-width: 520px) {
   .brand {
-    width: 76px;
+    width: 70px;
+  }
+
+  .navbar {
+    padding-inline: 16px;
+    gap: 8px;
+  }
+
+  .language,
+  .navlinks a {
+    font-size: 0.8rem;
+  }
+
+  .actionBtn {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 0.85rem;
   }
 
   .theme {
-    min-width: 42px;
+    min-width: 40px;
   }
 }
