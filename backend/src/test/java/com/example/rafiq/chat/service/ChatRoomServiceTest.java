@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,6 +97,100 @@ class ChatRoomServiceTest {
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
                 () -> chatRoomService.getOrCreateGeneralRoom(null));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verifyNoInteractions(currentUserProvider, classMembershipChecker, chatRoomRepository);
+    }
+
+    @Test
+    void provisionsAndListsGeneralAnnouncementsAndEverySubjectRoom() {
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID firstSubjectId = UUID.randomUUID();
+        UUID secondSubjectId = UUID.randomUUID();
+        List<ChatRoomEntity> savedRooms = new ArrayList<>();
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+        when(classMembershipChecker.getSubjectIds(classId))
+                .thenReturn(List.of(firstSubjectId, secondSubjectId));
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+                classId, ChatRoomType.GENERAL)).thenReturn(Optional.empty());
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+                classId, ChatRoomType.ANNOUNCEMENTS)).thenReturn(Optional.empty());
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
+                classId, ChatRoomType.SUBJECT, firstSubjectId)).thenReturn(Optional.empty());
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
+                classId, ChatRoomType.SUBJECT, secondSubjectId)).thenReturn(Optional.empty());
+        when(chatRoomRepository.save(any(ChatRoomEntity.class))).thenAnswer(invocation -> {
+            ChatRoomEntity room = invocation.getArgument(0);
+            savedRooms.add(room);
+            return room;
+        });
+        when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+                .thenAnswer(invocation -> List.copyOf(savedRooms));
+
+        List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
+
+        assertEquals(4, rooms.size());
+        assertEquals(1, rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.GENERAL).count());
+        assertEquals(1, rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.ANNOUNCEMENTS).count());
+        List<ChatRoomEntity> subjectRooms = rooms.stream()
+                .filter(room -> room.getRoomType() == ChatRoomType.SUBJECT)
+                .toList();
+        assertEquals(2, subjectRooms.size());
+        assertEquals(List.of(firstSubjectId, secondSubjectId),
+                subjectRooms.stream().map(ChatRoomEntity::getSubjectId).toList());
+        assertEquals(classId, rooms.getFirst().getClassId());
+        verify(chatRoomRepository, org.mockito.Mockito.times(4)).save(any(ChatRoomEntity.class));
+    }
+
+    @Test
+    void returnsExistingRoomsWithoutCreatingDuplicates() {
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID subjectId = UUID.randomUUID();
+        List<ChatRoomEntity> existingRooms = List.of(
+                new ChatRoomEntity(classId, null, ChatRoomType.GENERAL),
+                new ChatRoomEntity(classId, null, ChatRoomType.ANNOUNCEMENTS),
+                new ChatRoomEntity(classId, subjectId, ChatRoomType.SUBJECT));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+        when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+                classId, ChatRoomType.GENERAL)).thenReturn(Optional.of(existingRooms.get(0)));
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+                classId, ChatRoomType.ANNOUNCEMENTS)).thenReturn(Optional.of(existingRooms.get(1)));
+        when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
+                classId, ChatRoomType.SUBJECT, subjectId)).thenReturn(Optional.of(existingRooms.get(2)));
+        when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId)).thenReturn(existingRooms);
+
+        List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
+
+        assertSame(existingRooms, rooms);
+        verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
+    }
+
+    @Test
+    void rejectsNonMemberBeforeLookingUpSubjectsOrRooms() {
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.listRooms(classId));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(classMembershipChecker, never()).getSubjectIds(classId);
+        verifyNoInteractions(chatRoomRepository);
+    }
+
+    @Test
+    void rejectsMissingClassIdBeforeCheckingIdentityOrMembership() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatRoomService.listRooms(null));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
         verifyNoInteractions(currentUserProvider, classMembershipChecker, chatRoomRepository);

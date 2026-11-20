@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -141,7 +142,6 @@ class ChatMessageServiceTest {
         UUID classId = UUID.randomUUID();
         UUID memberId = UUID.randomUUID();
         ChatRoomEntity lockedRoom = mock(ChatRoomEntity.class);
-        when(lockedRoom.getId()).thenReturn(roomId);
         when(lockedRoom.getClassId()).thenReturn(classId);
         when(lockedRoom.isLocked()).thenReturn(true);
         when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(lockedRoom));
@@ -163,7 +163,6 @@ class ChatMessageServiceTest {
         UUID classId = UUID.randomUUID();
         UUID memberId = UUID.randomUUID();
         ChatRoomEntity lockedRoom = mock(ChatRoomEntity.class);
-        when(lockedRoom.getId()).thenReturn(roomId);
         when(lockedRoom.getClassId()).thenReturn(classId);
         when(lockedRoom.isLocked()).thenReturn(true);
         when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(lockedRoom));
@@ -183,6 +182,7 @@ class ChatMessageServiceTest {
     void allowsClassLeaderAndModeratorsToSendToLockedRoom() {
         assertLockedRoomSendAllowed(ClassRole.LEADER);
         assertLockedRoomSendAllowed(ClassRole.MODERATOR);
+        verify(chatMessageRepository, times(2)).save(any(ChatMessageEntity.class));
     }
 
     private void assertLockedRoomSendAllowed(ClassRole role) {
@@ -205,7 +205,6 @@ class ChatMessageServiceTest {
         assertEquals(roomId, saved.getRoomId());
         assertEquals(userId, saved.getUserId());
         assertEquals("Important update", saved.getBody());
-        verify(chatMessageRepository).save(any(ChatMessageEntity.class));
     }
 
     @Test
