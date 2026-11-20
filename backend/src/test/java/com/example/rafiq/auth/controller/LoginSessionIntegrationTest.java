@@ -65,6 +65,7 @@ class LoginSessionIntegrationTest {
                         }
                         """))
             .andExpect(status().isNoContent())
+            .andExpect(content().string(""))
             .andReturn();
 
     MockHttpSession authenticatedSession =

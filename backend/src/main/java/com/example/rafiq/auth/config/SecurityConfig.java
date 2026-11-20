@@ -18,11 +18,23 @@ import org.springframework.security.web.context.SecurityContextRepository;
 @EnableWebSecurity
 public class SecurityConfig {
 
+  // saves the signed-in identity in the session, so Spring Security can recognize the user on later
+  // requests
+  /*
+  HttpSessionSecurityContextRepository stores the SecurityContext in the server-side HTTP session.
+  Later, the browser sends its session cookie, and Spring Security uses it to find that session and load the saved context.
+   */
   @Bean
   SecurityContextRepository securityContextRepository() {
     return new HttpSessionSecurityContextRepository();
   }
 
+  // protects the session when the user signs in, by rotating its ID.
+  /*
+  ChangeSessionIdAuthenticationStrategy changes the current session ID when authentication succeeds.
+  That helps prevent session fixation, where an attacker tries to get a user to sign in using a session ID
+   the attacker already knows. It doesn’t store who the user is; that’s the repository’s job.
+  */
   @Bean
   SessionAuthenticationStrategy sessionAuthenticationStrategy() {
     return new ChangeSessionIdAuthenticationStrategy();
@@ -82,6 +94,8 @@ public class SecurityConfig {
                     .logoutSuccessHandler(
                         (request, response, authentication) ->
                             response.setStatus(HttpServletResponse.SC_NO_CONTENT)))
+
+        // This connects the repository to Spring Security’s request processing
         .securityContext(context -> context.securityContextRepository(securityContextRepository))
         /*
         This finishes the configuration and gives Spring the SecurityFilterChain bean.

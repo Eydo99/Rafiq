@@ -41,6 +41,7 @@ public class LoginController {
       @Valid @RequestBody LoginRequest loginRequest,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
+
     AuthenticatedAccount account =
         loginService.login(loginRequest.getEmail(), loginRequest.getPassword());
 
@@ -49,16 +50,26 @@ public class LoginController {
             .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
             .toList();
 
+    // it creates an authenticated token
     Authentication authentication =
         UsernamePasswordAuthenticationToken.authenticated(account, null, authorities);
 
+    // That rotates the session ID for this custom controller login.
     sessionAuthenticationStrategy.onAuthentication(authentication, servletRequest, servletResponse);
 
+    /*
+    SecurityContextHolder makes the identity available to Spring Security during this request.
+    The repository call saves that identity in the session for future requests:
+     */
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authentication);
     SecurityContextHolder.setContext(context);
     securityContextRepository.saveContext(context, servletRequest, servletResponse);
 
+    /*
+    The browser keeps the session cookie; the server keeps the security context.
+    The controller returns 204 No Content, without putting a password, hash, or session ID in the response body.
+     */
     return ResponseEntity.noContent().build();
   }
 }
