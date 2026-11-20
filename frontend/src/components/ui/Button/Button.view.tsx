@@ -1,4 +1,5 @@
 import React from "react";
+import { AppLink } from "../../../routing/AppLink";
 import styles from "./Button.module.css";
 
 export interface ButtonProps {
@@ -7,6 +8,7 @@ export interface ButtonProps {
   readonly disabled?: boolean;
   readonly className?: string;
   readonly onClick?: () => void;
+  readonly href?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -15,6 +17,7 @@ export const Button: React.FC<ButtonProps> = ({
   disabled = false,
   className = "",
   onClick,
+  href,
 }) => {
   const buttonClass = [
     styles.btn,
@@ -24,6 +27,13 @@ export const Button: React.FC<ButtonProps> = ({
     .filter(Boolean)
     .join(" ");
 
+  if (href && !disabled) {
+    return (
+      <AppLink className={buttonClass} href={href}>
+        {children}
+      </AppLink>
+    );
+  }
   return (
     <button
       type="button"

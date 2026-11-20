@@ -1,8 +1,6 @@
+import { AppLink } from "../../../../routing/AppLink";
 import { sanitizeHref } from "../../../../config/security.util";
-import type {
-  SavedFolderDto,
-  SavedResourceDto,
-} from "../../../../models/interfaces/resources.dto";
+import type { SavedResourceDto } from "../../../../models/interfaces/resources.dto";
 import { resourceDetailHref } from "../../resourceNavigation";
 import { resourceKindLabels } from "../../ResourceTypeSelect";
 import { ResourceKindIcon } from "./ResourceKindIcon";
@@ -10,17 +8,50 @@ import styles from "./SavedResources.module.css";
 
 interface Props {
   readonly item: SavedResourceDto;
-  readonly folders: ReadonlyArray<SavedFolderDto>;
-  readonly busy: boolean;
-  readonly onMove: (item: SavedResourceDto, folderId: string | null) => void;
+  readonly movable: boolean;
+  readonly picked: boolean;
+  readonly onPick: () => void;
+  readonly onDragStart: () => void;
+  readonly onDragEnd: () => void;
 }
 
-export function SavedResourceRow({ item, folders, busy, onMove }: Props) {
+export function SavedResourceRow({
+  item,
+  movable,
+  picked,
+  onPick,
+  onDragStart,
+  onDragEnd,
+}: Props) {
   const { resource } = item;
   const openUrl = item.openUrl ? sanitizeHref(item.openUrl) : "#";
 
   return (
-    <li className={styles.row}>
+    <li
+      className={styles.row}
+      draggable={movable}
+      data-picked={picked}
+      onDragStart={(event) => {
+        if (!movable) {
+          event.preventDefault();
+          return;
+        }
+        event.dataTransfer.setData("text/plain", item.id);
+        event.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+    >
+      <button
+        className={styles.grip}
+        type="button"
+        aria-label={`Move ${resource.title}`}
+        aria-pressed={picked}
+        disabled={!movable}
+        onClick={onPick}
+      >
+        <span aria-hidden="true">⠿</span>
+      </button>
       <span className={styles.kindIcon} data-kind={resource.kind}>
         <ResourceKindIcon kind={resource.kind} />
       </span>
@@ -29,28 +60,14 @@ export function SavedResourceRow({ item, folders, busy, onMove }: Props) {
           {resourceKindLabels[resource.kind]} · {resource.courseName}
         </small>
         <h3>
-          <a href={openUrl === "#" ? resourceDetailHref(resource) : openUrl}>
+          <AppLink
+            href={openUrl === "#" ? resourceDetailHref(resource) : openUrl}
+            draggable={false}
+          >
             {resource.title}
-          </a>
+          </AppLink>
         </h3>
       </div>
-      <label className={styles.move}>
-        <span>Folder</span>
-        <select
-          className="themed-select"
-          aria-label={`Folder for ${resource.title}`}
-          disabled={busy || folders.length === 0}
-          value={item.folderId ?? ""}
-          onChange={(event) => onMove(item, event.target.value || null)}
-        >
-          <option value="">Unfiled</option>
-          {folders.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
     </li>
   );
 }

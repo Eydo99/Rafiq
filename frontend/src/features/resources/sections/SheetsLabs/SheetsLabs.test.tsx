@@ -1,11 +1,6 @@
 /// <reference types="jest" />
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithRouter as render } from "../../../../routing/renderWithRouter";
 import { ResourcesApiService } from "../../../../services/ResourcesApiService";
 import { ResourcesPage } from "../../ResourcesPage.view";
 

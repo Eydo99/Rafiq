@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { isAppHref } from "../routing/appPaths";
 import { SupportedLocale } from "../config/env.config";
 import { sanitizeHref } from "../config/security.util";
 import { LANDING_CONTENT_BY_LOCALE } from "../models/landing.data";
@@ -84,17 +86,19 @@ export function useLandingController(
     };
   }, [locale, service]);
 
-  const scrollToSection = useCallback((targetHref: string) => {
-    const safeHref = sanitizeHref(targetHref);
-    if (!safeHref.startsWith("#") || safeHref === "#") {
-      return;
-    }
-    const targetId = safeHref.slice(1);
-    const element = document.getElementById(targetId);
-    if (element && typeof element.scrollIntoView === "function") {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  }, []);
+  const navigate = useNavigate();
+  const scrollToSection = useCallback(
+    (targetHref: string) => {
+      const safeHref = sanitizeHref(targetHref);
+      if (safeHref === "#") return;
+      if (isAppHref(safeHref)) {
+        navigate(safeHref);
+      } else {
+        window.location.assign(safeHref);
+      }
+    },
+    [navigate],
+  );
 
   return {
     model,

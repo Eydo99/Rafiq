@@ -54,6 +54,8 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             authorize ->
                 authorize
+                    .requestMatchers(HttpMethod.GET, "/api/auth/csrf")
+                    .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
                     .permitAll()
                     .anyRequest()
@@ -65,6 +67,13 @@ public class SecurityConfig {
         unwanted requests as a signed-in user.
          */
         .csrf(Customizer.withDefaults())
+        .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, cause) -> {
+          String path = request.getRequestURI().substring(request.getContextPath().length());
+          boolean workspaceRequest =
+              path.equals("/api/auth/session") || path.startsWith("/api/v1/resources/");
+          response.setStatus(workspaceRequest
+              ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_FORBIDDEN);
+        }))
 
         /*
         When authentication succeeds, Spring can change the session ID while preserving the session.

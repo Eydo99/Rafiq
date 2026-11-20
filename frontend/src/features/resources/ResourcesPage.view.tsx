@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import type {
   EnrolledCourseDto,
   ResourceKind,
@@ -16,6 +17,7 @@ import {
 } from "./resourceNavigation";
 import { ResourceOverview } from "./sections/Overview/ResourceOverview.view";
 import { SavedResources } from "./sections/Saved/SavedResources.view";
+import { StudyRoom } from "./sections/StudyRoom/StudyRoom.view";
 import { SheetsLabs } from "./sections/SheetsLabs/SheetsLabs.view";
 import { useFilterMenu } from "./useFilterMenu";
 import styles from "./ResourcesPage.module.css";
@@ -26,13 +28,15 @@ export function ResourcesPage({
 }: {
   service?: ResourcesApiService;
 }) {
-  const tab = getResourceTab();
+  const tab = getResourceTab(useLocation().search);
   const isSheets = tab === "sheets";
   const searchLabel = isSheets
     ? "Search sheets and labs"
     : tab === "saved"
       ? "Search saved resources"
-      : "Search resources";
+      : tab === "study-room"
+        ? "Search study materials"
+        : "Search resources";
   const filterMenu = useFilterMenu();
   const [input, setInput] = useState("");
   const [kind, setKind] = useState<ResourceKind | "">("");
@@ -77,13 +81,13 @@ export function ResourcesPage({
       <div className={styles.topPanel}>
         <nav className={styles.tabs} aria-label="Resource sections">
           {resourceTabs.map(({ id, label }) => (
-            <a
+            <Link
               key={id}
-              href={resourceHref(id)}
+              to={resourceHref(id)}
               aria-current={id === tab ? "page" : undefined}
             >
               {label}
-            </a>
+            </Link>
           ))}
         </nav>
         <form className={styles.search} role="search" onSubmit={search}>
@@ -128,11 +132,7 @@ export function ResourcesPage({
               {filterCount > 0 && ` (${filterCount})`}
             </summary>
             <div className={styles.filterPanel}>
-              <ResourceTypeSelect
-                sheetsOnly={isSheets}
-                value={kind}
-                onChange={setKind}
-              />
+              <ResourceTypeSelect scope={tab} value={kind} onChange={setKind} />
               <EnrolledCourseSelect
                 courseId={courseId}
                 courses={courses}
@@ -175,6 +175,13 @@ export function ResourcesPage({
             service={service}
             onClear={clearSearch}
           />
+        ) : tab === "study-room" ? (
+          <StudyRoom
+            key={JSON.stringify(filters)}
+            filters={filters}
+            service={service}
+            onClear={clearSearch}
+          />
         ) : filters ? (
           <ResourceSearch
             key={JSON.stringify(filters)}
@@ -182,13 +189,8 @@ export function ResourcesPage({
             service={service}
             onClear={clearSearch}
           />
-        ) : tab === "overview" ? (
-          <ResourceOverview service={service} />
         ) : (
-          <section className={styles.panel}>
-            <h1>{resourceTabs.find(({ id }) => id === tab)?.label}</h1>
-            <p>This section is not available yet.</p>
-          </section>
+          <ResourceOverview service={service} />
         )}
       </div>
     </main>

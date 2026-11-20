@@ -3,18 +3,20 @@ import type {
   ResourceOverviewResponseDto,
   ResourceSearchResponseDto,
   ResourceSearchFilters,
+  ResourceSummaryDto,
   SavedFolderDto,
   SavedLibraryDto,
   SavedResourceDto,
   SheetLabFilters,
   SheetLabListResponseDto,
 } from "../models/interfaces/resources.dto";
+import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
 
 export class ResourcesApiService {
   constructor(
     private readonly http: IHttpClient = new HttpClient(),
-    private readonly writer: IHttpWriter = new HttpClient(),
+    private readonly writer: IHttpWriter = new SessionResourceWriter(),
   ) {}
 
   getSavedLibrary(): Promise<SavedLibraryDto> {
@@ -34,6 +36,40 @@ export class ResourcesApiService {
     return this.writer.patch<SavedResourceDto>(
       `/resources/saved/${encodeURIComponent(id)}`,
       { folderId },
+    );
+  }
+
+  getStudyRoom(
+    filters?: ResourceSearchFilters,
+  ): Promise<readonly ResourceSummaryDto[]> {
+    const params = searchParams(filters);
+    params.delete("kind");
+    const course = filters?.courseId
+      ? `?courseId=${encodeURIComponent(filters.courseId)}`
+      : "";
+    const lectures =
+      !filters?.kind || filters.kind === "lecture"
+        ? this.http.get<ResourceListDto>(
+            `/resources/lectures${params.toString() ? `?${params}` : ""}`,
+          )
+        : Promise.resolve({ items: [] });
+    const materials =
+      !filters?.kind ||
+      ["reference", "exam", "past-paper"].includes(filters.kind)
+        ? this.http.get<ResourceListDto>(`/resources/materials${course}`)
+        : Promise.resolve({ items: [] });
+    return Promise.all([lectures, materials]).then(
+      ([lectureList, materialList]) => {
+        const q = filters?.query.toLocaleLowerCase();
+        return [
+          ...lectureList.items,
+          ...materialList.items.filter(
+            (item) =>
+              (!filters?.kind || item.kind === filters.kind) &&
+              (!q || item.title.toLocaleLowerCase().includes(q)),
+          ),
+        ];
+      },
     );
   }
 
@@ -64,6 +100,22 @@ export class ResourcesApiService {
     return this.http.get<ResourceSearchResponseDto>(
       `/resources/search?${searchParams(filters)}`,
     );
+  }
+}
+
+interface ResourceListDto {
+  readonly items: ReadonlyArray<ResourceSummaryDto>;
+}
+
+class SessionResourceWriter extends HttpClient {
+  private readonly auth = new AuthSessionService();
+
+  override async post<T>(path: string, body: object): Promise<T> {
+    return super.post<T>(path, body, await this.auth.csrfHeaders());
+  }
+
+  override async patch<T>(path: string, body: object): Promise<T> {
+    return super.patch<T>(path, body, await this.auth.csrfHeaders());
   }
 }
 

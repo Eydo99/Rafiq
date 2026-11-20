@@ -1,4 +1,6 @@
 import { useCallback } from "react";
+import { useLocation } from "react-router-dom";
+import { AppLink } from "../../../../routing/AppLink";
 import { sanitizeHref } from "../../../../config/security.util";
 import type {
   SheetLabDto,
@@ -38,7 +40,7 @@ function AssignmentLink({
 }) {
   const customLabel = label?.trim();
   return (
-    <a className={styles.action} data-action={action} href={href}>
+    <AppLink className={styles.action} data-action={action} href={href}>
       <svg
         aria-hidden="true"
         width="16"
@@ -59,7 +61,7 @@ function AssignmentLink({
         )}
       </svg>
       {customLabel || (action === "open" ? "Open" : "Submit")}
-    </a>
+    </AppLink>
   );
 }
 
@@ -124,22 +126,25 @@ interface Props {
 }
 
 export function SheetsLabs({ filters, service, onClear }: Props) {
+  const { search } = useLocation();
   const load = useCallback(async () => {
     if (
       process.env.NODE_ENV === "development" &&
-      new URLSearchParams(window.location.search).get("preview") === "1"
+      new URLSearchParams(search).get("preview") === "1"
     ) {
       const { getSheetsLabsPreview } = await import("./sheetsLabsPreview");
       return getSheetsLabsPreview(filters);
     }
     return service.getSheetsAndLabs(filters);
-  }, [service, filters]);
+  }, [service, filters, search]);
   const { state } = useResourceQuery(load);
 
   return (
     <section className={pageStyles.panel} aria-labelledby="sheets-labs-heading">
       <div className={pageStyles.panelHeading}>
-        <h1 id="sheets-labs-heading">Sheets & Labs</h1>
+        <h1 className={pageStyles.panelTitle} id="sheets-labs-heading">
+          Sheets & Labs
+        </h1>
         {filters && (
           <button type="button" onClick={onClear}>
             Clear search and filters

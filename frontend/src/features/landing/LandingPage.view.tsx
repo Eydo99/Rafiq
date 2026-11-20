@@ -1,38 +1,26 @@
-import React from "react";
-import { KhayamiyaCanvas } from "../../components/layout/KhayamiyaCanvas";
-import { OuterLatticeFrame } from "../../components/layout/OuterLatticeFrame";
-import { useLandingController } from "../../controllers/useLandingController";
+import type { LandingControllerState } from "../../controllers/useLandingController";
 import { ClosingCtaSection } from "./sections/ClosingCta";
 import { FaqSection } from "./sections/Faq";
 import { FooterSection } from "./sections/Footer";
 import { HeroSection } from "./sections/Hero";
 import { HowItWorksSection } from "./sections/HowItWorks";
 import { LeaderBannerSection } from "./sections/LeaderBanner";
-import { NavbarSection } from "./sections/Navbar";
 import { StudentSpaceSection } from "./sections/StudentSpace";
 import { ThreePillarsSection } from "./sections/ThreePillars";
 
-export const LandingPage: React.FC = () => {
-  const {
-    model,
-    isDark,
-    isSwitchingTheme,
-    toggleLocale,
-    toggleTheme,
-    scrollToSection,
-  } = useLandingController();
+interface Props {
+  readonly landing: Pick<
+    LandingControllerState,
+    "model" | "toggleLocale" | "scrollToSection"
+  >;
+}
+
+export function LandingPage({ landing }: Props) {
+  const { model, toggleLocale, scrollToSection } = landing;
 
   return (
-    <OuterLatticeFrame isDark={isDark} isSwitching={isSwitchingTheme}>
-      <KhayamiyaCanvas>
-        <NavbarSection
-          navLinks={model.navLinks}
-          navActions={model.navActions}
-          isDark={isDark}
-          onToggleTheme={toggleTheme}
-          onToggleLocale={toggleLocale}
-          onNavigate={scrollToSection}
-        />
+    <>
+      <main>
         <HeroSection data={model.hero} onNavigate={scrollToSection} />
         <ThreePillarsSection data={model.threePillars} />
         <StudentSpaceSection
@@ -49,12 +37,12 @@ export const LandingPage: React.FC = () => {
           data={model.closingCta}
           onNavigate={scrollToSection}
         />
-        <FooterSection
-          data={model.footer}
-          onToggleLocale={toggleLocale}
-          switchLanguageAriaLabel={model.navActions?.switchLanguageAriaLabel}
-        />
-      </KhayamiyaCanvas>
-    </OuterLatticeFrame>
+      </main>
+      <FooterSection
+        data={model.footer}
+        onToggleLocale={toggleLocale}
+        switchLanguageAriaLabel={model.navActions?.switchLanguageAriaLabel}
+      />
+    </>
   );
-};
+}

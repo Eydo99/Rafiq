@@ -12,9 +12,9 @@ const EN_LANDING_CONTENT: LandingPageResponseDto = {
   ],
   navActions: {
     loginLabel: "Log in",
-    loginHref: "#about",
+    loginHref: "/login",
     signupLabel: "Sign up",
-    signupHref: "#faq",
+    signupHref: "/signup",
     toggleThemeAriaLabel: "Toggle dark mode",
     switchLanguageAriaLabel: "Switch language",
   },
@@ -245,9 +245,9 @@ const AR_LANDING_CONTENT: LandingPageResponseDto = {
   ],
   navActions: {
     loginLabel: "تسجيل الدخول",
-    loginHref: "#about",
+    loginHref: "/login",
     signupLabel: "إنشاء حساب",
-    signupHref: "#faq",
+    signupHref: "/signup",
     toggleThemeAriaLabel: "تبديل الوضع الليلي",
     switchLanguageAriaLabel: "تغيير اللغة",
   },

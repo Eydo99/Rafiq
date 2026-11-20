@@ -1,4 +1,5 @@
 import React from "react";
+import { AppLink } from "../../../../routing/AppLink";
 import { isExternalHref, sanitizeHref } from "../../../../config/security.util";
 import { LandingPageResponseDto } from "../../../../models/interfaces/landing.dto";
 import styles from "./FooterSection.module.css";
@@ -38,16 +39,18 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             <b>{column.title}</b>
             {column.links.map((link) => {
               const safeHref = sanitizeHref(link.href);
+              if (safeHref === "#")
+                return <span key={link.label}>{link.label}</span>;
               const external = isExternalHref(safeHref);
               return (
-                <a
+                <AppLink
                   href={safeHref}
                   key={link.label}
                   target={external ? "_blank" : undefined}
                   rel={external ? "noopener noreferrer" : undefined}
                 >
                   {link.label}
-                </a>
+                </AppLink>
               );
             })}
           </div>

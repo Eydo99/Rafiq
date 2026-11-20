@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithRouter as render } from "../../routing/renderWithRouter";
 import type { ResourceOverviewResponseDto } from "../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
 import { ResourcesPage } from "./ResourcesPage.view";

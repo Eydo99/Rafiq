@@ -9,8 +9,8 @@ export const resourceTabs = [
 
 export type ResourceTab = (typeof resourceTabs)[number]["id"];
 
-export function getResourceTab(): ResourceTab {
-  const selected = new URLSearchParams(window.location.search).get("tab");
+export function getResourceTab(search: string): ResourceTab {
+  const selected = new URLSearchParams(search).get("tab");
   return resourceTabs.find(({ id }) => id === selected)?.id ?? "overview";
 }
 

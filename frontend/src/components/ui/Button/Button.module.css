@@ -1,4 +1,7 @@
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 48px;
   padding: 12px 28px;
   border: 2px solid var(--teal);
@@ -14,6 +17,9 @@
 }
 
 :global(.dark) .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: #f2a93b;
   border-color: #f2a93b;
   color: #101828;

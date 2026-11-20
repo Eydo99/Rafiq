@@ -6,6 +6,7 @@ export interface ResourceSummaryDto {
   readonly kind: ResourceKind;
   readonly title: string;
   readonly courseName: string;
+  readonly resourceUrl?: string | null;
 }
 
 export interface ResourceResumeDto {
@@ -14,7 +15,7 @@ export interface ResourceResumeDto {
     | {
         readonly kind: "page";
         readonly current: number;
-        readonly total: number;
+        readonly total: number | null;
       }
     | { readonly kind: "problem"; readonly current: number };
   readonly progressPercent: number | null;

@@ -82,10 +82,11 @@ export class HttpClient implements IHttpClient, IHttpWriter {
     try {
       const response = await fetch(url, {
         method,
+        credentials: "include",
         body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
           Accept: "application/json",
-          "Content-Type": "application/json",
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
           ...customHeaders,
         },
         signal: abortController.signal,
@@ -99,6 +100,7 @@ export class HttpClient implements IHttpClient, IHttpWriter {
         );
       }
 
+      if (response.status === 204) return undefined as TResponse;
       return (await response.json()) as TResponse;
     } catch (error: unknown) {
       if (error instanceof ApiNetworkError) {

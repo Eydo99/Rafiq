@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import type { SavedFolderDto } from "../../../../models/interfaces/resources.dto";
+import { SavedFolderTarget } from "./SavedFolderTarget";
 import styles from "./SavedResources.module.css";
 
 export type FolderSelection =
@@ -9,7 +10,9 @@ interface Props {
   readonly folders: ReadonlyArray<SavedFolderDto>;
   readonly selected: FolderSelection;
   readonly busy: boolean;
-  readonly onSelect: (selection: FolderSelection) => void;
+  readonly moving: boolean;
+  readonly dragging: boolean;
+  readonly onSelect: (selection: FolderSelection, draggedId?: string) => void;
   readonly onCreate: (name: string) => Promise<boolean>;
 }
 
@@ -17,6 +20,8 @@ export function SavedFolders({
   folders,
   selected,
   busy,
+  moving,
+  dragging,
   onSelect,
   onCreate,
 }: Props) {
@@ -77,27 +82,23 @@ export function SavedFolders({
           </button>
         </li>
         <li>
-          <button
-            type="button"
-            aria-current={selected.kind === "unfiled" ? "true" : undefined}
-            onClick={() => onSelect({ kind: "unfiled" })}
-          >
-            Unfiled
-          </button>
+          <SavedFolderTarget
+            label="Unfiled"
+            current={selected.kind === "unfiled"}
+            moving={moving}
+            dragging={dragging}
+            onChoose={(id) => onSelect({ kind: "unfiled" }, id)}
+          />
         </li>
         {folders.map((folder) => (
           <li key={folder.id}>
-            <button
-              type="button"
-              aria-current={
-                selected.kind === "folder" && selected.id === folder.id
-                  ? "true"
-                  : undefined
-              }
-              onClick={() => onSelect({ kind: "folder", id: folder.id })}
-            >
-              {folder.name}
-            </button>
+            <SavedFolderTarget
+              label={folder.name}
+              current={selected.kind === "folder" && selected.id === folder.id}
+              moving={moving}
+              dragging={dragging}
+              onChoose={(id) => onSelect({ kind: "folder", id: folder.id }, id)}
+            />
           </li>
         ))}
       </ul>

@@ -1,5 +1,6 @@
 /// <reference types="jest" />
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { renderWithRouter as render } from "../../../../routing/renderWithRouter";
 import type { SavedResourceDto } from "../../../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../../../services/ResourcesApiService";
 import { ResourcesPage } from "../../ResourcesPage.view";
@@ -72,7 +73,7 @@ it("applies title and type filters to saved items only", async () => {
   ).toBe(true);
 });
 
-it("creates a folder, moves a bookmark into it, and browses the folder", async () => {
+it("creates a folder, drops a bookmark into it, and browses the folder", async () => {
   const folder = { id: "exam-prep", name: "Exam prep" };
   const get = jest
     .fn()
@@ -98,9 +99,24 @@ it("creates a folder, moves a bookmark into it, and browses the folder", async (
     name: "Exam prep",
   });
 
-  fireEvent.change(screen.getByLabelText("Folder for Linear algebra lecture"), {
-    target: { value: folder.id },
+  const [lectureRow] = within(
+    screen.getByRole("list", { name: "Saved resources" }),
+  ).getAllByRole("listitem");
+  const destination = within(folders).getByRole("button", {
+    name: "Exam prep",
   });
+  const dataTransfer = {
+    setData: jest.fn(),
+    getData: jest.fn().mockReturnValue("bookmark-lecture"),
+  };
+  fireEvent.dragStart(lectureRow, { dataTransfer });
+  fireEvent.dragOver(destination, { dataTransfer });
+  fireEvent.drop(destination, { dataTransfer });
+  fireEvent.dragEnd(lectureRow, { dataTransfer });
+  expect(dataTransfer.setData).toHaveBeenCalledWith(
+    "text/plain",
+    "bookmark-lecture",
+  );
   await screen.findByText("Linear algebra lecture moved to Exam prep.");
   expect(patch).toHaveBeenCalledWith("/resources/saved/bookmark-lecture", {
     folderId: "exam-prep",
@@ -113,4 +129,31 @@ it("creates a folder, moves a bookmark into it, and browses the folder", async (
   expect(
     screen.queryByRole("link", { name: "Linear algebra sheet" }),
   ).toBeNull();
+});
+
+it("moves a saved resource by picking it and choosing a folder", async () => {
+  const folder = { id: "exam-prep", name: "Exam prep" };
+  const get = jest
+    .fn()
+    .mockResolvedValue({ folders: [folder], items: [lecture] });
+  const patch = jest
+    .fn()
+    .mockResolvedValue({ ...lecture, folderId: folder.id });
+  render(
+    <ResourcesPage
+      service={new ResourcesApiService({ get }, { post: jest.fn(), patch })}
+    />,
+  );
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Move Linear algebra lecture" }),
+  );
+  expect(screen.getByText(/choose a folder or unfiled/i)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Exam prep" }));
+  expect(
+    await screen.findByText("Linear algebra lecture moved to Exam prep."),
+  ).toBeTruthy();
+  expect(patch).toHaveBeenCalledWith("/resources/saved/bookmark-lecture", {
+    folderId: folder.id,
+  });
 });
