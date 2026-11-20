@@ -1,4 +1,5 @@
 const RELATIVE_URL_BASE = "https://relative.invalid";
+const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 export function sanitizeHref(href: string): string {
   const value = href.trim();
@@ -10,8 +11,13 @@ export function sanitizeHref(href: string): string {
 
   try {
     const url = new URL(value, RELATIVE_URL_BASE);
-    return url.protocol === "http:" || url.protocol === "https:" ? value : "#";
+    return ALLOWED_PROTOCOLS.has(url.protocol) ? value : "#";
   } catch {
     return "#";
   }
+}
+
+export function isExternalHref(href: string): boolean {
+  const safeHref = sanitizeHref(href);
+  return /^https?:\/\//i.test(safeHref);
 }

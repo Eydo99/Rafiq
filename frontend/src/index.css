@@ -1,7 +1,1 @@
-@import "./styles/fonts.css";
 @import "./styles/base.css";
-
-code {
-  font-family:
-    source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
-}
