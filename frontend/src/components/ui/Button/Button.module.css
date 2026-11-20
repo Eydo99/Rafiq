@@ -1,0 +1,42 @@
+.btn {
+  min-height: 48px;
+  padding: 12px 28px;
+  border: 2px solid var(--teal);
+  border-radius: 12px;
+  background: var(--teal);
+  color: #fff;
+  font-family: "Reem Kufi", sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+
+:global(.dark) .btn {
+  background: #f2a93b;
+  border-color: #f2a93b;
+  color: #101828;
+}
+
+.btn:hover {
+  transform: translate(-4px, -4px);
+  box-shadow: 4px 4px 0 var(--text);
+}
+
+.btnSecondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--text);
+}
+
+:global(.dark) .btnSecondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--text);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}

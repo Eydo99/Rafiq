@@ -1,0 +1,14 @@
+.outerFrame {
+  min-height: 100vh;
+  padding: 24px;
+  background-color: var(--backdrop);
+  background-image: var(--pattern-backdrop);
+  color: var(--text);
+  overflow: hidden;
+}
+
+@media (max-width: 800px) {
+  .outerFrame {
+    padding: 8px;
+  }
+}

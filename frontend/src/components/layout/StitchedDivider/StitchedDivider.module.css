@@ -1,0 +1,129 @@
+.divider {
+  width: 100%;
+  border: 0;
+  border-bottom: 1.2px dashed color-mix(in srgb, var(--stitch) 35%, transparent);
+  margin: 0;
+}
+
+.doodle {
+  position: absolute !important;
+  z-index: 0 !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--navy);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.doodle > * {
+  opacity: 0.04;
+}
+
+:global(.dark) .doodle {
+  stroke: #c99a3b;
+}
+
+:global(.dark) .doodle > * {
+  opacity: 0.1;
+}
+
+.dotted {
+  stroke-dasharray: 3 10;
+}
+
+.stitched {
+  stroke-dasharray: 6 6;
+}
+
+.accent {
+  fill: var(--saffron);
+  stroke: #101828;
+  stroke-width: 1.5;
+  opacity: 1 !important;
+}
+
+.doodleHero > * {
+  opacity: 0.08;
+}
+
+.doodleHero .dotted {
+  opacity: 0.04;
+}
+
+.doodleCta > * {
+  opacity: 0.12;
+}
+
+.doodleCta .accent {
+  opacity: 1 !important;
+}
+
+.patternBand {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--saffron);
+  background: transparent;
+}
+
+:global(.dark) .patternBand {
+  color: var(--amber);
+}
+
+.patternBand > span {
+  position: relative;
+  display: block;
+  flex: 0 0 36px;
+  height: 28px;
+  background: transparent;
+}
+
+.patternBand i,
+.patternBand b {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  left: 11.5px;
+  top: 7.5px;
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+.patternBand i {
+  transform: rotate(45deg);
+}
+
+.patternBand b::after {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  left: 3.5px;
+  top: 3.5px;
+  background: currentColor;
+  border-radius: 1px;
+}
+
+@media (max-width: 800px) {
+  .doodle > * {
+    opacity: 0.02;
+  }
+
+  .doodleHero > * {
+    opacity: 0.018;
+  }
+
+  .doodleHero .accent {
+    display: none;
+  }
+
+  .accent {
+    opacity: 1 !important;
+  }
+}
