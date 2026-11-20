@@ -54,9 +54,9 @@ class LoginServiceTest {
     AuthenticatedAccount authenticatedAccount =
         loginService.login(" Student@Example.edu ", "correct-password");
 
-    assertEquals(USER_ID, authenticatedAccount.getUserId());
-    assertEquals("student_1", authenticatedAccount.getUsername());
-    assertEquals(Set.of("STUDENT"), authenticatedAccount.getRoleCodes());
+    assertEquals(USER_ID, authenticatedAccount.userId());
+    assertEquals("student_1", authenticatedAccount.username());
+    assertEquals(Set.of("STUDENT"), authenticatedAccount.roleCodes());
     verify(userRepository).findByCanonicalEmail("student@example.edu");
     verify(passwordEncoder).matches("correct-password", PASSWORD_HASH);
   }

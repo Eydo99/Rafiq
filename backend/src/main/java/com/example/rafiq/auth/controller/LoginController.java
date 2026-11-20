@@ -46,7 +46,7 @@ public class LoginController {
         loginService.login(loginRequest.getEmail(), loginRequest.getPassword());
 
     var authorities =
-        account.getRoleCodes().stream()
+        account.roleCodes().stream()
             .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
             .toList();
 

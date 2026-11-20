@@ -1,9 +1,15 @@
 package com.example.rafiq.auth.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.example.rafiq.auth.service.InvalidCredentialException;
+import com.example.rafiq.auth.service.InvalidTotpCodeException;
+import com.example.rafiq.auth.service.TotpAlreadyEnabledException;
+import com.example.rafiq.auth.service.TotpEnrollmentAlreadyPendingException;
+import com.example.rafiq.auth.service.TotpEnrollmentExpiredException;
+import com.example.rafiq.auth.service.TotpEnrollmentNotFoundException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -86,6 +92,73 @@ public class ApiExceptionHandlerTest {
     assertEquals(
         unknownEmailResponse.getBody().getFieldErrors(),
         wrongPasswordResponse.getBody().getFieldErrors());
+  }
+
+  @Test
+  void mapsAlreadyEnabledTotpToConflict() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleTotpAlreadyEnabled(new TotpAlreadyEnabledException("internal detail"));
+
+    assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("TOTP_ALREADY_ENABLED", response.getBody().getCode());
+    assertEquals(
+        "Multi-factor authentication is already enabled for this account",
+        response.getBody().getMessage());
+    assertEquals(java.util.Map.of(), response.getBody().getFieldErrors());
+  }
+
+  @Test
+  void mapsPendingTotpEnrollmentToConflictWithoutExposingExceptionMessage() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleTotpEnrollmentAlreadyPending(
+                new TotpEnrollmentAlreadyPendingException("internal detail"));
+
+    assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("TOTP_ENROLLMENT_ALREADY_PENDING", response.getBody().getCode());
+    assertEquals(
+        "Multi-factor authentication setup is already in progress",
+        response.getBody().getMessage());
+  }
+
+  @Test
+  void mapsMissingTotpEnrollmentToNotFound() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleTotpEnrollmentNotFound(new TotpEnrollmentNotFoundException());
+
+    assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("TOTP_ENROLLMENT_NOT_FOUND", response.getBody().getCode());
+  }
+
+  @Test
+  void mapsExpiredTotpEnrollmentToGone() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleTotpEnrollmentExpired(new TotpEnrollmentExpiredException("internal detail"));
+
+    assertEquals(HttpStatus.GONE, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("TOTP_ENROLLMENT_EXPIRED", response.getBody().getCode());
+  }
+
+  @Test
+  void mapsInvalidTotpCodeToBadRequest() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleInvalidTotpCode(new InvalidTotpCodeException("internal detail"));
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("INVALID_TOTP_CODE", response.getBody().getCode());
+    assertEquals(
+        "Enter a current six-digit authenticator code",
+        response.getBody().getFieldErrors().get("code"));
+    assertFalse(response.getBody().getMessage().contains("internal detail"));
   }
 
   // Used only to provide a method parameter for the simulated exception.

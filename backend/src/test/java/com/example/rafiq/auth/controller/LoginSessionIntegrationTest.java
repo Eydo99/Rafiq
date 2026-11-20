@@ -129,7 +129,7 @@ class LoginSessionIntegrationTest {
     @GetMapping("/api/test/protected")
     ResponseEntity<String> protectedRoute(Authentication authentication) {
       AuthenticatedAccount account = (AuthenticatedAccount) authentication.getPrincipal();
-      return ResponseEntity.ok(account.getUsername());
+      return ResponseEntity.ok(account.username());
     }
   }
 }
