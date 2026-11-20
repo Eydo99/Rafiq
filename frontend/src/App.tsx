@@ -5,14 +5,18 @@ import { AppConfigProvider } from "./controllers/AppConfigContext";
 import { useLandingController } from "./controllers/useLandingController";
 import { LandingPage } from "./features/landing";
 import { NavbarSection } from "./features/landing/sections/Navbar";
+import { WorkspaceGate } from "./features/auth/WorkspaceGate";
+import { useBrowserSession } from "./features/auth/useBrowserSession";
+import noticeStyles from "./RouteNotice.module.css";
 import { LoginPage } from "./features/auth/LoginPage.view";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
-import { appPaths } from "./routing/appPaths";
+import { appPaths, workspacePages } from "./routing/appPaths";
 import { RouteScroll } from "./routing/RouteScroll";
 
 function AppRoutes() {
   const landing = useLandingController();
+  const { status, refreshSession } = useBrowserSession();
 
   return (
     <OuterLatticeFrame
@@ -22,6 +26,8 @@ function AppRoutes() {
       <KhayamiyaCanvas>
         <NavbarSection
           navLinks={landing.model.navLinks}
+          signedIn={status === "signed-in"}
+          locale={landing.locale}
           navActions={landing.model.navActions}
           isDark={landing.isDark}
           onToggleTheme={landing.toggleTheme}
@@ -33,10 +39,32 @@ function AppRoutes() {
             path={appPaths.home}
             element={<LandingPage landing={landing} />}
           />
-          <Route path={appPaths.resources} element={<ResourcesRoute />} />
+          <Route
+            path={appPaths.resources}
+            element={<ResourcesRoute status={status} locale={landing.locale} />}
+          />
+          {workspacePages.map((page) => (
+            <Route
+              key={page.path}
+              path={page.path}
+              element={
+                <WorkspaceGate
+                  status={status}
+                  locale={landing.locale}
+                  title={page[landing.locale]}
+                >
+                  <main className={noticeStyles.notice}>
+                    <h1>{page[landing.locale]}</h1>
+                  </main>
+                </WorkspaceGate>
+              }
+            />
+          ))}
           <Route
             path={appPaths.login}
-            element={<LoginPage locale={landing.locale} />}
+            element={
+              <LoginPage locale={landing.locale} onSignedIn={refreshSession} />
+            }
           />
           <Route
             path={appPaths.signup}

@@ -1,13 +1,19 @@
 import { FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { SupportedLocale } from "../../config/env.config";
+import { appPaths, isWorkspaceHref } from "../../routing/appPaths";
 import { AuthSessionService } from "../../services/AuthSessionService";
 import { ApiNetworkError } from "../../services/HttpClient";
 import styles from "../../RouteNotice.module.css";
 
 const auth = new AuthSessionService();
 
-export function LoginPage({ locale }: { readonly locale: SupportedLocale }) {
+interface Props {
+  readonly locale: SupportedLocale;
+  readonly onSignedIn: () => void;
+}
+
+export function LoginPage({ locale, onSignedIn }: Props) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const [email, setEmail] = useState("");
@@ -23,10 +29,11 @@ export function LoginPage({ locale }: { readonly locale: SupportedLocale }) {
     setMessage("");
     try {
       await auth.login(email.trim(), password);
-      const next = state?.next;
-      const resources =
-        typeof next === "string" && /^\/resources(?:\?|$)/.test(next);
-      navigate(resources ? next : "/resources", { replace: true });
+      onSignedIn();
+      const next: unknown = state?.next;
+      navigate(isWorkspaceHref(next) ? next : appPaths.resources, {
+        replace: true,
+      });
     } catch (error) {
       const rejected =
         error instanceof ApiNetworkError && error.statusCode === 401;

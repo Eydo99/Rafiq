@@ -1,5 +1,11 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
+import type { SupportedLocale } from "../../../../config/env.config";
+import {
+  appPaths,
+  isWorkspaceHref,
+  workspacePages,
+} from "../../../../routing/appPaths";
 import { AppLink } from "../../../../routing/AppLink";
 import { Button } from "../../../../components/ui/Button";
 import {
@@ -12,6 +18,8 @@ import styles from "./NavbarSection.module.css";
 export interface NavbarSectionProps {
   readonly navLinks: ReadonlyArray<NavLinkDto>;
   readonly navActions?: NavActionsDto;
+  readonly signedIn: boolean;
+  readonly locale: SupportedLocale;
   readonly isDark: boolean;
   readonly onToggleTheme: () => void;
   readonly onToggleLocale: () => void;
@@ -20,6 +28,8 @@ export interface NavbarSectionProps {
 export const NavbarSection: React.FC<NavbarSectionProps> = ({
   navLinks,
   navActions,
+  signedIn,
+  locale,
   isDark,
   onToggleTheme,
   onToggleLocale,
@@ -34,6 +44,24 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
   const preview =
     process.env.NODE_ENV === "development" &&
     new URLSearchParams(search).get("preview") === "1";
+
+  const [dashboard, classes, communities] = workspacePages;
+  const workspaceLinks = [
+    { path: appPaths.home, en: "Home", ar: "الرئيسية" },
+    dashboard,
+    { path: appPaths.resources, en: "Study", ar: "المذاكرة" },
+    classes,
+    communities,
+  ];
+  const links: ReadonlyArray<NavLinkDto> = signedIn
+    ? workspaceLinks.map((link) => ({
+        id: link.path,
+        label: link[locale],
+        href: link.path,
+      }))
+    : navLinks.filter(
+        (link) => link.id !== "resources" && !isWorkspaceHref(link.href),
+      );
 
   const toggleThemeAriaLabel =
     navActions?.toggleThemeAriaLabel ?? "Toggle dark mode";
@@ -58,7 +86,7 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
       </AppLink>
 
       <div className={styles.navlinks}>
-        {navLinks.map((link) => {
+        {links.map((link) => {
           const section = link.href.startsWith("#");
           const active = section
             ? path === "/" && (hash ? hash === link.href : link.isActive)
@@ -93,12 +121,16 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
         >
           EN <span>|</span> عربي
         </button>
-        <Button secondary className={styles.actionBtn} href={loginHref}>
-          {loginLabel}
-        </Button>
-        <Button className={styles.actionBtn} href={signupHref}>
-          {signupLabel}
-        </Button>
+        {!signedIn && (
+          <>
+            <Button secondary className={styles.actionBtn} href={loginHref}>
+              {loginLabel}
+            </Button>
+            <Button className={styles.actionBtn} href={signupHref}>
+              {signupLabel}
+            </Button>
+          </>
+        )}
         <button
           type="button"
           className={styles.theme}
