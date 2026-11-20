@@ -139,7 +139,9 @@ export function SheetsLabs({ filters, service, onClear }: Props) {
   return (
     <section className={pageStyles.panel} aria-labelledby="sheets-labs-heading">
       <div className={pageStyles.panelHeading}>
-        <h1 id="sheets-labs-heading">Sheets & Labs</h1>
+        <h1 className={pageStyles.panelTitle} id="sheets-labs-heading">
+          Sheets & Labs
+        </h1>
         {filters && (
           <button type="button" onClick={onClear}>
             Clear search and filters

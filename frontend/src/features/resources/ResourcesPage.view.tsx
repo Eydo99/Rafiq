@@ -186,7 +186,9 @@ export function ResourcesPage({
           <ResourceOverview service={service} />
         ) : (
           <section className={styles.panel}>
-            <h1>{resourceTabs.find(({ id }) => id === tab)?.label}</h1>
+            <h1 className={styles.panelTitle}>
+              {resourceTabs.find(({ id }) => id === tab)?.label}
+            </h1>
             <p>This section is not available yet.</p>
           </section>
         )}

@@ -97,6 +97,11 @@
   margin: 0;
 }
 
+.panelTitle {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+}
+
 .searchResults {
   padding: 0;
   list-style: none;

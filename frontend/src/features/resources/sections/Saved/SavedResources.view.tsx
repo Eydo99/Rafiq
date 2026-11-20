@@ -34,7 +34,9 @@ export function SavedResources({ filters, service, onClear }: Props) {
   return (
     <section className={pageStyles.panel} aria-labelledby="saved-heading">
       <div className={pageStyles.panelHeading}>
-        <h1 id="saved-heading">Saved</h1>
+        <h1 className={pageStyles.panelTitle} id="saved-heading">
+          Saved
+        </h1>
         {filters && (
           <button type="button" onClick={onClear}>
             Clear search and filters
