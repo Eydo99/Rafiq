@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { StudentAppBar } from "./components/layout/StudentAppBar";
 import styles from "./components/layout/StudentAppBar/StudentAppBar.module.css";
+import { AppConfigProvider } from "./controllers/AppConfigContext";
+import { LandingPage } from "./features/landing";
 import { ResourcesPage } from "./features/resources";
 
 function App() {
@@ -20,14 +22,26 @@ function App() {
     }
   }, [dark]);
 
+  const isResourcesRoute =
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/resources");
+
+  if (isResourcesRoute) {
+    return (
+      <div className={styles.shell} data-theme={dark ? "night" : "day"}>
+        <StudentAppBar
+          dark={dark}
+          onToggleTheme={() => setDark((current) => !current)}
+        />
+        <ResourcesPage />
+      </div>
+    );
+  }
+
   return (
-    <div className={styles.shell} data-theme={dark ? "night" : "day"}>
-      <StudentAppBar
-        dark={dark}
-        onToggleTheme={() => setDark((current) => !current)}
-      />
-      <ResourcesPage />
-    </div>
+    <AppConfigProvider>
+      <LandingPage />
+    </AppConfigProvider>
   );
 }
 
