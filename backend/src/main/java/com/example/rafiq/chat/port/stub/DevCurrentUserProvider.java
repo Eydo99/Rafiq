@@ -6,7 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 @Profile("dev")
 public class DevCurrentUserProvider implements CurrentUserProvider {
@@ -19,11 +21,22 @@ public class DevCurrentUserProvider implements CurrentUserProvider {
           "dev-member2", DevSeedData.MEMBER_2_ID,
           "dev-outsider", DevSeedData.OUTSIDER_ID);
 
-  @Override
-  public UUID getCurrentUserId() {
-    // Default dev user; can be swapped or read from a custom header later if needed
-    return DevSeedData.LEADER_ID;
-  }
+    @Override
+    public UUID getCurrentUserId() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes servletAttributes) {
+            HttpServletRequest request = servletAttributes.getRequest();
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && !authHeader.isBlank()) {
+                return resolveUserIdFromToken(authHeader)
+                        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                                org.springframework.http.HttpStatus.UNAUTHORIZED,
+                                "Invalid dev token"));
+            }
+        }
+        // Fallback for unit tests or requests without an Authorization header
+        return DevSeedData.LEADER_ID;
+    }
 
   @Override
   public Optional<UUID> resolveUserIdFromToken(String token) {
