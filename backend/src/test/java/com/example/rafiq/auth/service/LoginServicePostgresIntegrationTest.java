@@ -44,9 +44,9 @@ class LoginServicePostgresIntegrationTest {
     AuthenticatedAccount authenticatedAccount =
         loginService.login("  LOGIN-INTEGRATION@EXAMPLE.EDU  ", RAW_PASSWORD);
 
-    assertEquals(user.getId(), authenticatedAccount.getUserId());
-    assertEquals(USERNAME, authenticatedAccount.getUsername());
-    assertEquals(Set.of("STUDENT"), authenticatedAccount.getRoleCodes());
+    assertEquals(user.getId(), authenticatedAccount.userId());
+    assertEquals(USERNAME, authenticatedAccount.username());
+    assertEquals(Set.of("STUDENT"), authenticatedAccount.roleCodes());
   }
 
   @Test

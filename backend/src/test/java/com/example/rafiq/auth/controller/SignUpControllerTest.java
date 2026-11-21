@@ -41,8 +41,8 @@ class SignUpControllerTest {
     assertEquals(firstResponse.getStatusCode(), secondResponse.getStatusCode());
     assertNotNull(firstResponse.getBody());
     assertNotNull(secondResponse.getBody());
-    assertEquals(GENERIC_MESSAGE, firstResponse.getBody().getMessage());
-    assertEquals(firstResponse.getBody().getMessage(), secondResponse.getBody().getMessage());
+    assertEquals(GENERIC_MESSAGE, firstResponse.getBody().message());
+    assertEquals(firstResponse.getBody().message(), secondResponse.getBody().message());
     verify(signUpService, org.mockito.Mockito.times(2))
         .register("student@example.edu", "a-long-passphrase", "student_1");
   }

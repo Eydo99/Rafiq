@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +13,9 @@ import com.example.rafiq.auth.persistence.ApplicationUserRepository;
 import com.example.rafiq.auth.persistence.PasswordCredentialEntity;
 import com.example.rafiq.auth.persistence.PasswordCredentialRepository;
 import com.example.rafiq.auth.persistence.RoleEntity;
+import com.example.rafiq.auth.persistence.TotpFactorEntity;
+import com.example.rafiq.auth.persistence.TotpFactorRepository;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +31,7 @@ class LoginServiceTest {
 
   private ApplicationUserRepository userRepository;
   private PasswordCredentialRepository passwordCredentialRepository;
+  private TotpFactorRepository totpFactorRepository;
   private PasswordEncoder passwordEncoder;
   private LoginService loginService;
 
@@ -34,9 +39,12 @@ class LoginServiceTest {
   void setUp() {
     userRepository = mock(ApplicationUserRepository.class);
     passwordCredentialRepository = mock(PasswordCredentialRepository.class);
+    totpFactorRepository = mock(TotpFactorRepository.class);
     passwordEncoder = mock(PasswordEncoder.class);
     when(passwordEncoder.encode(anyString())).thenReturn(DUMMY_PASSWORD_HASH);
-    loginService = new LoginService(userRepository, passwordCredentialRepository, passwordEncoder);
+    loginService =
+        new LoginService(
+            userRepository, passwordCredentialRepository, totpFactorRepository, passwordEncoder);
   }
 
   @Test
@@ -54,11 +62,53 @@ class LoginServiceTest {
     AuthenticatedAccount authenticatedAccount =
         loginService.login(" Student@Example.edu ", "correct-password");
 
-    assertEquals(USER_ID, authenticatedAccount.getUserId());
-    assertEquals("student_1", authenticatedAccount.getUsername());
-    assertEquals(Set.of("STUDENT"), authenticatedAccount.getRoleCodes());
+    assertEquals(USER_ID, authenticatedAccount.userId());
+    assertEquals("student_1", authenticatedAccount.username());
+    assertEquals(Set.of("STUDENT"), authenticatedAccount.roleCodes());
     verify(userRepository).findByCanonicalEmail("student@example.edu");
     verify(passwordEncoder).matches("correct-password", PASSWORD_HASH);
+    verify(totpFactorRepository).findById(USER_ID);
+  }
+
+  @Test
+  void requiresMfaAfterCorrectPasswordWhenFactorIsActive() {
+    ApplicationUserEntity user = mock(ApplicationUserEntity.class);
+    PasswordCredentialEntity credential = mock(PasswordCredentialEntity.class);
+    TotpFactorEntity activeFactor = pendingFactor();
+    activeFactor.activate(Instant.now());
+    when(user.getId()).thenReturn(USER_ID);
+    when(credential.getPasswordHash()).thenReturn(PASSWORD_HASH);
+    when(userRepository.findByCanonicalEmail("student@example.edu")).thenReturn(Optional.of(user));
+    when(passwordCredentialRepository.findByUserId(USER_ID)).thenReturn(Optional.of(credential));
+    when(passwordEncoder.matches("correct-password", PASSWORD_HASH)).thenReturn(true);
+    when(totpFactorRepository.findById(USER_ID)).thenReturn(Optional.of(activeFactor));
+
+    MfaChallengeRequiredException exception =
+        assertThrows(
+            MfaChallengeRequiredException.class,
+            () -> loginService.login("student@example.edu", "correct-password"));
+
+    assertEquals(USER_ID, exception.getUserId());
+    verify(totpFactorRepository).findById(USER_ID);
+  }
+
+  @Test
+  void allowsNormalLoginWhenFactorIsOnlyPending() {
+    ApplicationUserEntity user = mock(ApplicationUserEntity.class);
+    PasswordCredentialEntity credential = mock(PasswordCredentialEntity.class);
+    when(user.getId()).thenReturn(USER_ID);
+    when(user.getUsername()).thenReturn("student_1");
+    when(user.getRoles()).thenReturn(Set.of(new RoleEntity("STUDENT")));
+    when(credential.getPasswordHash()).thenReturn(PASSWORD_HASH);
+    when(userRepository.findByCanonicalEmail("student@example.edu")).thenReturn(Optional.of(user));
+    when(passwordCredentialRepository.findByUserId(USER_ID)).thenReturn(Optional.of(credential));
+    when(passwordEncoder.matches("correct-password", PASSWORD_HASH)).thenReturn(true);
+    when(totpFactorRepository.findById(USER_ID)).thenReturn(Optional.of(pendingFactor()));
+
+    AuthenticatedAccount account = loginService.login("student@example.edu", "correct-password");
+
+    assertEquals(USER_ID, account.userId());
+    verify(totpFactorRepository).findById(USER_ID);
   }
 
   @Test
@@ -77,6 +127,7 @@ class LoginServiceTest {
             () -> loginService.login("student@example.edu", "wrong-password"));
 
     assertEquals("Email or password are not correct", exception.getMessage());
+    verify(totpFactorRepository, never()).findById(USER_ID);
   }
 
   @Test
@@ -106,5 +157,11 @@ class LoginServiceTest {
 
     assertEquals("Email or password are not correct", exception.getMessage());
     verify(passwordEncoder).matches("any-password", DUMMY_PASSWORD_HASH);
+    verify(totpFactorRepository, never()).findById(USER_ID);
+  }
+
+  private TotpFactorEntity pendingFactor() {
+    return new TotpFactorEntity(
+        mock(ApplicationUserEntity.class), new byte[] {1, 2, 3}, Instant.now().plusSeconds(60));
   }
 }

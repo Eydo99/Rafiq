@@ -1,11 +1,20 @@
 package com.example.rafiq.auth.controller;
 
+import com.example.rafiq.auth.api.LoginChallengeAck;
 import com.example.rafiq.auth.api.LoginRequest;
+import com.example.rafiq.auth.api.VerifyMfaLoginRequest;
 import com.example.rafiq.auth.service.AuthenticatedAccount;
 import com.example.rafiq.auth.service.LoginService;
+import com.example.rafiq.auth.service.MfaChallengeRequiredException;
+import com.example.rafiq.auth.service.MfaLoginService;
+import com.example.rafiq.auth.service.PendingMfaChallenge;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import java.time.Duration;
+import java.time.Instant;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -23,30 +32,94 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class LoginController {
 
+  private static final int EXPIRATION_DURATION = 5;
+
   private final LoginService loginService;
+  private final MfaLoginService mfaLoginService;
   private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
   private final SecurityContextRepository securityContextRepository;
 
   public LoginController(
       LoginService loginService,
+      MfaLoginService mfaLoginService,
       SessionAuthenticationStrategy sessionAuthenticationStrategy,
       SecurityContextRepository securityContextRepository) {
     this.loginService = loginService;
+    this.mfaLoginService = mfaLoginService;
     this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
     this.securityContextRepository = securityContextRepository;
   }
 
   @PostMapping("/login")
-  public ResponseEntity<Void> login(
+  public ResponseEntity<?> login(
       @Valid @RequestBody LoginRequest loginRequest,
       HttpServletRequest servletRequest,
       HttpServletResponse servletResponse) {
 
-    AuthenticatedAccount account =
-        loginService.login(loginRequest.getEmail(), loginRequest.getPassword());
+    AuthenticatedAccount account;
+    try {
+      account = loginService.login(loginRequest.getEmail(), loginRequest.getPassword());
 
+      // create the session, rotate its ID, and store a five-minute challenge
+    } catch (MfaChallengeRequiredException e) {
+
+      HttpSession session = servletRequest.getSession(true);
+      servletRequest.changeSessionId();
+
+      session.setAttribute(
+          PendingMfaChallenge.SESSION_ATTRIBUTE,
+          new PendingMfaChallenge(
+              e.getUserId(), Instant.now().plus(Duration.ofMinutes(EXPIRATION_DURATION))));
+
+      return ResponseEntity.accepted().body(new LoginChallengeAck("MFA_REQUIRED"));
+    }
+
+    return establishAuthenticatedSession(account, servletRequest, servletResponse);
+  }
+
+  @PostMapping("/login/mfa/verify")
+  public ResponseEntity<Void> verifyMfaLogin(
+      @Valid @RequestBody VerifyMfaLoginRequest request,
+      HttpServletRequest servletRequest,
+      HttpServletResponse servletResponse) {
+
+    // get the current session
+    HttpSession session = servletRequest.getSession(false);
+
+    // if there wasn't a created session then user is unauthorized
+    if (session == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    // check if session has a pending mfa challenge
+    Object value = session.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE);
+
+    // if there isn't a pending challenge n session then user is unauthorized
+    if (!(value instanceof PendingMfaChallenge challenge)) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    // If the challenge has expired, remove it from the session and return 401
+    if (challenge.isExpired(Instant.now())) {
+      session.removeAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE);
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    // verify that code matches current window
+    AuthenticatedAccount account = mfaLoginService.verify(challenge.getUserId(), request.code());
+
+    // remove the challenge from session
+    session.removeAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE);
+
+    return establishAuthenticatedSession(account, servletRequest, servletResponse);
+  }
+
+  private ResponseEntity<Void> establishAuthenticatedSession(
+      AuthenticatedAccount account,
+      HttpServletRequest servletRequest,
+      HttpServletResponse servletResponse) {
     var authorities =
-        account.getRoleCodes().stream()
+        account.roleCodes().stream()
             .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
             .toList();
 

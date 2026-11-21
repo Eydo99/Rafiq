@@ -48,18 +48,18 @@ public class SecurityConfig {
 
         /*
         This says:
-        - POST /api/auth/signup and POST /api/auth/login don’t require an existing signed-in session.
+        - POST /api/auth/signup and POST /api/auth/login and POST /api/auth/login/mfa/verify and GET /api/auth/csrf don’t require an existing signed-in session.
         - Every other request requires authentication.
          */
-        .authorizeHttpRequests(
-            authorize ->
-                authorize
-                    .requestMatchers(HttpMethod.GET, "/api/auth/csrf")
-                    .permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
-                    .permitAll()
-                    .anyRequest()
-                    .authenticated())
+        .authorizeHttpRequests(authorize -> authorize
+           .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+           .requestMatchers(
+                HttpMethod.POST,
+                "/api/auth/signup",
+                "/api/auth/login",
+                "/api/auth/login/mfa/verify")
+                .permitAll()
+           .anyRequest().authenticated())
 
         /*
         This keeps Spring Security’s default CSRF protection enabled. CSRF protection requires a valid token

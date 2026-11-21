@@ -1,6 +1,12 @@
 package com.example.rafiq.auth.api;
 
 import com.example.rafiq.auth.service.InvalidCredentialException;
+import com.example.rafiq.auth.service.InvalidTotpCodeException;
+import com.example.rafiq.auth.service.TotpAlreadyEnabledException;
+import com.example.rafiq.auth.service.TotpEnrollmentAlreadyPendingException;
+import com.example.rafiq.auth.service.TotpEnrollmentExpiredException;
+import com.example.rafiq.auth.service.TotpEnrollmentNotFoundException;
+import com.example.rafiq.auth.service.TotpReplacementNotPendingException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import java.util.Map;
 import java.util.TreeMap;
@@ -52,5 +58,74 @@ public class ApiExceptionHandler {
     response.setFieldErrors(Map.of());
 
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+  }
+
+  @ExceptionHandler(TotpAlreadyEnabledException.class)
+  public ResponseEntity<ApiValidationError> handleTotpAlreadyEnabled(
+      TotpAlreadyEnabledException exception) {
+    return conflict(
+        "TOTP_ALREADY_ENABLED", "Multi-factor authentication is already enabled for this account");
+  }
+
+  @ExceptionHandler(TotpEnrollmentAlreadyPendingException.class)
+  public ResponseEntity<ApiValidationError> handleTotpEnrollmentAlreadyPending(
+      TotpEnrollmentAlreadyPendingException exception) {
+    return conflict(
+        "TOTP_ENROLLMENT_ALREADY_PENDING",
+        "Multi-factor authentication setup is already in progress");
+  }
+
+  @ExceptionHandler(TotpEnrollmentNotFoundException.class)
+  public ResponseEntity<ApiValidationError> handleTotpEnrollmentNotFound(
+      TotpEnrollmentNotFoundException exception) {
+    return error(
+        HttpStatus.NOT_FOUND,
+        "TOTP_ENROLLMENT_NOT_FOUND",
+        "No pending multi-factor authentication setup was found",
+        Map.of());
+  }
+
+  @ExceptionHandler(TotpReplacementNotPendingException.class)
+  public ResponseEntity<ApiValidationError> handleTotpReplacementNotPending(
+      TotpReplacementNotPendingException exception) {
+    return error(
+        HttpStatus.NOT_FOUND,
+        "TOTP_REPLACEMENT_NOT_PENDING",
+        "No pending multi-factor authentication replacement was found",
+        Map.of());
+  }
+
+  @ExceptionHandler(TotpEnrollmentExpiredException.class)
+  public ResponseEntity<ApiValidationError> handleTotpEnrollmentExpired(
+      TotpEnrollmentExpiredException exception) {
+    return error(
+        HttpStatus.GONE,
+        "TOTP_ENROLLMENT_EXPIRED",
+        "Multi-factor authentication setup has expired; start setup again",
+        Map.of());
+  }
+
+  @ExceptionHandler(InvalidTotpCodeException.class)
+  public ResponseEntity<ApiValidationError> handleInvalidTotpCode(
+      InvalidTotpCodeException exception) {
+    return error(
+        HttpStatus.BAD_REQUEST,
+        "INVALID_MFA_CODE",
+        "The authenticator or recovery code is invalid",
+        Map.of("code", "Enter a current six-digit authenticator code or an unused recovery code"));
+  }
+
+  private ResponseEntity<ApiValidationError> conflict(String code, String message) {
+    return error(HttpStatus.CONFLICT, code, message, Map.of());
+  }
+
+  private ResponseEntity<ApiValidationError> error(
+      HttpStatus status, String code, String message, Map<String, String> fieldErrors) {
+    ApiValidationError response = new ApiValidationError();
+    response.setCode(code);
+    response.setMessage(message);
+    response.setFieldErrors(fieldErrors);
+
+    return ResponseEntity.status(status).body(response);
   }
 }
