@@ -10,4 +10,16 @@ public record AuthenticatedAccount(UUID userId, String username, Set<String> rol
     this.username = username;
     this.roleCodes = Set.copyOf(roleCodes);
   }
+
+  public UUID getUserId() {
+    return userId;
+  }
+
+  public String getUsername() {
+    return username;
+  }
+
+  public Set<String> getRoleCodes() {
+    return roleCodes;
+  }
 }
