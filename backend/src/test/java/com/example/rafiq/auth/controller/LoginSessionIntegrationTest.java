@@ -53,6 +53,7 @@ class LoginSessionIntegrationTest {
   private static final AuthenticatedAccount TEST_ACCOUNT =
       new AuthenticatedAccount(
           UUID.fromString("9b68a55a-b1ac-44a6-8929-22444591e34c"), "student_1", Set.of("STUDENT"));
+  private static final String VALID_RECOVERY_CODE = "AQIDBAUGBwgJCgsMDQ4PEA";
 
   @Test
   void passwordLoginForMfaAccountReturnsChallengeWithoutCreatingAuthenticatedSession()
@@ -175,6 +176,38 @@ class LoginSessionIntegrationTest {
   }
 
   @Test
+  void validRecoveryCodeConsumesPendingChallengeAndCreatesAuthenticatedSession() throws Exception {
+    MockHttpSession pendingSession = new MockHttpSession();
+    pendingSession.setAttribute(
+        PendingMfaChallenge.SESSION_ATTRIBUTE,
+        new PendingMfaChallenge(TEST_ACCOUNT.userId(), Instant.now().plusSeconds(300)));
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login/mfa/verify")
+                    .with(csrf())
+                    .session(pendingSession)
+                    .contentType("application/json")
+                    .content("{\"code\":\"" + VALID_RECOVERY_CODE + "\"}"))
+            .andExpect(status().isNoContent())
+            .andReturn();
+
+    MockHttpSession authenticatedSession = (MockHttpSession) result.getRequest().getSession(false);
+    assertNotNull(authenticatedSession);
+    assertNull(authenticatedSession.getAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE));
+    assertTrue(
+        authenticatedSession.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
+            instanceof SecurityContext);
+
+    mockMvc
+        .perform(get("/api/test/protected").session(authenticatedSession))
+        .andExpect(status().isOk())
+        .andExpect(content().string("student_1"));
+  }
+
+  @Test
   void invalidTotpDoesNotAuthenticateOrRemovePendingChallenge() throws Exception {
     MockHttpSession pendingSession = new MockHttpSession();
     pendingSession.setAttribute(
@@ -283,10 +316,11 @@ class LoginSessionIntegrationTest {
 
     @Bean
     MfaLoginService mfaLoginService() {
-      return new MfaLoginService(null, null, null, null) {
+      return new MfaLoginService(null, null, null, null, null) {
         @Override
         public AuthenticatedAccount verify(UUID userId, String code) {
-          if (TEST_ACCOUNT.userId().equals(userId) && code.equals("123456")) {
+          if (TEST_ACCOUNT.userId().equals(userId)
+              && (code.equals("123456") || code.equals(VALID_RECOVERY_CODE))) {
             return TEST_ACCOUNT;
           }
           throw new InvalidTotpCodeException("The authenticator code is invalid");

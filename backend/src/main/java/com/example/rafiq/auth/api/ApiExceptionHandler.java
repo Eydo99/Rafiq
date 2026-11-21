@@ -6,6 +6,7 @@ import com.example.rafiq.auth.service.TotpAlreadyEnabledException;
 import com.example.rafiq.auth.service.TotpEnrollmentAlreadyPendingException;
 import com.example.rafiq.auth.service.TotpEnrollmentExpiredException;
 import com.example.rafiq.auth.service.TotpEnrollmentNotFoundException;
+import com.example.rafiq.auth.service.TotpReplacementNotPendingException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import java.util.Map;
 import java.util.TreeMap;
@@ -84,6 +85,16 @@ public class ApiExceptionHandler {
         Map.of());
   }
 
+  @ExceptionHandler(TotpReplacementNotPendingException.class)
+  public ResponseEntity<ApiValidationError> handleTotpReplacementNotPending(
+      TotpReplacementNotPendingException exception) {
+    return error(
+        HttpStatus.NOT_FOUND,
+        "TOTP_REPLACEMENT_NOT_PENDING",
+        "No pending multi-factor authentication replacement was found",
+        Map.of());
+  }
+
   @ExceptionHandler(TotpEnrollmentExpiredException.class)
   public ResponseEntity<ApiValidationError> handleTotpEnrollmentExpired(
       TotpEnrollmentExpiredException exception) {
@@ -99,9 +110,9 @@ public class ApiExceptionHandler {
       InvalidTotpCodeException exception) {
     return error(
         HttpStatus.BAD_REQUEST,
-        "INVALID_TOTP_CODE",
-        "The authenticator code is invalid",
-        Map.of("code", "Enter a current six-digit authenticator code"));
+        "INVALID_MFA_CODE",
+        "The authenticator or recovery code is invalid",
+        Map.of("code", "Enter a current six-digit authenticator code or an unused recovery code"));
   }
 
   private ResponseEntity<ApiValidationError> conflict(String code, String message) {

@@ -10,6 +10,7 @@ import com.example.rafiq.auth.service.TotpAlreadyEnabledException;
 import com.example.rafiq.auth.service.TotpEnrollmentAlreadyPendingException;
 import com.example.rafiq.auth.service.TotpEnrollmentExpiredException;
 import com.example.rafiq.auth.service.TotpEnrollmentNotFoundException;
+import com.example.rafiq.auth.service.TotpReplacementNotPendingException;
 import com.example.rafiq.auth.service.UsernameAlreadyTakenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -136,6 +137,20 @@ public class ApiExceptionHandlerTest {
   }
 
   @Test
+  void mapsMissingTotpReplacementToItsOwnNotFoundResponse() {
+    ResponseEntity<ApiValidationError> response =
+        new ApiExceptionHandler()
+            .handleTotpReplacementNotPending(new TotpReplacementNotPendingException());
+
+    assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    assertNotNull(response.getBody());
+    assertEquals("TOTP_REPLACEMENT_NOT_PENDING", response.getBody().getCode());
+    assertEquals(
+        "No pending multi-factor authentication replacement was found",
+        response.getBody().getMessage());
+  }
+
+  @Test
   void mapsExpiredTotpEnrollmentToGone() {
     ResponseEntity<ApiValidationError> response =
         new ApiExceptionHandler()
@@ -154,9 +169,9 @@ public class ApiExceptionHandlerTest {
 
     assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
     assertNotNull(response.getBody());
-    assertEquals("INVALID_TOTP_CODE", response.getBody().getCode());
+    assertEquals("INVALID_MFA_CODE", response.getBody().getCode());
     assertEquals(
-        "Enter a current six-digit authenticator code",
+        "Enter a current six-digit authenticator code or an unused recovery code",
         response.getBody().getFieldErrors().get("code"));
     assertFalse(response.getBody().getMessage().contains("internal detail"));
   }

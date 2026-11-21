@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,13 +73,28 @@ class TotpEnrollmentControllerTest {
                     """))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.provisioningUri").value(provisioningUri))
-        .andExpect(jsonPath("$.expirationTime").value(expiration.toString()));
+        .andExpect(jsonPath("$.expirationTime").value(expiration.toString()))
+        .andExpect(header().string("Cache-Control", "no-store"));
 
     verify(enrollmentService).startEnrollment(USER_ID, "current-password");
   }
 
   @Test
-  void confirmsEnrollmentAndReturnsNoContent() throws Exception {
+  void confirmsEnrollmentAndReturnsRecoveryCodesWithoutCaching() throws Exception {
+    List<String> recoveryCodes =
+        List.of(
+            "recovery-code-01",
+            "recovery-code-02",
+            "recovery-code-03",
+            "recovery-code-04",
+            "recovery-code-05",
+            "recovery-code-06",
+            "recovery-code-07",
+            "recovery-code-08",
+            "recovery-code-09",
+            "recovery-code-10");
+    when(enrollmentService.confirmEnrollment(USER_ID, "123456")).thenReturn(recoveryCodes);
+
     mockMvc
         .perform(
             post("/api/auth/totp/enrollment/confirm")
@@ -90,10 +105,120 @@ class TotpEnrollmentControllerTest {
                     """
                     {"code":"123456"}
                     """))
-        .andExpect(status().isNoContent())
-        .andExpect(content().string(""));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.recoveryCodes.length()").value(10))
+        .andExpect(jsonPath("$.recoveryCodes[0]").value("recovery-code-01"))
+        .andExpect(header().string("Cache-Control", "no-store"));
 
     verify(enrollmentService).confirmEnrollment(USER_ID, "123456");
+  }
+
+  @Test
+  void startsReplacementWithPasswordAndExistingMfaCodeWithoutCaching() throws Exception {
+    Instant expiration = Instant.parse("2026-11-20T12:10:00Z");
+    String provisioningUri = "otpauth://totp/Rafiq?secret=replacement-test-secret";
+    when(enrollmentService.startReplacement(USER_ID, "current-password", "123456"))
+        .thenReturn(new EnrollmentSetup(provisioningUri, expiration));
+
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/start")
+                .with(authenticatedAccount())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"currentPassword":"current-password","code":"123456"}
+                    """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.provisioningUri").value(provisioningUri))
+        .andExpect(jsonPath("$.expirationTime").value(expiration.toString()))
+        .andExpect(header().string("Cache-Control", "no-store"));
+
+    verify(enrollmentService).startReplacement(USER_ID, "current-password", "123456");
+  }
+
+  @Test
+  void acceptsRecoveryCodeAsExistingMfaProofForReplacement() throws Exception {
+    String recoveryCode = "AAAAAAAAAAAAAAAAAAAAAA";
+    Instant expiration = Instant.parse("2026-11-20T12:10:00Z");
+    when(enrollmentService.startReplacement(USER_ID, "current-password", recoveryCode))
+        .thenReturn(new EnrollmentSetup("otpauth://totp/Rafiq?secret=test", expiration));
+
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/start")
+                .with(authenticatedAccount())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"currentPassword":"current-password","code":"AAAAAAAAAAAAAAAAAAAAAA"}
+                    """))
+        .andExpect(status().isOk());
+
+    verify(enrollmentService).startReplacement(USER_ID, "current-password", recoveryCode);
+  }
+
+  @Test
+  void confirmsReplacementAndReturnsFreshRecoveryCodesWithoutCaching() throws Exception {
+    List<String> recoveryCodes = List.of("replacement-code-01", "replacement-code-02");
+    when(enrollmentService.confirmReplacement(USER_ID, "654321")).thenReturn(recoveryCodes);
+
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/confirm")
+                .with(authenticatedAccount())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"code":"654321"}
+                    """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.recoveryCodes.length()").value(2))
+        .andExpect(jsonPath("$.recoveryCodes[0]").value("replacement-code-01"))
+        .andExpect(header().string("Cache-Control", "no-store"));
+
+    verify(enrollmentService).confirmReplacement(USER_ID, "654321");
+  }
+
+  @Test
+  void rejectsInvalidExistingMfaCodeFormatBeforeStartingReplacement() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/start")
+                .with(authenticatedAccount())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"currentPassword":"current-password","code":"bad-code"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+        .andExpect(jsonPath("$.fieldErrors.code").exists());
+
+    verifyNoInteractions(enrollmentService);
+  }
+
+  @Test
+  void rejectsInvalidReplacementConfirmationCodeBeforeCallingService() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/confirm")
+                .with(authenticatedAccount())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"code":"12ab"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+        .andExpect(jsonPath("$.fieldErrors.code").exists());
+
+    verifyNoInteractions(enrollmentService);
   }
 
   @Test
@@ -136,6 +261,38 @@ class TotpEnrollmentControllerTest {
     mockMvc
         .perform(
             post("/api/auth/totp/enrollment/confirm")
+                .with(authenticatedAccount())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"code":"123456"}
+                    """))
+        .andExpect(status().isForbidden());
+
+    verifyNoInteractions(enrollmentService);
+  }
+
+  @Test
+  void rejectsUnauthenticatedReplacementRequest() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/start")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"currentPassword":"current-password","code":"123456"}
+                    """))
+        .andExpect(status().isForbidden());
+
+    verifyNoInteractions(enrollmentService);
+  }
+
+  @Test
+  void rejectsReplacementConfirmationWithoutCsrfToken() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/totp/enrollment/replacement/confirm")
                 .with(authenticatedAccount())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(

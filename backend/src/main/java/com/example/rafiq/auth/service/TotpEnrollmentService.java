@@ -3,6 +3,7 @@ package com.example.rafiq.auth.service;
 import com.example.rafiq.auth.persistence.*;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,9 @@ public class TotpEnrollmentService {
   private final TotpFactorRepository totpFactorRepo;
   private final PasswordEncoder passwordEncoder;
   private final TotpCodeService totpCodeService;
+  private final RecoveryCodeService recoveryService;
   private final TotpSecretProtector totpSecretProtector;
+  private final MfaLoginService mfaLoginService;
 
   public TotpEnrollmentService(
       ApplicationUserRepository userRepo,
@@ -26,13 +29,17 @@ public class TotpEnrollmentService {
       TotpFactorRepository totpFactorRepo,
       PasswordEncoder passwordEncoder,
       TotpCodeService totpCodeService,
-      TotpSecretProtector totpSecretProtector) {
+      TotpSecretProtector totpSecretProtector,
+      RecoveryCodeService recoveryService,
+      MfaLoginService mfaLoginService) {
     this.userRepo = userRepo;
     this.passwordRepo = passwordRepo;
     this.totpFactorRepo = totpFactorRepo;
     this.passwordEncoder = passwordEncoder;
     this.totpCodeService = totpCodeService;
     this.totpSecretProtector = totpSecretProtector;
+    this.recoveryService = recoveryService;
+    this.mfaLoginService = mfaLoginService;
   }
 
   @Transactional
@@ -95,7 +102,7 @@ public class TotpEnrollmentService {
   }
 
   @Transactional
-  public void confirmEnrollment(UUID authenticatedUserId, String code) {
+  public List<String> confirmEnrollment(UUID authenticatedUserId, String code) {
 
     // get the totp of auth factor and if not found throw error
     TotpFactorEntity factor =
@@ -126,6 +133,97 @@ public class TotpEnrollmentService {
 
     // Changes PENDING to ACTIVE, sets activatedAt, and clears pendingExpiresAt.
     factor.activate(now);
+
+    // return the recovery codes list after confirming
+    return recoveryService.generateNewSet(authenticatedUserId);
+  }
+
+  @Transactional
+  public EnrollmentSetup startReplacement(
+      UUID userId, String currentPassword, String currentMfaCode) {
+
+    // check password matches the saved one at database
+    verifyCurrentPassword(userId, currentPassword);
+
+    // get current time
+    Instant now = Instant.now();
+
+    // get the active totp factor of that user if found
+    TotpFactorEntity factor =
+        totpFactorRepo
+            .findById(userId)
+            .filter(existing -> existing.getStatus() == TotpFactorStatus.ACTIVE)
+            .orElseThrow(TotpEnrollmentNotFoundException::new);
+
+    // if a replacement was already issued for that factor we can't issue a new one
+    Instant pendingExpiry = factor.getReplacementExpiresAt();
+    if (pendingExpiry != null && now.isBefore(pendingExpiry)) {
+      throw new TotpEnrollmentAlreadyPendingException("A TOTP replacement is already pending.");
+    }
+
+    // Prove possession of the existing authenticator or an unused recovery code.
+    mfaLoginService.verify(userId, currentMfaCode);
+
+    // Reload after MFA verification,which can clear the persistence context.
+    factor = totpFactorRepo.findById(userId).orElseThrow(TotpEnrollmentNotFoundException::new);
+
+    // get the user
+    ApplicationUserEntity user =
+        userRepo
+            .findById(userId)
+            .orElseThrow(() -> new IllegalStateException("Authenticated account was not found"));
+
+    // generate the new secret and encrypt it
+    String replacementSecret = totpCodeService.generateSecret();
+    byte[] encryptedSecret = totpSecretProtector.encrypt(replacementSecret);
+    Instant expiresAt = now.plus(Duration.ofMinutes(DURATION_MINUTES));
+
+    // update those rows inside the totp factor row
+    factor.beginReplacement(encryptedSecret, expiresAt, now);
+
+    // generate the new URI for the authenticator app
+    String provisioningUri =
+        totpCodeService.createProvisioningUri(user.getCanonicalEmail(), replacementSecret);
+
+    // return the URI and the expiry time
+    return new EnrollmentSetup(provisioningUri, expiresAt);
+  }
+
+  @Transactional
+  public List<String> confirmReplacement(UUID userId, String code) {
+
+    // get the saved totp factor for that user
+    TotpFactorEntity factor =
+        totpFactorRepo
+            .findById(userId)
+            .filter(existing -> existing.getStatus() == TotpFactorStatus.ACTIVE)
+            .orElseThrow(TotpEnrollmentNotFoundException::new);
+
+    // get the current time and the replacement expiry time
+    Instant now = Instant.now();
+    Instant expiresAt = factor.getReplacementExpiresAt();
+
+    // no replacement was issued at all
+    if (expiresAt == null) throw new TotpReplacementNotPendingException();
+
+    // Expiry time is due
+    if (!now.isBefore(expiresAt))
+      throw new TotpEnrollmentExpiredException("TOTP replacement has expired.");
+
+    // decrypt the saved secret with totp factor
+    String newSecret = totpSecretProtector.decrypt(factor.getReplacementSecretCipherText());
+
+    // check that the code matches the current window
+    var matchingStep = totpCodeService.findMatchingTimeStep(newSecret, code);
+    if (matchingStep.isEmpty()) {
+      throw new InvalidTotpCodeException("The TOTP code is invalid.");
+    }
+
+    // update the totp factor row with new code and activation time
+    factor.confirmReplacement(now, matchingStep.getAsLong());
+
+    // Invalidate old recovery codes and return a new set once.
+    return recoveryService.generateNewSet(userId);
   }
 
   private void verifyCurrentPassword(UUID userId, String currentPassword) {

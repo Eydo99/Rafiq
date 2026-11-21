@@ -28,6 +28,12 @@ public class TotpFactorEntity {
   @Column(name = "last_used_step")
   private Long lastUsedStep;
 
+  @Column(name = "replacement_secret_ciphertext")
+  private byte[] replacementSecretCipherText;
+
+  @Column(name = "replacement_expires_at")
+  private Instant replacementExpiresAt;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
@@ -83,6 +89,53 @@ public class TotpFactorEntity {
 
   public Instant getPendingExpiresAt() {
     return pendingExpiresAt;
+  }
+
+  public void beginReplacement(byte[] encryptedReplacementSecret, Instant expiresAt, Instant now) {
+    Objects.requireNonNull(encryptedReplacementSecret);
+    Objects.requireNonNull(expiresAt);
+    Objects.requireNonNull(now);
+
+    if (status != TotpFactorStatus.ACTIVE) {
+      throw new IllegalStateException("Only an active TOTP factor can be replaced");
+    }
+    if (!now.isBefore(expiresAt)) {
+      throw new IllegalArgumentException("Replacement expiry must be in the future");
+    }
+    if (replacementSecretCipherText != null && now.isBefore(replacementExpiresAt)) {
+      throw new IllegalStateException("A TOTP replacement is already pending");
+    }
+
+    replacementSecretCipherText = encryptedReplacementSecret.clone();
+    replacementExpiresAt = expiresAt;
+  }
+
+  public byte[] getReplacementSecretCipherText() {
+    if (replacementSecretCipherText == null) {
+      throw new IllegalStateException("No TOTP replacement is pending");
+    }
+    return replacementSecretCipherText.clone();
+  }
+
+  public void confirmReplacement(Instant now, long confirmedTimeStep) {
+    Objects.requireNonNull(now);
+
+    if (status != TotpFactorStatus.ACTIVE || replacementSecretCipherText == null) {
+      throw new IllegalStateException("No active TOTP replacement is pending");
+    }
+    if (replacementExpiresAt == null || !now.isBefore(replacementExpiresAt)) {
+      throw new IllegalStateException("TOTP replacement has expired");
+    }
+
+    encryptedSecretCypherText = replacementSecretCipherText.clone();
+    replacementSecretCipherText = null;
+    replacementExpiresAt = null;
+    activatedAt = now;
+    lastUsedStep = confirmedTimeStep;
+  }
+
+  public Instant getReplacementExpiresAt() {
+    return replacementExpiresAt;
   }
 }
 
