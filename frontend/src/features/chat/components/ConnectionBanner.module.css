@@ -1,0 +1,24 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-block: 8px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  border: 2px solid var(--stitch);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.reconnecting {
+  background: color-mix(in srgb, var(--saffron) 24%, var(--surface));
+  color: var(--text);
+}
+
+.offline {
+  background: color-mix(in srgb, var(--brick) 18%, var(--surface));
+  border-color: var(--brick);
+  color: var(--text);
+}

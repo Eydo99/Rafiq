@@ -45,11 +45,12 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
     process.env.NODE_ENV === "development" &&
     new URLSearchParams(search).get("preview") === "1";
 
-  const [dashboard, classes, communities] = workspacePages;
+  const [dashboard, chat, classes, communities] = workspacePages;
   const workspaceLinks = [
     { path: appPaths.home, en: "Home", ar: "الرئيسية" },
     dashboard,
     { path: appPaths.resources, en: "Study", ar: "المذاكرة" },
+    chat,
     classes,
     communities,
   ];
