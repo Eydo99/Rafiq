@@ -26,7 +26,9 @@ export function ChatRow({
 
   return (
     <header className={styles.row}>
-      {className ? <span className={styles.classBadge}>{className}</span> : null}
+      {className ? (
+        <span className={styles.classBadge}>{className}</span>
+      ) : null}
 
       <div className={styles.titleGroup}>
         <h1 className={styles.roomTitle}>{roomTitle}</h1>

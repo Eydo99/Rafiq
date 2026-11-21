@@ -62,9 +62,7 @@ const ICON_PATHS: Record<ChatIconName, ReactNode> = {
   star: (
     <path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6-4.5-4.1 6-.7z" />
   ),
-  cloudOff: (
-    <path d="M3 3l18 18M8 8a5 5 0 0 0-1 9h11M17 13a4 4 0 0 0-5-4" />
-  ),
+  cloudOff: <path d="M3 3l18 18M8 8a5 5 0 0 0-1 9h11M17 13a4 4 0 0 0-5-4" />,
   retry: <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" />,
   clock: (
     <>

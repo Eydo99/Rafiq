@@ -131,7 +131,9 @@ export function MessageBubble({
             {message.body}
           </p>
 
-          {message.attachedItem ? <VaultCard item={message.attachedItem} /> : null}
+          {message.attachedItem ? (
+            <VaultCard item={message.attachedItem} />
+          ) : null}
         </div>
 
         {message.replyCount && message.replyCount > 0 ? (

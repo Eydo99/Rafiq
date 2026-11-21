@@ -18,7 +18,9 @@ function makeMessage(overrides: Partial<LocalMessage> = {}): LocalMessage {
   };
 }
 
-function renderBubble(props: Partial<React.ComponentProps<typeof MessageBubble>> = {}) {
+function renderBubble(
+  props: Partial<React.ComponentProps<typeof MessageBubble>> = {},
+) {
   return render(
     <AppConfigProvider>
       <MessageBubble
@@ -94,7 +96,11 @@ describe("MessageBubble", () => {
   it("renders ReplyQuote, VaultCard, and deleted placeholder from mock props", () => {
     const { rerender } = renderBubble({
       message: makeMessage({
-        replyTo: { id: "p-1", authorName: "Nour", snippet: "Original question" },
+        replyTo: {
+          id: "p-1",
+          authorName: "Nour",
+          snippet: "Original question",
+        },
         replyCount: 3,
         attachedItem: {
           id: "v-1",
@@ -109,7 +115,9 @@ describe("MessageBubble", () => {
 
     expect(screen.getByText("Nour")).toBeInTheDocument();
     expect(screen.getByText("Original question")).toBeInTheDocument();
-    expect(screen.getByText("Sheet 4: Dynamic Programming")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sheet 4: Dynamic Programming"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Updated")).toBeInTheDocument();
     expect(screen.getByText("3 replies")).toBeInTheDocument();
 

@@ -14,7 +14,9 @@ const BACKOFF_STEPS_MS = [1000, 2000, 4000, 8000, 16000, 30000] as const;
  * Derive raw WebSocket URL (`/ws/chat`, no SockJS) from `ENV_CONFIG.apiBaseUrl`.
  * Never appends tokens to the URL.
  */
-export function resolveChatWsUrl(apiBaseUrl: string = ENV_CONFIG.apiBaseUrl): string {
+export function resolveChatWsUrl(
+  apiBaseUrl: string = ENV_CONFIG.apiBaseUrl,
+): string {
   if (/^https?:\/\//i.test(apiBaseUrl)) {
     const parsed = new URL(apiBaseUrl);
     const protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
@@ -163,14 +165,17 @@ export class ChatSocketClient {
   }
 
   private resubscribeAll(): void {
-    this.errorSub = this.client.subscribe("/user/queue/errors", (frame: IMessage) => {
-      try {
-        const event = JSON.parse(frame.body) as WsErrorEvent;
-        this.handlers.onErrorEvent(event);
-      } catch {
-        /* ignore malformed frame */
-      }
-    });
+    this.errorSub = this.client.subscribe(
+      "/user/queue/errors",
+      (frame: IMessage) => {
+        try {
+          const event = JSON.parse(frame.body) as WsErrorEvent;
+          this.handlers.onErrorEvent(event);
+        } catch {
+          /* ignore malformed frame */
+        }
+      },
+    );
 
     if (this.currentClassId) {
       this.doSubscribeClass(this.currentClassId);
@@ -200,7 +205,9 @@ export class ChatSocketClient {
       (frame: IMessage) => {
         try {
           const raw = JSON.parse(frame.body) as WsRoomEvent;
-          const payload = raw.payload ? normalizeMessage(raw.payload) : raw.payload;
+          const payload = raw.payload
+            ? normalizeMessage(raw.payload)
+            : raw.payload;
           this.handlers.onRoomEvent({
             ...raw,
             payload,
@@ -222,7 +229,9 @@ export class ChatSocketClient {
     }
 
     const delay =
-      BACKOFF_STEPS_MS[Math.min(this.reconnectAttempt - 1, BACKOFF_STEPS_MS.length - 1)];
+      BACKOFF_STEPS_MS[
+        Math.min(this.reconnectAttempt - 1, BACKOFF_STEPS_MS.length - 1)
+      ];
 
     this.clearReconnectTimer();
     this.reconnectTimer = setTimeout(() => {

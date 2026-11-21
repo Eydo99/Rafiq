@@ -32,11 +32,36 @@ const STORAGE_KEY = "rafiq_dev_token";
 
 /** Mirrors backend DevSeedData + DevCurrentUserProvider. */
 export const DEV_USERS = [
-  { token: "dev-leader", userId: "aaaa0001-0000-0000-0000-000000000001", name: "Leader", role: "LEADER" as const },
-  { token: "dev-mod", userId: "aaaa0002-0000-0000-0000-000000000002", name: "Moderator", role: "MODERATOR" as const },
-  { token: "dev-member1", userId: "aaaa0003-0000-0000-0000-000000000003", name: "Member 1", role: null },
-  { token: "dev-member2", userId: "aaaa0004-0000-0000-0000-000000000004", name: "Member 2", role: null },
-  { token: "dev-outsider", userId: "aaaa0005-0000-0000-0000-000000000005", name: "Outsider", role: null },
+  {
+    token: "dev-leader",
+    userId: "aaaa0001-0000-0000-0000-000000000001",
+    name: "Leader",
+    role: "LEADER" as const,
+  },
+  {
+    token: "dev-mod",
+    userId: "aaaa0002-0000-0000-0000-000000000002",
+    name: "Moderator",
+    role: "MODERATOR" as const,
+  },
+  {
+    token: "dev-member1",
+    userId: "aaaa0003-0000-0000-0000-000000000003",
+    name: "Member 1",
+    role: null,
+  },
+  {
+    token: "dev-member2",
+    userId: "aaaa0004-0000-0000-0000-000000000004",
+    name: "Member 2",
+    role: null,
+  },
+  {
+    token: "dev-outsider",
+    userId: "aaaa0005-0000-0000-0000-000000000005",
+    name: "Outsider",
+    role: null,
+  },
 ] as const;
 
 const SWITCHER_LABELS: Record<string, string> = {
@@ -70,7 +95,8 @@ function subscribe(listener: () => void): () => void {
 function readToken(): string {
   try {
     const stored = window.sessionStorage.getItem(STORAGE_KEY);
-    if (stored && DEV_USERS.some((user) => user.token === stored)) return stored;
+    if (stored && DEV_USERS.some((user) => user.token === stored))
+      return stored;
   } catch {
     /* ignore storage errors */
   }
@@ -83,7 +109,8 @@ export function getChatAuth(): ChatAuth | null {
     cached = null;
     return cached;
   }
-  const user = DEV_USERS.find((item) => item.token === readToken()) ?? DEV_USERS[0];
+  const user =
+    DEV_USERS.find((item) => item.token === readToken()) ?? DEV_USERS[0];
   cached = { token: user.token, userId: user.userId, displayName: user.name };
   return cached;
 }
@@ -118,10 +145,15 @@ export function DevUserSwitcher({ className }: { className?: string }) {
       "select",
       {
         value: auth?.token ?? "dev-leader",
-        onChange: (event: { target: { value: string } }) => setDevToken(event.target.value),
+        onChange: (event: { target: { value: string } }) =>
+          setDevToken(event.target.value),
       },
       DEV_USERS.map((user) =>
-        createElement("option", { key: user.token, value: user.token }, SWITCHER_LABELS[user.token]),
+        createElement(
+          "option",
+          { key: user.token, value: user.token },
+          SWITCHER_LABELS[user.token],
+        ),
       ),
     ),
   );

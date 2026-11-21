@@ -83,7 +83,9 @@ interface RawMessagePageResponse {
 
 function normalizePage(raw: RawMessagePageResponse): MessagePageResponse {
   return {
-    messages: (raw.messages ?? []).map((m) => normalizeMessage(m) as ChatMessage),
+    messages: (raw.messages ?? []).map(
+      (m) => normalizeMessage(m) as ChatMessage,
+    ),
     nextCursor: raw.nextCursor ?? null,
     hasMore: Boolean(raw.hasMore),
   };

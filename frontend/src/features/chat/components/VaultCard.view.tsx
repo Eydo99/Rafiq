@@ -25,7 +25,9 @@ export function VaultCard({ item }: VaultCardProps) {
   }
 
   return (
-    <div className={`${styles.vaultCard} ${isRemoved ? styles.vaultRemoved : ""}`}>
+    <div
+      className={`${styles.vaultCard} ${isRemoved ? styles.vaultRemoved : ""}`}
+    >
       <span className={styles.vaultTile}>
         <ChatIcon name={item.type === "LECTURE" ? "book" : "sheet"} size={18} />
         <small>{typeLabel}</small>

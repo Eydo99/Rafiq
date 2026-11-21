@@ -3,9 +3,7 @@
 export type ChatRoomType = "GENERAL" | "SUBJECT" | "ANNOUNCEMENTS";
 export type ChatMessageKind = "TEXT" | "ANNOUNCEMENT" | "SYSTEM";
 export type ChatMessageStatus =
-  | "VISIBLE"
-  | "DELETED_BY_AUTHOR"
-  | "REMOVED_BY_MODERATOR";
+  "VISIBLE" | "DELETED_BY_AUTHOR" | "REMOVED_BY_MODERATOR";
 export type ChatRole = "LEADER" | "MODERATOR";
 
 export interface ChatRoom {
@@ -99,7 +97,8 @@ export interface WsErrorEvent {
   readonly timestamp: string;
 }
 
-export type ConnectionState = "connecting" | "connected" | "reconnecting" | "offline";
+export type ConnectionState =
+  "connecting" | "connected" | "reconnecting" | "offline";
 
 /** Raw shape from the backend (`userId` instead of `senderId`). */
 type RawMessage = Partial<ChatMessage> & {

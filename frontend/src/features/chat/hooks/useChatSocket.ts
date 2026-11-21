@@ -23,7 +23,10 @@ export interface UseChatSocketOptions {
 
 export interface UseChatSocketResult {
   readonly connectionState: ConnectionState;
-  readonly sendMessage: (roomId: string, request: WsSendMessageRequest) => boolean;
+  readonly sendMessage: (
+    roomId: string,
+    request: WsSendMessageRequest,
+  ) => boolean;
 }
 
 export function useChatSocket({

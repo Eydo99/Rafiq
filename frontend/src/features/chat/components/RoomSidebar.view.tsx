@@ -26,14 +26,18 @@ export function RoomSidebar({
 }: RoomSidebarProps) {
   const { t } = useChatT();
 
-  const announcements = rooms.filter((r) => r.room.roomType === "ANNOUNCEMENTS");
+  const announcements = rooms.filter(
+    (r) => r.room.roomType === "ANNOUNCEMENTS",
+  );
   const general = rooms.filter((r) => r.room.roomType === "GENERAL");
   const subjects = rooms.filter((r) => r.room.roomType === "SUBJECT");
 
   return (
     <aside className={styles.sidebar} aria-label={t("rooms")}>
       <div className={styles.header}>
-        {className ? <span className={styles.className}>{className}</span> : null}
+        {className ? (
+          <span className={styles.className}>{className}</span>
+        ) : null}
         <span className={styles.privacyChip}>
           <ChatIcon name="lock" size={12} />
           <span>{t("onlyYourClass")}</span>

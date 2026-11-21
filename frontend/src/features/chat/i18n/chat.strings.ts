@@ -131,7 +131,10 @@ const ar: Record<ChatStringKey, string> = {
   conversation: "محادثة {room}",
 };
 
-export const CHAT_STRINGS: Record<SupportedLocale, Record<ChatStringKey, string>> = {
+export const CHAT_STRINGS: Record<
+  SupportedLocale,
+  Record<ChatStringKey, string>
+> = {
   en,
   ar,
 };

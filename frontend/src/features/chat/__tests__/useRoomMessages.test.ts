@@ -100,7 +100,11 @@ describe("useRoomMessages", () => {
         roomId: "room-1",
         timestamp: "2026-11-20T18:02:00Z",
         payload: {
-          ...makeMsg({ id: "server-99", senderId: AUTH.userId, body: "Optimistic hello" }),
+          ...makeMsg({
+            id: "server-99",
+            senderId: AUTH.userId,
+            body: "Optimistic hello",
+          }),
           clientMessageId: optimistic.clientMessageId,
         },
       });
@@ -182,7 +186,12 @@ describe("useRoomMessages", () => {
       await result.current.catchUp();
     });
 
-    expect(api.getMessagesAfter).toHaveBeenCalledWith("room-1", "m-1", AUTH, 50);
+    expect(api.getMessagesAfter).toHaveBeenCalledWith(
+      "room-1",
+      "m-1",
+      AUTH,
+      50,
+    );
     expect(result.current.messages.map((m) => m.id)).toEqual(["m-1", "m-2"]);
   });
 

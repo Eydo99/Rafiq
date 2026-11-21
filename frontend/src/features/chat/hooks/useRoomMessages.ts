@@ -12,7 +12,10 @@ import type {
 } from "../types/chat.types";
 
 function generateClientMessageId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return crypto.randomUUID();
   }
   return `client-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -33,7 +36,10 @@ export interface UseRoomMessagesOptions {
   readonly roomId: string | null;
   readonly auth: ChatAuth | null;
   readonly connectionState: ConnectionState;
-  readonly sendViaSocket: (roomId: string, req: WsSendMessageRequest) => boolean;
+  readonly sendViaSocket: (
+    roomId: string,
+    req: WsSendMessageRequest,
+  ) => boolean;
   readonly api?: ChatApiClient;
 }
 
@@ -125,7 +131,12 @@ export function useRoomMessages({
     const targetRoom = roomId;
 
     try {
-      const page = await api.getHistory(targetRoom, auth, nextCursorRef.current, 50);
+      const page = await api.getHistory(
+        targetRoom,
+        auth,
+        nextCursorRef.current,
+        50,
+      );
       if (roomIdRef.current !== targetRoom) return;
       nextCursorRef.current = page.nextCursor;
       setHasMore(page.hasMore);
@@ -152,7 +163,12 @@ export function useRoomMessages({
     if (!confirmed) return;
 
     try {
-      const page = await api.getMessagesAfter(targetRoom, confirmed.id, auth, 50);
+      const page = await api.getMessagesAfter(
+        targetRoom,
+        confirmed.id,
+        auth,
+        50,
+      );
       if (roomIdRef.current !== targetRoom) return;
       if (page.messages.length === 0) return;
       setMessages((prev) => dedupeById([...prev, ...page.messages]));
@@ -198,7 +214,8 @@ export function useRoomMessages({
     (clientMessageId: string) => {
       if (!roomId || !auth) return;
       const existing = messagesRef.current.find(
-        (m) => m.clientMessageId === clientMessageId && m.localState === "failed",
+        (m) =>
+          m.clientMessageId === clientMessageId && m.localState === "failed",
       );
       if (!existing) return;
 

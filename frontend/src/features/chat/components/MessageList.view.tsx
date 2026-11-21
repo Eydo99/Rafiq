@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { intlLocale, useChatT } from "../i18n/chat.strings";
 import type { LocalMessage } from "../types/chat.types";
 import { MessageBubble } from "./MessageBubble.view";
@@ -63,7 +69,11 @@ export function MessageList({
       el.scrollTop = el.scrollHeight;
       atBottomRef.current = true;
       setNewCount(0);
-    } else if (added > 0 && firstId !== prevFirstIdRef.current && prevFirstIdRef.current !== null) {
+    } else if (
+      added > 0 &&
+      firstId !== prevFirstIdRef.current &&
+      prevFirstIdRef.current !== null
+    ) {
       // Prepended older messages: keep scroll position stable
       const delta = el.scrollHeight - prevScrollHeightRef.current;
       el.scrollTop += delta;
@@ -186,7 +196,9 @@ export function MessageList({
                 !msg.replyTo &&
                 withinWindow;
 
-              const isOwn = Boolean(currentUserId && msg.senderId === currentUserId);
+              const isOwn = Boolean(
+                currentUserId && msg.senderId === currentUserId,
+              );
 
               return (
                 <div key={msg.id}>
@@ -210,11 +222,7 @@ export function MessageList({
       </div>
 
       {newCount > 0 ? (
-        <button
-          type="button"
-          className={styles.newPill}
-          onClick={jumpToBottom}
-        >
+        <button type="button" className={styles.newPill} onClick={jumpToBottom}>
           <span>{t("newMessages", { n: newCount })}</span>
           <span aria-hidden="true">↓</span>
         </button>

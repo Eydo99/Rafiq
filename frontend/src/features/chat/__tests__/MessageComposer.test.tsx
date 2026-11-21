@@ -6,7 +6,9 @@ import {
   MessageComposer,
 } from "../components/MessageComposer.view";
 
-function renderComposer(props: Partial<React.ComponentProps<typeof MessageComposer>> = {}) {
+function renderComposer(
+  props: Partial<React.ComponentProps<typeof MessageComposer>> = {},
+) {
   const onSend = props.onSend ?? jest.fn();
   render(
     <AppConfigProvider>
@@ -36,10 +38,14 @@ describe("MessageComposer", () => {
     const input = screen.getByRole("textbox", { name: "Message" });
     const sendBtn = screen.getByRole("button", { name: "Send" });
 
-    fireEvent.change(input, { target: { value: "a".repeat(MAX_MESSAGE_LENGTH) } });
+    fireEvent.change(input, {
+      target: { value: "a".repeat(MAX_MESSAGE_LENGTH) },
+    });
     expect(sendBtn).not.toBeDisabled();
 
-    fireEvent.change(input, { target: { value: "a".repeat(MAX_MESSAGE_LENGTH + 1) } });
+    fireEvent.change(input, {
+      target: { value: "a".repeat(MAX_MESSAGE_LENGTH + 1) },
+    });
     expect(sendBtn).toBeDisabled();
   });
 

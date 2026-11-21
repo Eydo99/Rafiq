@@ -8,7 +8,7 @@ import { ResourcesApiService } from "./services/ResourcesApiService";
 
 beforeEach(() => {
   window.localStorage.clear();
-  jest.spyOn(window, "scrollTo").mockImplementation(() => { });
+  jest.spyOn(window, "scrollTo").mockImplementation(() => {});
   jest
     .spyOn(AuthSessionService.prototype, "getSession")
     .mockRejectedValue(

@@ -44,11 +44,13 @@ export function ChatPage({
   const auth = useChatAuth();
 
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
-  const [roomsError, setRoomsError] = useState<"notMember" | "roomsError" | null>(
-    null,
-  );
+  const [roomsError, setRoomsError] = useState<
+    "notMember" | "roomsError" | null
+  >(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [previews, setPreviews] = useState<Record<string, RoomPreviewState>>({});
+  const [previews, setPreviews] = useState<Record<string, RoomPreviewState>>(
+    {},
+  );
   const [focusMode, setFocusMode] = useState(false);
 
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
