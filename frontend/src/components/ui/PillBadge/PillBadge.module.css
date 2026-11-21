@@ -1,0 +1,40 @@
+.pill {
+  height: 32px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--text);
+  border-radius: 999px;
+  background: var(--deep);
+  color: var(--text);
+  font:
+    500 14px / 20px "Readex Pro",
+    sans-serif;
+  white-space: nowrap;
+}
+
+.pill i {
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--text);
+  border-radius: 50%;
+  color: #0b7a6e;
+  font:
+    500 10px / 10px "Readex Pro",
+    sans-serif;
+  font-style: normal;
+}
+
+:global(.dark) .pill {
+  background: var(--night-ink);
+  border-color: var(--amber);
+  color: #f3ebd3;
+}
+
+:global(.dark) .pill i {
+  border-color: var(--amber);
+  color: var(--amber);
+}

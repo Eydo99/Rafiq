@@ -1,0 +1,62 @@
+:root {
+  --bg: #f3e9d2;
+  --surface: #fff;
+  --text: #101828;
+  --muted: #4b5563;
+  --brick: #b03a2e;
+  --navy: #16284a;
+  --teal: #0b7a6e;
+  --saffron: #f5a524;
+  --deep: #eadfc8;
+  --stitch: #101828;
+  --backdrop: #16284a;
+  --backdrop-line: #223c69;
+  --night-ink: #0d1424;
+  --plaster: #1c2540;
+  --amber: #f2a93b;
+  --ruby: #c0392b;
+  --emerald: #2e9e73;
+  --cobalt: #3b6fd4;
+
+  /* Semantic & typography tokens */
+  --color-outer-navy: var(--backdrop);
+  --color-ink-primary: var(--text);
+  --color-primary-teal: var(--teal);
+  --color-ink-muted: var(--muted);
+  --color-papyrus: var(--bg);
+  --color-panel: color-mix(in srgb, var(--bg) 15%, var(--surface));
+  --color-divider: color-mix(in srgb, var(--text) 20%, var(--bg));
+  --color-on-primary: #fff;
+  --color-brick: var(--brick);
+  --color-saffron: var(--saffron);
+  --font-body: "Readex Pro", sans-serif;
+  --font-display: "Reem Kufi", sans-serif;
+  --font-accent: "Aref Ruqaa", serif;
+
+  /* Khayamiya geometric SVG pattern tokens */
+  --pattern-backdrop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M14 1 27 14 14 27 1 14Z' fill='none' stroke='%23223C69' stroke-width='1.5'/%3E%3Crect x='12.5' y='12.5' width='3' height='3' fill='%23223C69'/%3E%3C/svg%3E");
+  --pattern-canvas-rail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='none' stroke='%2316284A' stroke-width='1.5' opacity='.13'%3E%3Crect x='12' y='12' width='20' height='20'/%3E%3Crect x='12' y='12' width='20' height='20' transform='rotate(45 22 22)'/%3E%3C/g%3E%3Crect x='20.5' y='20.5' width='3' height='3' fill='%23B03A2E' opacity='.14'/%3E%3C/svg%3E");
+}
+
+[data-theme="qamariya"],
+.dark {
+  color-scheme: dark;
+  --bg: #1c2540;
+  --surface: #1c2540;
+  --text: #f3ebd3;
+  --muted: #c9c2ae;
+  --teal: #f2a93b;
+  --stitch: #f2a93b;
+  --deep: #1c2540;
+  --backdrop: #0d1424;
+  --backdrop-line: #c99a3b;
+
+  --color-outer-navy: var(--backdrop);
+  --color-ink-primary: var(--text);
+  --color-primary-teal: var(--teal);
+  --color-panel: color-mix(in srgb, var(--bg) 93%, var(--text));
+  --color-on-primary: #101828;
+
+  --pattern-backdrop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M14 1 27 14 14 27 1 14Z' fill='none' stroke='%23C99A3B' stroke-opacity='.08' stroke-width='1.5'/%3E%3Crect x='12.5' y='12.5' width='3' height='3' fill='%23C99A3B' fill-opacity='.08'/%3E%3C/svg%3E");
+  --pattern-canvas-rail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='none' stroke='%23C99A3B' stroke-width='1.5' opacity='.1'%3E%3Crect x='12' y='12' width='20' height='20'/%3E%3Crect x='12' y='12' width='20' height='20' transform='rotate(45 22 22)'/%3E%3C/g%3E%3Crect x='20.5' y='20.5' width='3' height='3' fill='%23F2A93B' opacity='.1'/%3E%3C/svg%3E");
+}

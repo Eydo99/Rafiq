@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, UUID> {
@@ -43,5 +44,21 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
             @Param("status") ChatMessageStatus status,
             @Param("createdAt") Instant createdAt,
             @Param("messageId") UUID messageId,
+            Pageable pageable);
+
+    Optional<ChatMessageEntity> findByIdAndRoomId(UUID id, UUID roomId);
+
+    @Query("""
+            SELECT m FROM ChatMessageEntity m
+            WHERE m.roomId = :roomId
+              AND m.status = com.example.rafiq.chat.enums.ChatMessageStatus.VISIBLE
+              AND (m.createdAt > :afterCreatedAt
+                   OR (m.createdAt = :afterCreatedAt AND m.id > :afterId))
+            ORDER BY m.createdAt ASC, m.id ASC
+            """)
+    List<ChatMessageEntity> findVisibleMessagesAfter(
+            @Param("roomId") UUID roomId,
+            @Param("afterCreatedAt") Instant afterCreatedAt,
+            @Param("afterId") UUID afterId,
             Pageable pageable);
 }

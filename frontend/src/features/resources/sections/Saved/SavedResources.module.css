@@ -1,0 +1,177 @@
+.library {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(0, 3fr);
+  gap: clamp(18px, 3vw, 36px);
+  margin-block-start: 22px;
+}
+
+.folders {
+  align-self: start;
+  padding: 12px;
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+  background: var(--color-papyrus);
+}
+
+.folderHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.folderHeading h2,
+.results h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.folderHeading .addFolder {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--color-primary-teal);
+  color: var(--color-on-primary);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.folders li button {
+  width: 100%;
+  padding: 8px 10px;
+  margin-block-end: 4px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.folders li button[aria-current="true"] {
+  background: var(--color-primary-teal);
+  border-color: var(--color-primary-teal);
+  color: var(--color-on-primary);
+}
+
+.folderForm {
+  display: grid;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.folderForm {
+  margin-block-end: 14px;
+}
+
+.folderForm input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--color-divider);
+  border-radius: 8px;
+  background: var(--color-panel);
+  color: inherit;
+  font: inherit;
+}
+
+.folderForm button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.list {
+  max-block-size: min(34rem, 60vh);
+  overflow-y: auto;
+}
+
+.list,
+.message {
+  margin-block-start: 12px;
+}
+
+.message,
+.metadata small {
+  color: var(--color-ink-muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 8px;
+  border-block-start: 1px solid var(--color-divider);
+  overflow-wrap: anywhere;
+}
+
+.metadata h3 {
+  font-size: 1rem;
+}
+
+.metadata a:hover {
+  text-decoration: underline;
+}
+
+.kindIcon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  color: var(--color-on-primary);
+  background: var(--color-primary-teal);
+}
+
+.kindIcon[data-kind="sheet"],
+.kindIcon[data-kind="exam"] {
+  color: white;
+  background: var(--color-brick);
+}
+
+.kindIcon[data-kind="lecture"],
+.kindIcon[data-kind="past-paper"] {
+  color: var(--color-ink-primary);
+  background: var(--color-saffron);
+}
+
+@media (max-width: 720px) {
+  .library {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.row[draggable="true"] {
+  cursor: grab;
+}
+
+.row[data-picked="true"] {
+  background: var(--color-papyrus);
+}
+
+.row .grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--color-ink-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: grab;
+}
+
+.row .grip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.folders button[data-destination="true"] {
+  border-style: dashed;
+  border-color: var(--color-primary-teal);
+}
+
+.folders button[data-drag-over="true"] {
+  background: var(--color-primary-teal);
+  color: var(--color-on-primary);
+}

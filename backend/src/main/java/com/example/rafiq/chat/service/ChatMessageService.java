@@ -1,6 +1,7 @@
 package com.example.rafiq.chat.service;
 
 import com.example.rafiq.chat.enums.ChatMessageKind;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
@@ -35,11 +36,14 @@ public class ChatMessageService {
         this.currentUserProvider = currentUserProvider;
     }
 
-    /**
-     * Saves a text message after validating its content and the sender's class membership.
-     */
     @Transactional
     public ChatMessageEntity sendTextMessage(UUID roomId, String body) {
+        return sendTextMessage(roomId, currentUserProvider.getCurrentUserId(), body);
+    }
+
+    
+    @Transactional
+    public ChatMessageEntity sendTextMessage(UUID roomId, UUID userId, String body) {
         if (roomId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
         }
@@ -49,10 +53,19 @@ public class ChatMessageService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Chat room was not found"));
 
-        UUID userId = currentUserProvider.getCurrentUserId();
         if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "You must be a class member to send messages");
+        }
+
+        // Only check role when the room is locked (Scenario 12.5; full lock endpoints built in M3)
+        if (room.isLocked()) {
+            var role = classMembershipChecker.getRole(room.getClassId(), userId)
+                    .orElse(ClassRole.MEMBER);
+            if (role == ClassRole.MEMBER) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "This room is locked");
+            }
         }
 
         ChatMessageEntity message = new ChatMessageEntity(

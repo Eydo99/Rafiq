@@ -1,0 +1,105 @@
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border-block-start: 2px solid var(--stitch);
+  background: var(--surface);
+}
+
+.lockedBanner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--muted);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.attachBtn,
+.sendBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.attachBtn {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sendBtn {
+  background: var(--teal);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+
+.sendBtn:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.sendBtn:focus-visible,
+.textarea:focus-visible {
+  outline: 2px dashed var(--teal);
+  outline-offset: 2px;
+}
+
+.textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  padding-block: 10px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  resize: none;
+}
+
+.textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.counter {
+  align-self: flex-end;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.counterOver {
+  color: var(--brick);
+  font-weight: 700;
+}
+
+:global([dir="rtl"]) .flipRtl {
+  transform: scaleX(-1);
+}

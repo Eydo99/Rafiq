@@ -4,8 +4,6 @@
 *::before,
 *::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 html {
@@ -16,14 +14,15 @@ html {
 }
 
 body {
-  background-color: var(--color-outer-navy);
-  color: var(--color-ink-primary);
+  margin: 0;
+  background-color: var(--backdrop);
+  color: var(--text);
   font-family: var(--font-body);
   line-height: 1.6;
   overflow-x: hidden;
 }
 
-/* Arabic RTL Typography Rules (from UI Guide Section 5) */
+/* Arabic RTL Typography Rules */
 [dir="rtl"] body {
   line-height: 1.8;
   letter-spacing: 0 !important;
@@ -47,15 +46,88 @@ h4,
 h5,
 h6 {
   font-family: var(--font-display);
-  color: var(--color-ink-primary);
-  line-height: 1.2;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin-top: 0;
+}
+
+h1 {
+  font-size: 60px;
+  line-height: 68px;
+  margin-bottom: 28px;
+  max-width: 640px;
+}
+
+h1 em {
+  font-style: normal;
+  color: var(--teal);
+}
+
+h2 {
+  font-size: 40px;
+  line-height: 48px;
+  margin-bottom: 24px;
+}
+
+h3 {
+  font-size: 24px;
+  line-height: 32px;
+  margin: 0 0 12px;
+}
+
+p {
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--muted);
+}
+
+.eyebrow {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--teal);
+  margin-bottom: 16px;
+}
+
+.lead {
+  font-size: 18px;
+  line-height: 30px;
+  color: var(--muted);
+  max-width: 580px;
+}
+
+.wrap {
+  width: calc(100% - 140px);
+  max-width: 1400px;
+  margin-inline: auto;
+}
+
+.section {
+  position: relative;
+  padding: 80px 0;
+  border-bottom: 1.2px dashed color-mix(in srgb, var(--stitch) 35%, transparent);
+}
+
+.section-head {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 48px;
+}
+
+.section-head h2,
+.section-head .lead {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+button,
+a {
+  font: inherit;
 }
 
 button {
-  font-family: inherit;
   cursor: pointer;
-  border: none;
-  background: none;
 }
 
 a {
@@ -63,13 +135,92 @@ a {
   text-decoration: none;
 }
 
-ul,
-ol {
-  list-style: none;
+/* Qamariya theme-switching shutter transition */
+.qamariya-shutter {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  pointer-events: none;
+  background: var(--surface);
+  transform: translateX(-105%);
+  opacity: 0;
+}
+
+.switching .qamariya-shutter {
+  animation: shutter 0.7s ease both;
+}
+
+@keyframes shutter {
+  0% {
+    transform: translateX(-105%);
+    opacity: 1;
+  }
+  50% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(105%);
+    opacity: 1;
+  }
 }
 
 /* Accessible Focus Ring (WCAG 2.2 AA) */
 :focus-visible {
-  outline: 2px solid var(--color-primary-teal);
+  outline: 2px solid var(--teal);
   outline-offset: 2px;
+}
+
+@media (max-width: 1180px) {
+  .wrap {
+    width: calc(100% - 112px);
+  }
+}
+
+@media (max-width: 800px) {
+  .wrap {
+    width: calc(100% - 40px);
+    max-width: none;
+  }
+
+  .section {
+    padding: 52px 0;
+  }
+
+  .section-head {
+    margin-bottom: 36px;
+  }
+
+  h1 {
+    font-size: 36px;
+    line-height: 44px;
+    margin-bottom: 22px;
+  }
+
+  h1 br {
+    display: none;
+  }
+
+  h2 {
+    font-size: 30px;
+    line-height: 38px;
+    margin-bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .qamariya-shutter {
+    display: none;
+  }
 }
