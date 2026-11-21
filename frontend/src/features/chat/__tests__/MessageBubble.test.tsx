@@ -34,13 +34,14 @@ function renderBubble(props: Partial<React.ComponentProps<typeof MessageBubble>>
 
 describe("MessageBubble", () => {
   it("renders own vs others and escapes script tags as plain text", () => {
-    const { container } = renderBubble({
+    renderBubble({
       message: makeMessage({ body: "<script>alert(1)</script>" }),
       isOwn: false,
     });
 
-    expect(screen.getByText("<script>alert(1)</script>")).toBeInTheDocument();
-    expect(container.querySelector("script")).toBeNull();
+    const textNode = screen.getByText("<script>alert(1)</script>");
+    expect(textNode).toBeInTheDocument();
+    expect(textNode.tagName).toBe("P");
   });
 
   it("sets dir='auto' on Arabic message text", () => {

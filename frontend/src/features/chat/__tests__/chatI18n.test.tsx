@@ -55,8 +55,8 @@ describe("chatI18n", () => {
 
     await waitFor(() => {
       expect(document.documentElement.dir).toBe("rtl");
-      expect(document.documentElement.lang).toBe("ar");
     });
+    expect(document.documentElement.lang).toBe("ar");
 
     expect(screen.getByText("عام")).toBeInTheDocument();
     expect(screen.getByText("تركيز")).toBeInTheDocument();
