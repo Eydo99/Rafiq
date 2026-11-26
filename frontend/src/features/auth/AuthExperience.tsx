@@ -1,0 +1,1258 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import type { SupportedLocale } from "../../config/env.config";
+import { useAppConfig } from "../../controllers/AppConfigContext";
+import { isWorkspaceHref } from "../../routing/appPaths";
+import {
+  AuthSession,
+  AuthSessionService,
+  EnrollmentSetup,
+  RecoveryCodesResponse,
+} from "../../services/AuthSessionService";
+import { ApiNetworkError } from "../../services/HttpClient";
+import { BrowserSessionStatus } from "./useBrowserSession";
+
+const auth = new AuthSessionService();
+
+interface Props {
+  readonly locale: SupportedLocale;
+  readonly account: AuthSession | null;
+  readonly sessionStatus: BrowserSessionStatus;
+  readonly onSessionChange: () => void;
+}
+
+type View = "signin" | "signup" | "mfa" | "security";
+type SecurityStep =
+  | "overview"
+  | "enable"
+  | "setup"
+  | "codes"
+  | "regenerate"
+  | "replace"
+  | "replace-setup"
+  | "disable";
+
+function viewForPath(pathname: string): View {
+  if (pathname === "/signup") return "signup";
+  if (pathname === "/login/mfa") return "mfa";
+  if (pathname.startsWith("/account/security")) return "security";
+  return "signin";
+}
+
+function getApiMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiNetworkError)) return fallback;
+  if (error.statusCode === 401)
+    return "Those details could not be verified. Check them and try again.";
+  if (error.statusCode === 403)
+    return "This action is not available for your account.";
+  if (error.statusCode === 409)
+    return "A security change is already pending or has already been completed.";
+  if (error.statusCode === 400)
+    return "Some of the information needs correction. Review the fields and try again.";
+  return fallback;
+}
+
+function PublicShell({
+  active,
+  children,
+  locale,
+}: {
+  active: "signin" | "signup";
+  children: React.ReactNode;
+  locale: SupportedLocale;
+}) {
+  const { isDark, toggleTheme } = useAppConfig();
+  const navigate = useNavigate();
+  const arabic = locale === "ar";
+  return (
+    <main className={`rx-public ${isDark ? "night" : ""}`}>
+      <div className="rx-public-canvas">
+        <header className="rx-public-header">
+          <Link className="rx-brand" to="/" aria-label="Rafiq home">
+            <img
+              src={`/brand/rafiq-nav-${isDark ? "dark" : "light"}-ltr.svg`}
+              alt="Rafiq"
+            />
+          </Link>
+          <div>
+            <button
+              className={active === "signin" ? "active" : ""}
+              onClick={() => navigate("/login")}
+            >
+              {arabic ? "دخول" : "Sign in"}
+            </button>
+            <button
+              className={active === "signup" ? "active" : ""}
+              onClick={() => navigate("/signup")}
+            >
+              {arabic ? "حساب جديد" : "Create account"}
+            </button>
+            <button
+              className="rx-theme"
+              onClick={toggleTheme}
+              aria-label="Switch color theme"
+            >
+              <span aria-hidden="true">{isDark ? "☼" : "◐"}</span>
+            </button>
+          </div>
+        </header>
+        <div className="rx-public-grid">
+          <CampusArtwork />
+          <section className="rx-form-stage">{children}</section>
+        </div>
+        <footer className="rx-public-footer">
+          <span>رفيق · Made for Egyptian university life</span>
+          <span>Secure sign-in · Private by design</span>
+        </footer>
+      </div>
+    </main>
+  );
+}
+
+function CampusArtwork() {
+  return (
+    <aside className="rx-campus" aria-label="Rafiq college companion">
+      <div className="rx-sun">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className="rx-campus-copy">
+        <span>YOUR COLLEGE COMPANION</span>
+        <strong>Every study day feels lighter with a Rafiq.</strong>
+        <small>كل حكاية جامعية محتاجة رفيق</small>
+      </div>
+      <div className="rx-campus-scene" aria-hidden="true">
+        <div className="rx-building">
+          <i />
+          <i />
+          <i />
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="rx-student one">
+          <b />
+          <i />
+          <span />
+        </div>
+        <div className="rx-student two">
+          <b />
+          <i />
+          <span />
+        </div>
+        <div className="rx-books">
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className="rx-paper">
+          <span>DB</span>
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+      <div className="rx-spark one">✦</div>
+      <div className="rx-spark two">✦</div>
+    </aside>
+  );
+}
+
+function Heading({
+  eyebrow,
+  title,
+  text,
+}: {
+  eyebrow: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="rx-heading">
+      <span>{eyebrow}</span>
+      <h1>{title}</h1>
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function Password({
+  label = "Password",
+  value,
+  onChange,
+  autoComplete = "current-password",
+}: {
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="rx-field">
+      <span>{label}</span>
+      <span className="rx-input">
+        <input
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoComplete={autoComplete}
+          required
+          maxLength={128}
+        />
+        <button
+          className="rx-field-action"
+          type="button"
+          onClick={() => setVisible((shown) => !shown)}
+          aria-label={visible ? "Hide password" : "Show password"}
+        >
+          {visible ? "Hide" : "Show"}
+        </button>
+      </span>
+    </label>
+  );
+}
+
+function Notice({
+  children,
+  error = false,
+}: {
+  children: React.ReactNode;
+  error?: boolean;
+}) {
+  return (
+    <p
+      className={`rx-notice ${error ? "error" : "success"}`}
+      role={error ? "alert" : "status"}
+    >
+      {children}
+    </p>
+  );
+}
+
+function ActionButton({
+  children,
+  disabled,
+  loading = false,
+  kind = "primary",
+}: {
+  children: React.ReactNode;
+  disabled?: boolean;
+  loading?: boolean;
+  kind?: "primary" | "secondary" | "danger";
+}) {
+  return (
+    <button
+      className={`rx-button ${kind} wide`}
+      disabled={disabled || loading}
+      type="submit"
+    >
+      {loading ? "One moment…" : children}
+    </button>
+  );
+}
+
+export function AuthExperience({
+  locale,
+  account,
+  sessionStatus,
+  onSessionChange,
+}: Props) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [view, setView] = useState<View>(() => viewForPath(location.pathname));
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [securityStep, setSecurityStep] = useState<SecurityStep>("overview");
+  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [setup, setSetup] = useState<EnrollmentSetup | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<readonly string[]>([]);
+  const [savedCodes, setSavedCodes] = useState(false);
+  const isAdmin = Boolean(account?.roleCodes.includes("ADMIN"));
+  const signedIn = account !== null;
+  const requestedNext = useMemo(() => {
+    const state = location.state as { next?: unknown } | null;
+    return isWorkspaceHref(state?.next) ? state.next : "/resources";
+  }, [location.state]);
+
+  useEffect(() => {
+    setView(viewForPath(location.pathname));
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!signedIn || view !== "security") return;
+    let active = true;
+    void auth.getTotpStatus().then(
+      (status) => {
+        if (active) setMfaEnabled(status.enabled);
+      },
+      (cause: unknown) => {
+        if (active)
+          setError(getApiMessage(cause, "Could not load account security."));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [signedIn, view]);
+
+  function clearFeedback() {
+    setError("");
+    setMessage("");
+  }
+
+  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      const result = await auth.login(email.trim(), password);
+      if (result === "mfa-required") {
+        setCode("");
+        navigate("/login/mfa", {
+          replace: true,
+          state: { next: requestedNext },
+        });
+      } else {
+        onSessionChange();
+        navigate(requestedNext, { replace: true });
+      }
+    } catch (cause) {
+      setError(getApiMessage(cause, "Could not sign in right now."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSignup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await auth.signup(email.trim(), username, password);
+      setMessage(
+        "Your request is complete. If this address can be registered, the account is ready to use.",
+      );
+      setPassword("");
+      setConfirmation("");
+    } catch (cause) {
+      setError(getApiMessage(cause, "Could not create the account right now."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitMfa(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await auth.verifyMfa(code.trim());
+      onSessionChange();
+      navigate(requestedNext, { replace: true });
+    } catch (cause) {
+      setError(
+        getApiMessage(
+          cause,
+          "That code was not accepted. The sign-in challenge may have expired.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSecurityAction(
+    event: FormEvent<HTMLFormElement>,
+    action: () => Promise<void>,
+  ) {
+    event.preventDefault();
+    if (busy) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await action();
+    } catch (cause) {
+      setError(
+        getApiMessage(cause, "Could not complete this security change."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function beginEnrollment(
+    currentPassword: string,
+    replacement = false,
+    proofCode = "",
+  ) {
+    const result = replacement
+      ? await auth.startTotpReplacement(currentPassword, proofCode)
+      : await auth.startTotpEnrollment(currentPassword);
+    setSetup(result);
+    setCode("");
+    setSecurityStep(replacement ? "replace-setup" : "setup");
+    setError("");
+  }
+
+  async function finishEnrollment(replacement = false) {
+    const result = replacement
+      ? await auth.confirmTotpReplacement(code)
+      : await auth.confirmTotpEnrollment(code);
+    setRecoveryCodes(result.recoveryCodes);
+    setSavedCodes(false);
+    setMfaEnabled(true);
+    setSecurityStep("codes");
+    setSetup(null);
+  }
+
+  async function finishCodes() {
+    setRecoveryCodes([]);
+    setSavedCodes(false);
+    setSecurityStep("overview");
+    setMessage("Your account security settings have been updated.");
+  }
+
+  async function signOut() {
+    try {
+      await auth.logout();
+      onSessionChange();
+      navigate("/login", { replace: true });
+    } catch (cause) {
+      setError(getApiMessage(cause, "Could not sign out right now."));
+    }
+  }
+
+  if (view === "security") {
+    if (sessionStatus === "loading") {
+      return (
+        <main className="rx-app">
+          <div className="rx-app-canvas">
+            <section className="rx-settings">
+              <Heading
+                eyebrow="ACCOUNT"
+                title="Checking your session…"
+                text="Loading your private account security settings."
+              />
+            </section>
+          </div>
+        </main>
+      );
+    }
+    if (!signedIn) {
+      return (
+        <main className="rx-app">
+          <div className="rx-app-canvas">
+            <section className="rx-settings">
+              <Heading
+                eyebrow="ACCOUNT"
+                title="Sign in to continue"
+                text="Account security is only available after signing in."
+              />
+              <Link className="rx-button primary" to="/login">
+                Sign in
+              </Link>
+            </section>
+          </div>
+        </main>
+      );
+    }
+    return (
+      <AccountSecurity
+        account={account}
+        sessionStatus={sessionStatus}
+        isAdmin={isAdmin}
+        mfaEnabled={mfaEnabled}
+        securityStep={securityStep}
+        setSecurityStep={setSecurityStep}
+        setup={setup}
+        recoveryCodes={recoveryCodes}
+        setMfaEnabled={setMfaEnabled}
+        setRecoveryCodes={setRecoveryCodes}
+        savedCodes={savedCodes}
+        setSavedCodes={setSavedCodes}
+        code={code}
+        setCode={setCode}
+        message={message}
+        error={error}
+        busy={busy}
+        setError={setError}
+        submitAction={submitSecurityAction}
+        beginEnrollment={beginEnrollment}
+        finishEnrollment={finishEnrollment}
+        finishCodes={finishCodes}
+        signOut={signOut}
+        refreshSession={onSessionChange}
+      />
+    );
+  }
+
+  return (
+    <PublicShell
+      active={view === "signup" ? "signup" : "signin"}
+      locale={locale}
+    >
+      <div className={`rx-form-card ${view === "signup" ? "signup" : ""}`}>
+        {view === "signup" ? (
+          <>
+            <Heading
+              eyebrow="JOIN YOUR CLASS"
+              title="Make room for better study days."
+              text="One account, from your first sheet to your final exam."
+            />
+            {error && <Notice error>{error}</Notice>}
+            {message && <Notice>{message}</Notice>}
+            <form className="rx-form" onSubmit={submitSignup}>
+              <label className="rx-field">
+                <span>University email</span>
+                <span className="rx-input">
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@university.edu"
+                  />
+                </span>
+              </label>
+              <label className="rx-field">
+                <span>Username</span>
+                <span className="rx-input">
+                  <input
+                    autoComplete="username"
+                    minLength={3}
+                    maxLength={30}
+                    pattern="[A-Za-z][A-Za-z0-9_]{2,29}"
+                    required
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    placeholder="youssef_r"
+                  />
+                </span>
+                <small>
+                  3–30 characters; start with a letter and use letters, numbers,
+                  or underscores.
+                </small>
+              </label>
+              <Password
+                label="Password"
+                value={password}
+                onChange={setPassword}
+                autoComplete="new-password"
+              />
+              <Password
+                label="Confirm password"
+                value={confirmation}
+                onChange={setConfirmation}
+                autoComplete="new-password"
+              />
+              <ActionButton
+                loading={busy}
+                disabled={
+                  !email ||
+                  !username ||
+                  password.length < 10 ||
+                  password !== confirmation
+                }
+              >
+                Create account <span aria-hidden="true">→</span>
+              </ActionButton>
+            </form>
+            <p className="rx-switch">
+              Already have an account? <Link to="/login">Sign in</Link>
+            </p>
+          </>
+        ) : view === "mfa" ? (
+          <>
+            <div className="rx-shield-orbit">
+              <span>◈</span>
+              <i />
+              <i />
+              <i />
+            </div>
+            <Heading
+              eyebrow="TWO-STEP VERIFICATION"
+              title="One quick check."
+              text="Enter the six-digit code from your authenticator app, or use one unused recovery code."
+            />
+            {error && <Notice error>{error}</Notice>}
+            <form className="rx-form" onSubmit={submitMfa}>
+              <label className="rx-field">
+                <span>Authenticator or recovery code</span>
+                <span className="rx-input">
+                  <input
+                    required
+                    autoComplete="one-time-code"
+                    inputMode="text"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value.trim())}
+                    maxLength={22}
+                  />
+                </span>
+              </label>
+              <ActionButton loading={busy} disabled={!code}>
+                Verify and continue <span aria-hidden="true">→</span>
+              </ActionButton>
+            </form>
+            <p className="rx-switch">
+              <button
+                className="rx-text-button"
+                onClick={() => navigate("/login", { replace: true })}
+              >
+                Return to sign in
+              </button>
+            </p>
+          </>
+        ) : (
+          <>
+            <Heading
+              eyebrow="WELCOME BACK"
+              title="Pick up where you left off."
+              text="Your classes, notes, and people are waiting."
+            />
+            {error && <Notice error>{error}</Notice>}
+            <form className="rx-form" onSubmit={submitLogin}>
+              <label className="rx-field">
+                <span>Email</span>
+                <span className="rx-input">
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    maxLength={254}
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@university.edu"
+                  />
+                </span>
+              </label>
+              <Password value={password} onChange={setPassword} />
+              <ActionButton loading={busy} disabled={!email || !password}>
+                Sign in <span aria-hidden="true">→</span>
+              </ActionButton>
+            </form>
+            <div
+              className="rx-providers"
+              aria-label="More sign-in options coming soon"
+            >
+              <button disabled type="button">
+                <b>G</b>
+                <span>Continue with Google</span>
+                <small>Coming soon</small>
+              </button>
+              <button disabled type="button">
+                <b className="ms">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </b>
+                <span>University Microsoft account</span>
+                <small>Coming soon</small>
+              </button>
+            </div>
+            <p className="rx-switch">
+              New to Rafiq? <Link to="/signup">Create your account</Link>
+            </p>
+            <div className="rx-trust">
+              <span>⌑</span>
+              <p>
+                <b>Your account stays yours.</b>
+                <small>
+                  Private notes and solutions are never visible to classmates.
+                </small>
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+    </PublicShell>
+  );
+}
+
+function AccountSecurity(props: {
+  account: AuthSession | null;
+  sessionStatus: BrowserSessionStatus;
+  isAdmin: boolean;
+  mfaEnabled: boolean;
+  securityStep: SecurityStep;
+  setSecurityStep: (step: SecurityStep) => void;
+  setup: EnrollmentSetup | null;
+  recoveryCodes: readonly string[];
+  setRecoveryCodes: (codes: readonly string[]) => void;
+  savedCodes: boolean;
+  setSavedCodes: (saved: boolean) => void;
+  code: string;
+  setCode: (code: string) => void;
+  message: string;
+  error: string;
+  busy: boolean;
+  setError: (error: string) => void;
+  submitAction: (
+    event: FormEvent<HTMLFormElement>,
+    action: () => Promise<void>,
+  ) => Promise<void>;
+  beginEnrollment: (
+    password: string,
+    replacement?: boolean,
+    code?: string,
+  ) => Promise<void>;
+  finishEnrollment: (replacement?: boolean) => Promise<void>;
+  finishCodes: () => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshSession: () => void;
+  setMfaEnabled?: (enabled: boolean) => void;
+}) {
+  const { isDark, toggleTheme } = useAppConfig();
+  const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [proof, setProof] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const step = props.securityStep;
+  const setupReplacement = step === "replace-setup";
+  const isAdmin = props.isAdmin;
+  const setupKey = useMemo(() => {
+    if (!props.setup) return "";
+    try {
+      return (
+        new URL(props.setup.provisioningUri).searchParams.get("secret") || ""
+      );
+    } catch {
+      return "";
+    }
+  }, [props.setup]);
+
+  async function saveCodes() {
+    try {
+      await navigator.clipboard.writeText(props.recoveryCodes.join("\n"));
+      setCopied(true);
+    } catch {
+      props.setError(
+        "Clipboard access is unavailable. Select and copy the codes manually.",
+      );
+    }
+  }
+
+  async function downloadCodes() {
+    const url = URL.createObjectURL(
+      new Blob([props.recoveryCodes.join("\n")], { type: "text/plain" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "rafiq-recovery-codes.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function regen(event: FormEvent<HTMLFormElement>) {
+    await props.submitAction(event, async () => {
+      const result: RecoveryCodesResponse = await auth.regenerateRecoveryCodes(
+        currentPassword,
+        proof,
+      );
+      props.setRecoveryCodes(result.recoveryCodes);
+      props.setSavedCodes(false);
+      props.setSecurityStep("codes");
+    });
+  }
+
+  async function disable(event: FormEvent<HTMLFormElement>) {
+    await props.submitAction(event, async () => {
+      await auth.disableTotp(currentPassword, proof);
+      props.setMfaEnabled?.(false);
+      props.setSecurityStep("overview");
+      props.setError("");
+      setProof("");
+      setCurrentPassword("");
+    });
+  }
+
+  async function start(event: FormEvent<HTMLFormElement>, replacement = false) {
+    await props.submitAction(event, () =>
+      props.beginEnrollment(currentPassword, replacement, proof),
+    );
+  }
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    await props.submitAction(event, () =>
+      props.finishEnrollment(setupReplacement),
+    );
+  }
+
+  return (
+    <main className={`rx-app ${isDark ? "night" : ""}`}>
+      <div className="rx-app-canvas">
+        <header className="rx-app-header">
+          <Link className="rx-brand" to="/">
+            <img
+              src={`/brand/rafiq-nav-${isDark ? "dark" : "light"}-ltr.svg`}
+              alt="Rafiq"
+            />
+          </Link>
+          <nav aria-label="Your Rafiq account">
+            <Link to="/resources">Study</Link>
+            <Link to="/chat">Chat</Link>
+          </nav>
+          <div className="rx-app-actions">
+            <button
+              className="rx-theme"
+              onClick={toggleTheme}
+              aria-label="Switch color theme"
+            >
+              {isDark ? "☼" : "◐"}
+            </button>
+            <button className="rx-avatar" aria-label="Signed-in account">
+              {props.account?.username.slice(0, 2).toUpperCase() || "YR"}
+            </button>
+            <button
+              className="rx-text-button"
+              onClick={() => void props.signOut()}
+            >
+              Sign out
+            </button>
+          </div>
+        </header>
+        <div className="rx-settings">
+          <button className="rx-back" onClick={() => navigate("/resources")}>
+            ‹ Back to Rafiq
+          </button>
+          <header className="rx-settings-title">
+            <span>ACCOUNT</span>
+            <h1>Security</h1>
+            <p>Simple safeguards for your notes, classes, and community.</p>
+          </header>
+          {props.error && <Notice error>{props.error}</Notice>}
+          {props.message && <Notice>{props.message}</Notice>}
+          {step === "overview" && (
+            <>
+              <section className="rx-security-hero">
+                <div className="rx-security-illustration">
+                  <span>◈</span>
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                <div>
+                  <span className={`rx-status ${props.mfaEnabled ? "on" : ""}`}>
+                    {props.mfaEnabled ? "Protected" : "Available"}
+                  </span>
+                  <h2>Two-step verification</h2>
+                  <p>
+                    {isAdmin
+                      ? "Administrator accounts must use an authenticator. You can replace it but cannot turn it off."
+                      : props.mfaEnabled
+                        ? "Your password and authenticator app protect your account together."
+                        : "Add an authenticator app for an extra check when you sign in."}
+                  </p>
+                </div>
+                <div className="rx-security-action">
+                  {isAdmin ? (
+                    props.mfaEnabled ? (
+                      <>
+                        <span className="rx-locked">
+                          ♙ Required for administrators
+                        </span>
+                        <small>Administrators cannot turn MFA off.</small>
+                        <button
+                          className="rx-button secondary"
+                          onClick={() => {
+                            setCurrentPassword("");
+                            setProof("");
+                            props.setSecurityStep("replace");
+                          }}
+                        >
+                          Replace authenticator
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="rx-locked">
+                          ♙ Required for administrators
+                        </span>
+                        <small>
+                          Set up an authenticator to protect this administrator
+                          account.
+                        </small>
+                        <button
+                          className="rx-button primary"
+                          onClick={() => {
+                            setCurrentPassword("");
+                            props.setSecurityStep("enable");
+                          }}
+                        >
+                          Set up now →
+                        </button>
+                      </>
+                    )
+                  ) : props.mfaEnabled ? (
+                    <button
+                      className="rx-button secondary"
+                      onClick={() => props.setSecurityStep("disable")}
+                    >
+                      Turn off
+                    </button>
+                  ) : (
+                    <button
+                      className="rx-button primary"
+                      onClick={() => {
+                        setCurrentPassword("");
+                        props.setSecurityStep("enable");
+                      }}
+                    >
+                      Set up now →
+                    </button>
+                  )}
+                </div>
+              </section>
+              <div className="rx-security-list">
+                <article>
+                  <span className="rx-setting-icon teal">⌑</span>
+                  <div>
+                    <h3>Recovery codes</h3>
+                    <p>
+                      One-time backup codes. A new set replaces the old one.
+                    </p>
+                  </div>
+                  <button
+                    className="rx-button secondary"
+                    disabled={!props.mfaEnabled}
+                    onClick={() => {
+                      setCurrentPassword("");
+                      setProof("");
+                      props.setSecurityStep("regenerate");
+                    }}
+                  >
+                    Generate new codes
+                  </button>
+                </article>
+                <article>
+                  <span className="rx-setting-icon gold">◈</span>
+                  <div>
+                    <h3>Authenticator app</h3>
+                    <p>
+                      Move MFA to a new phone without leaving your account
+                      unprotected during setup.
+                    </p>
+                  </div>
+                  <button
+                    className="rx-button secondary"
+                    disabled={!props.mfaEnabled}
+                    onClick={() => {
+                      setCurrentPassword("");
+                      setProof("");
+                      props.setSecurityStep("replace");
+                    }}
+                  >
+                    Replace authenticator
+                  </button>
+                </article>
+              </div>
+            </>
+          )}
+
+          {step === "enable" && (
+            <FlowCard
+              title="Start with your password."
+              eyebrow="CONFIRM IT’S YOU"
+              body="We ask again before changing how you sign in."
+            >
+              <form className="rx-form" onSubmit={(event) => void start(event)}>
+                <Password
+                  label="Current password"
+                  value={currentPassword}
+                  onChange={setCurrentPassword}
+                />
+                <ActionButton loading={props.busy} disabled={!currentPassword}>
+                  Continue →
+                </ActionButton>
+                <BackButton onClick={() => props.setSecurityStep("overview")} />
+              </form>
+            </FlowCard>
+          )}
+
+          {step === "setup" || setupReplacement ? (
+            <FlowCard
+              title={
+                setupReplacement
+                  ? "Your current authenticator stays active."
+                  : "Connect your authenticator."
+              }
+              eyebrow={
+                setupReplacement ? "REPLACE AUTHENTICATOR" : "CONNECT YOUR APP"
+              }
+              body="Use an authenticator app that supports time-based one-time passwords. Keep the setup value private."
+            >
+              {props.setup && (
+                <>
+                  <div className="rx-manual">
+                    <span>MANUAL SETUP KEY</span>
+                    <p>
+                      In your authenticator app, choose “enter setup key” and
+                      enter this private key:
+                    </p>
+                    <code className="rx-provisioning-uri">
+                      {setupKey ||
+                        "Setup key could not be read. Restart enrollment."}
+                    </code>
+                    <small>
+                      Expires{" "}
+                      {new Date(props.setup.expirationTime).toLocaleString()}.
+                    </small>
+                  </div>
+                  <Notice>
+                    Keep the setup key private. It is the secret used to
+                    generate your codes.
+                  </Notice>
+                </>
+              )}
+              <form
+                className="rx-form"
+                onSubmit={(event) => void confirm(event)}
+              >
+                <label className="rx-field">
+                  <span>Six-digit code</span>
+                  <span className="rx-input">
+                    <input
+                      required
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={props.code}
+                      maxLength={6}
+                      onChange={(event) =>
+                        props.setCode(
+                          event.target.value.replace(/\D/g, "").slice(0, 6),
+                        )
+                      }
+                    />
+                  </span>
+                </label>
+                <ActionButton
+                  loading={props.busy}
+                  disabled={props.code.length !== 6}
+                >
+                  {setupReplacement
+                    ? "Confirm replacement"
+                    : "Enable two-step verification"}{" "}
+                  →
+                </ActionButton>
+                <BackButton onClick={() => props.setSecurityStep("overview")} />
+              </form>
+            </FlowCard>
+          ) : null}
+
+          {step === "regenerate" || step === "replace" || step === "disable" ? (
+            <FlowCard
+              title={
+                step === "regenerate"
+                  ? "The old set will stop working."
+                  : step === "replace"
+                    ? "Prove it’s you first."
+                    : "Confirm this security change."
+              }
+              eyebrow={
+                step === "regenerate"
+                  ? "NEW RECOVERY CODES"
+                  : step === "replace"
+                    ? "REPLACE AUTHENTICATOR"
+                    : "TURN OFF MFA"
+              }
+              body="Confirm your current password and a current authenticator code or unused recovery code."
+            >
+              <form
+                className="rx-form"
+                onSubmit={(event) =>
+                  void (step === "regenerate"
+                    ? regen(event)
+                    : step === "replace"
+                      ? start(event, true)
+                      : disable(event))
+                }
+              >
+                <Password
+                  label="Current password"
+                  value={currentPassword}
+                  onChange={setCurrentPassword}
+                />
+                <label className="rx-field">
+                  <span>
+                    {recoveryMode
+                      ? "Unused recovery code"
+                      : "Authenticator code"}
+                  </span>
+                  <span className="rx-input">
+                    <input
+                      required
+                      value={proof}
+                      maxLength={recoveryMode ? 22 : 6}
+                      inputMode={recoveryMode ? "text" : "numeric"}
+                      onChange={(event) => setProof(event.target.value)}
+                    />
+                  </span>
+                </label>
+                <button
+                  className="rx-text-button"
+                  type="button"
+                  onClick={() => {
+                    setRecoveryMode((enabled) => !enabled);
+                    setProof("");
+                  }}
+                >
+                  {recoveryMode
+                    ? "Use authenticator code"
+                    : "Use a recovery code"}
+                </button>
+                {step === "regenerate" && (
+                  <label className="rx-check">
+                    <input
+                      type="checkbox"
+                      checked={savedCodes}
+                      onChange={(event) =>
+                        props.setSavedCodes(event.target.checked)
+                      }
+                    />
+                    <span>
+                      I understand the current recovery codes will stop working.
+                    </span>
+                  </label>
+                )}
+                <ActionButton
+                  loading={props.busy}
+                  disabled={
+                    !currentPassword ||
+                    !proof ||
+                    (step === "regenerate" && !savedCodes)
+                  }
+                  kind={step === "disable" ? "danger" : "primary"}
+                >
+                  {step === "regenerate"
+                    ? "Generate new codes"
+                    : step === "replace"
+                      ? "Continue to new authenticator"
+                      : "Turn off two-step verification"}{" "}
+                  →
+                </ActionButton>
+                <BackButton onClick={() => props.setSecurityStep("overview")} />
+              </form>
+            </FlowCard>
+          ) : null}
+
+          {step === "codes" && (
+            <FlowCard
+              title="Save these now."
+              eyebrow="RECOVERY CODES"
+              body="These codes are shown only once. Each code can be used one time to sign in."
+            >
+              <Notice>
+                Store these somewhere private and separate from your phone.
+                Leave this screen only after saving them.
+              </Notice>
+              <div className="rx-codes">
+                <header>
+                  <span>RAFIQ RECOVERY CODES</span>
+                  <small>Keep private</small>
+                </header>
+                <div>
+                  {props.recoveryCodes.map((recoveryCode) => (
+                    <code key={recoveryCode}>{recoveryCode}</code>
+                  ))}
+                </div>
+                <footer>
+                  <button
+                    className="rx-button secondary"
+                    type="button"
+                    onClick={() => void saveCodes()}
+                  >
+                    {copied ? "Copied" : "Copy codes"}
+                  </button>
+                  <button
+                    className="rx-button secondary"
+                    type="button"
+                    onClick={() => void downloadCodes()}
+                  >
+                    Download
+                  </button>
+                </footer>
+              </div>
+              <label className="rx-check">
+                <input
+                  type="checkbox"
+                  checked={props.savedCodes}
+                  onChange={(event) =>
+                    props.setSavedCodes(event.target.checked)
+                  }
+                />
+                <span>I saved these codes somewhere safe.</span>
+              </label>
+              <button
+                className="rx-button primary wide"
+                type="button"
+                disabled={!props.savedCodes}
+                onClick={() => void props.finishCodes()}
+              >
+                Finish →
+              </button>
+            </FlowCard>
+          )}
+
+          <div className="rx-security-session">
+            <b>Secure browser session</b>
+            <p>
+              Rafiq uses server-managed sessions and CSRF protection.
+              Authentication tokens are not stored in browser storage.
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function FlowCard({
+  children,
+  eyebrow,
+  title,
+  body,
+}: {
+  children: React.ReactNode;
+  eyebrow: string;
+  title: string;
+  body: string;
+}) {
+  return (
+    <section className="rx-flow-card">
+      <aside>
+        <div className="rx-flow-lantern">
+          <img src="/brand/rafiq-mark-light-flat.svg" alt="" />
+        </div>
+        <span>ACCOUNT SECURITY</span>
+        <small>Your current sign-in remains active while you finish.</small>
+      </aside>
+      <div>
+        <Heading eyebrow={eyebrow} title={title} text={body} />
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="rx-text-button" type="button" onClick={onClick}>
+      ‹ Back to security
+    </button>
+  );
+}

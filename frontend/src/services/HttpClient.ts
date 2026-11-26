@@ -3,12 +3,19 @@ import { ENV_CONFIG } from "../config/env.config";
 export class ApiNetworkError extends Error {
   public readonly statusCode: number;
   public readonly endpoint: string;
+  public readonly responseBody: unknown;
 
-  constructor(message: string, statusCode: number, endpoint: string) {
+  constructor(
+    message: string,
+    statusCode: number,
+    endpoint: string,
+    responseBody?: unknown,
+  ) {
     super(message);
     this.name = "ApiNetworkError";
     this.statusCode = statusCode;
     this.endpoint = endpoint;
+    this.responseBody = responseBody;
     Object.setPrototypeOf(this, ApiNetworkError.prototype);
   }
 }
@@ -93,10 +100,12 @@ export class HttpClient implements IHttpClient, IHttpWriter {
       });
 
       if (!response.ok) {
+        const responseBody = await response.json().catch(() => undefined);
         throw new ApiNetworkError(
           `HTTP request failed with status ${response.status}`,
           response.status,
           normalizedPath,
+          responseBody,
         );
       }
 

@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { KhayamiyaCanvas } from "./components/layout/KhayamiyaCanvas";
 import { OuterLatticeFrame } from "./components/layout/OuterLatticeFrame";
 import { AppConfigProvider } from "./controllers/AppConfigContext";
@@ -8,7 +8,8 @@ import { NavbarSection } from "./features/landing/sections/Navbar";
 import { WorkspaceGate } from "./features/auth/WorkspaceGate";
 import { useBrowserSession } from "./features/auth/useBrowserSession";
 import noticeStyles from "./RouteNotice.module.css";
-import { LoginPage } from "./features/auth/LoginPage.view";
+import { AuthExperience } from "./features/auth/AuthExperience";
+import "./features/auth/auth-generated.css";
 import { ChatPage } from "./features/chat";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
@@ -17,7 +18,13 @@ import { RouteScroll } from "./routing/RouteScroll";
 
 function AppRoutes() {
   const landing = useLandingController();
-  const { status, refreshSession } = useBrowserSession();
+  const { status, account, refreshSession } = useBrowserSession();
+  const location = useLocation();
+  const authPage =
+    location.pathname === appPaths.login ||
+    location.pathname === appPaths.signup ||
+    location.pathname === "/login/mfa" ||
+    location.pathname.startsWith("/account/security");
 
   return (
     <OuterLatticeFrame
@@ -25,15 +32,17 @@ function AppRoutes() {
       isSwitching={landing.isSwitchingTheme}
     >
       <KhayamiyaCanvas>
-        <NavbarSection
-          navLinks={landing.model.navLinks}
-          signedIn={status === "signed-in"}
-          locale={landing.locale}
-          navActions={landing.model.navActions}
-          isDark={landing.isDark}
-          onToggleTheme={landing.toggleTheme}
-          onToggleLocale={landing.toggleLocale}
-        />
+        {!authPage && (
+          <NavbarSection
+            navLinks={landing.model.navLinks}
+            signedIn={status === "signed-in"}
+            locale={landing.locale}
+            navActions={landing.model.navActions}
+            isDark={landing.isDark}
+            onToggleTheme={landing.toggleTheme}
+            onToggleLocale={landing.toggleLocale}
+          />
+        )}
         <RouteScroll />
         <Routes>
           <Route
@@ -68,13 +77,45 @@ function AppRoutes() {
           <Route
             path={appPaths.login}
             element={
-              <LoginPage locale={landing.locale} onSignedIn={refreshSession} />
+              <AuthExperience
+                locale={landing.locale}
+                account={account}
+                sessionStatus={status}
+                onSessionChange={refreshSession}
+              />
+            }
+          />
+          <Route
+            path="/login/mfa"
+            element={
+              <AuthExperience
+                locale={landing.locale}
+                account={account}
+                sessionStatus={status}
+                onSessionChange={refreshSession}
+              />
+            }
+          />
+          <Route
+            path="/account/security/*"
+            element={
+              <AuthExperience
+                locale={landing.locale}
+                account={account}
+                sessionStatus={status}
+                onSessionChange={refreshSession}
+              />
             }
           />
           <Route
             path={appPaths.signup}
             element={
-              <RouteNotice path={appPaths.signup} locale={landing.locale} />
+              <AuthExperience
+                locale={landing.locale}
+                account={account}
+                sessionStatus={status}
+                onSessionChange={refreshSession}
+              />
             }
           />
           <Route
