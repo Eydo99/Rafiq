@@ -11,6 +11,7 @@ import {
 } from "../../services/AuthSessionService";
 import { ApiNetworkError } from "../../services/HttpClient";
 import { BrowserSessionStatus } from "./useBrowserSession";
+import { EnrollmentSetupPanel } from "./EnrollmentSetupPanel";
 
 const auth = new AuthSessionService();
 
@@ -194,7 +195,7 @@ function Password({
   return (
     <label className="rx-field">
       <span>{label}</span>
-      <span className="rx-input">
+      <span className="rx-input rx-input-password">
         <input
           type={visible ? "text" : "password"}
           value={value}
@@ -208,6 +209,7 @@ function Password({
           type="button"
           onClick={() => setVisible((shown) => !shown)}
           aria-label={visible ? "Hide password" : "Show password"}
+          aria-pressed={visible}
         >
           {visible ? "Hide" : "Show"}
         </button>
@@ -494,6 +496,7 @@ export function AuthExperience({
         securityStep={securityStep}
         setSecurityStep={setSecurityStep}
         setup={setup}
+        setSetup={setSetup}
         recoveryCodes={recoveryCodes}
         setMfaEnabled={setMfaEnabled}
         setRecoveryCodes={setRecoveryCodes}
@@ -589,7 +592,10 @@ export function AuthExperience({
               </ActionButton>
             </form>
             <p className="rx-switch">
-              Already have an account? <Link to="/login">Sign in</Link>
+              Already have an account?{" "}
+              <Link className="rx-switch-link" to="/login">
+                Sign in
+              </Link>
             </p>
           </>
         ) : view === "mfa" ? (
@@ -682,7 +688,10 @@ export function AuthExperience({
               </button>
             </div>
             <p className="rx-switch">
-              New to Rafiq? <Link to="/signup">Create your account</Link>
+              New to Rafiq?{" "}
+              <Link className="rx-switch-link" to="/signup">
+                Create your account
+              </Link>
             </p>
             <div className="rx-trust">
               <span>⌑</span>
@@ -716,15 +725,6 @@ function AdminMfaEnrollment({
   const [savedCodes, setSavedCodes] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const setupKey = useMemo(() => {
-    if (!setup) return "";
-    try {
-      return new URL(setup.provisioningUri).searchParams.get("secret") || "";
-    } catch {
-      return "";
-    }
-  }, [setup]);
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -811,15 +811,15 @@ function AdminMfaEnrollment({
           />
           {error && <Notice error>{error}</Notice>}
           {setup && (
-            <div className="rx-manual">
-              <span>MANUAL SETUP KEY</span>
-              <code className="rx-provisioning-uri">
-                {setupKey || "Setup key could not be read. Start again."}
-              </code>
-              <small>
-                Expires {new Date(setup.expirationTime).toLocaleString()}.
-              </small>
-            </div>
+            <EnrollmentSetupPanel
+              setup={setup}
+              onRestart={() => {
+                setSetup(null);
+                setCode("");
+                setError("");
+                setStep("password");
+              }}
+            />
           )}
           <Notice>
             Your authenticator app creates a new six-digit code about every 30
@@ -899,6 +899,7 @@ function AccountSecurity(props: {
   securityStep: SecurityStep;
   setSecurityStep: (step: SecurityStep) => void;
   setup: EnrollmentSetup | null;
+  setSetup: (setup: EnrollmentSetup | null) => void;
   recoveryCodes: readonly string[];
   setRecoveryCodes: (codes: readonly string[]) => void;
   savedCodes: boolean;
@@ -933,17 +934,6 @@ function AccountSecurity(props: {
   const step = props.securityStep;
   const setupReplacement = step === "replace-setup";
   const isAdmin = props.isAdmin;
-  const setupKey = useMemo(() => {
-    if (!props.setup) return "";
-    try {
-      return (
-        new URL(props.setup.provisioningUri).searchParams.get("secret") || ""
-      );
-    } catch {
-      return "";
-    }
-  }, [props.setup]);
-
   async function saveCodes() {
     try {
       await navigator.clipboard.writeText(props.recoveryCodes.join("\n"));
@@ -1206,21 +1196,19 @@ function AccountSecurity(props: {
             >
               {props.setup && (
                 <>
-                  <div className="rx-manual">
-                    <span>MANUAL SETUP KEY</span>
-                    <p>
-                      In your authenticator app, choose “enter setup key” and
-                      enter this private key:
-                    </p>
-                    <code className="rx-provisioning-uri">
-                      {setupKey ||
-                        "Setup key could not be read. Restart enrollment."}
-                    </code>
-                    <small>
-                      Expires{" "}
-                      {new Date(props.setup.expirationTime).toLocaleString()}.
-                    </small>
-                  </div>
+                  <EnrollmentSetupPanel
+                    setup={props.setup}
+                    onRestart={() => {
+                      props.setSetup(null);
+                      props.setCode("");
+                      setCurrentPassword("");
+                      setProof("");
+                      setRecoveryMode(false);
+                      props.setSecurityStep(
+                        setupReplacement ? "replace" : "enable",
+                      );
+                    }}
+                  />
                   <Notice>
                     Keep the setup key private. It is the secret used to
                     generate your codes.

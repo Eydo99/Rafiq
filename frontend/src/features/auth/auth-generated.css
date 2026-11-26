@@ -497,6 +497,9 @@
     13px "Readex Pro",
     sans-serif;
 }
+.rx-input-password input {
+  padding-right: 70px;
+}
 .rx-input input:focus,
 .rx-code input:focus {
   border-color: var(--rx-teal);
@@ -508,16 +511,25 @@
 }
 .rx-field-action {
   position: absolute;
-  right: 4px;
+  right: 7px;
   top: 4px;
-  width: 41px;
+  min-width: 48px;
   height: 41px;
+  padding: 0 7px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--rx-muted);
+  font:
+    600 12px/1 "Readex Pro",
+    sans-serif;
+  white-space: nowrap;
+}
+.rx-field-action:hover {
+  background: var(--rx-soft);
+  color: var(--rx-teal);
 }
 .rx-field-pair {
   display: grid;
@@ -602,6 +614,15 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.rx-switch .rx-switch-link {
+  color: var(--rx-red);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rx-switch .rx-switch-link:hover {
+  color: var(--rx-teal);
 }
 .rx-trust {
   margin-top: 24px;
@@ -1518,59 +1539,18 @@
   align-items: center;
 }
 .rx-qr {
+  width: fit-content;
+  max-width: 100%;
   padding: 11px;
   border: 1.5px solid #101828;
   border-radius: 9px;
   background: #fffcf5;
   color: #101828;
 }
-.rx-qr > div {
-  position: relative;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border: 7px solid #101828;
-  background-image: repeating-linear-gradient(
-    45deg,
-    #101828 0 5px,
-    #fffcf5 5px 10px
-  );
-}
-.rx-qr > div:after {
-  content: "";
-  position: absolute;
-  inset: 31%;
-  border: 5px solid #101828;
-  background: #fffcf5;
-}
-.rx-qr i {
-  position: absolute;
-  z-index: 2;
-  width: 25px;
-  height: 25px;
-  border: 5px solid #101828;
-  background: #fffcf5;
-}
-.rx-qr i:nth-child(1) {
-  left: 5px;
-  top: 5px;
-}
-.rx-qr i:nth-child(2) {
-  right: 5px;
-  top: 5px;
-}
-.rx-qr i:nth-child(3) {
-  left: 5px;
-  bottom: 5px;
-}
-.rx-qr > div span {
-  position: relative;
-  z-index: 3;
-  padding: 4px;
-  background: #fffcf5;
-  font: 700 7px/9px sans-serif;
-  text-align: center;
+.rx-qr svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 .rx-qr small {
   display: block;
@@ -1578,6 +1558,18 @@
   font-size: 7px;
   line-height: 11px;
   text-align: center;
+}
+.rx-setup-expired {
+  padding: 16px;
+  border: 1px solid var(--rx-line);
+  border-radius: 12px;
+  background: var(--rx-soft);
+}
+.rx-setup-expired p {
+  margin: 0 0 12px;
+  color: var(--rx-ink);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .rx-manual > span {
   color: var(--rx-teal);
@@ -1959,7 +1951,7 @@
     grid-template-columns: 1fr;
   }
   .rx-qr {
-    width: 160px;
+    width: fit-content;
     margin: auto;
   }
   .rx-codes > div {

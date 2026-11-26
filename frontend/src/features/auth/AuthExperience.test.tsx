@@ -42,6 +42,10 @@ it("shows a generic signup success message after the request succeeds", async ()
     .mockResolvedValue(undefined);
   renderAuth("/signup");
 
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveClass(
+    "rx-switch-link",
+  );
+
   fireEvent.change(screen.getByLabelText("University email"), {
     target: { value: "person@example.test" },
   });
@@ -67,6 +71,22 @@ it("shows a generic signup success message after the request succeeds", async ()
     "person_1",
     "long-password-value",
   );
+});
+
+it("keeps the password visibility toggle inside the password field", () => {
+  renderAuth("/login");
+  const password = screen.getByLabelText("Password", { selector: "input" });
+  const showPassword = screen.getByRole("button", { name: "Show password" });
+
+  expect(password).toHaveAttribute("type", "password");
+  fireEvent.click(showPassword);
+  expect(password).toHaveAttribute("type", "text");
+  expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+  expect(password).toHaveAttribute("type", "password");
 });
 
 it("moves a login requiring MFA to the challenge screen", async () => {
@@ -97,7 +117,7 @@ it("guides an admin through required MFA enrollment before refreshing the sessio
     .spyOn(AuthSessionService.prototype, "startRequiredMfaEnrollment")
     .mockResolvedValue({
       provisioningUri: "otpauth://totp/Rafiq?secret=ADMIN_SETUP_SECRET",
-      expirationTime: "2026-11-27T12:10:00Z",
+      expirationTime: new Date(Date.now() + 60_000).toISOString(),
     });
   const confirmEnrollment = jest
     .spyOn(AuthSessionService.prototype, "confirmRequiredMfaEnrollment")
@@ -127,6 +147,9 @@ it("guides an admin through required MFA enrollment before refreshing the sessio
   fireEvent.click(screen.getByRole("button", { name: /Continue to setup/ }));
 
   expect(await screen.findByText("ADMIN_SETUP_SECRET")).toBeVisible();
+  expect(
+    screen.getByRole("img", { name: "Authenticator setup QR code" }),
+  ).toBeVisible();
   expect(startEnrollment).toHaveBeenCalledWith("password-value");
   fireEvent.change(screen.getByLabelText("Six-digit authenticator code"), {
     target: { value: "123456" },
@@ -146,6 +169,40 @@ it("guides an admin through required MFA enrollment before refreshing the sessio
   );
   fireEvent.click(continueButton);
   expect(onSessionChange).toHaveBeenCalledTimes(1);
+});
+
+it("shows local QR setup and lets a regular user restart an expired enrollment", async () => {
+  jest
+    .spyOn(AuthSessionService.prototype, "getTotpStatus")
+    .mockResolvedValue({ enabled: false });
+  const startEnrollment = jest
+    .spyOn(AuthSessionService.prototype, "startTotpEnrollment")
+    .mockResolvedValue({
+      provisioningUri:
+        "otpauth://totp/Rafiq:student?secret=USER_SETUP_SECRET&issuer=Rafiq",
+      expirationTime: "2000-01-01T00:00:00Z",
+    });
+  renderAuth("/account/security", true);
+
+  expect(await screen.findByText("Available")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Set up now/ }));
+  fireEvent.change(
+    screen.getByLabelText("Current password", { selector: "input" }),
+    { target: { value: "password-value" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Continue →" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This authenticator setup expired.",
+  );
+  expect(startEnrollment).toHaveBeenCalledWith("password-value");
+  fireEvent.click(screen.getByRole("button", { name: "Restart setup" }));
+  expect(
+    await screen.findByRole("heading", { name: "Start with your password." }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("img", { name: "Authenticator setup QR code" }),
+  ).toBeNull();
 });
 
 it("loads account MFA status and turns off regular-user MFA after proof succeeds", async () => {
