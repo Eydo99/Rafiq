@@ -12,7 +12,11 @@ const signedInAccount = {
   roleCodes: ["STUDENT"],
 };
 
-function renderAuth(path: string, signedIn = false) {
+function renderAuth(
+  path: string,
+  signedIn = false,
+  onSessionChange = jest.fn(),
+) {
   return render(
     <MemoryRouter
       initialEntries={[path]}
@@ -23,7 +27,7 @@ function renderAuth(path: string, signedIn = false) {
           locale="en"
           account={signedIn ? signedInAccount : null}
           sessionStatus={signedIn ? "signed-in" : "signed-out"}
-          onSessionChange={jest.fn()}
+          onSessionChange={onSessionChange}
         />
       </AppConfigProvider>
     </MemoryRouter>,
@@ -83,6 +87,65 @@ it("moves a login requiring MFA to the challenge screen", async () => {
     await screen.findByRole("heading", { name: "One quick check." }),
   ).toBeVisible();
   expect(login).toHaveBeenCalledWith("person@example.test", "password-value");
+});
+
+it("guides an admin through required MFA enrollment before refreshing the session", async () => {
+  const login = jest
+    .spyOn(AuthSessionService.prototype, "login")
+    .mockResolvedValue("mfa-enrollment-required");
+  const startEnrollment = jest
+    .spyOn(AuthSessionService.prototype, "startRequiredMfaEnrollment")
+    .mockResolvedValue({
+      provisioningUri: "otpauth://totp/Rafiq?secret=ADMIN_SETUP_SECRET",
+      expirationTime: "2026-11-27T12:10:00Z",
+    });
+  const confirmEnrollment = jest
+    .spyOn(AuthSessionService.prototype, "confirmRequiredMfaEnrollment")
+    .mockResolvedValue({
+      recoveryCodes: ["recovery-code-01", "recovery-code-02"],
+    });
+  const onSessionChange = jest.fn();
+  renderAuth("/login", false, onSessionChange);
+
+  fireEvent.change(screen.getByLabelText("Email"), {
+    target: { value: "admin@example.test" },
+  });
+  fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
+    target: { value: "password-value" },
+  });
+  fireEvent.click(screen.getAllByRole("button", { name: "Sign in" })[1]);
+
+  expect(
+    await screen.findByRole("heading", { name: "Set up your authenticator." }),
+  ).toBeVisible();
+  expect(login).toHaveBeenCalledWith("admin@example.test", "password-value");
+
+  fireEvent.change(
+    screen.getByLabelText("Confirm your password", { selector: "input" }),
+    { target: { value: "password-value" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Continue to setup/ }));
+
+  expect(await screen.findByText("ADMIN_SETUP_SECRET")).toBeVisible();
+  expect(startEnrollment).toHaveBeenCalledWith("password-value");
+  fireEvent.change(screen.getByLabelText("Six-digit authenticator code"), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: /Verify and protect account/ }),
+  );
+
+  expect(await screen.findByText("recovery-code-01")).toBeVisible();
+  expect(confirmEnrollment).toHaveBeenCalledWith("123456");
+  const continueButton = screen.getByRole("button", {
+    name: /Continue to Rafiq/,
+  });
+  expect(continueButton).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /I have saved these recovery codes/ }),
+  );
+  fireEvent.click(continueButton);
+  expect(onSessionChange).toHaveBeenCalledTimes(1);
 });
 
 it("loads account MFA status and turns off regular-user MFA after proof succeeds", async () => {

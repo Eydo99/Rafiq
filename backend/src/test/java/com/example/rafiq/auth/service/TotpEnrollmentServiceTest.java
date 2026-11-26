@@ -200,6 +200,27 @@ class TotpEnrollmentServiceTest {
   }
 
   @Test
+  void confirmsAdminEnrollmentAndConsumesCodeBeforeReturningAuthenticatedAccount() {
+    List<String> recoveryCodes = List.of("recovery-code-01", "recovery-code-02");
+    TotpFactorEntity pendingFactor = factorExpiringAt(Instant.now().plusSeconds(60));
+    AuthenticatedAccount expectedAccount =
+        new AuthenticatedAccount(USER_ID, "admin_1", java.util.Set.of("ADMIN"));
+    when(factorRepository.findById(USER_ID)).thenReturn(Optional.of(pendingFactor));
+    when(secretProtector.decrypt(any(byte[].class))).thenReturn(SECRET);
+    when(totpCodeService.isValidCode(SECRET, "123456")).thenReturn(true);
+    when(recoveryCodeService.generateNewSet(USER_ID)).thenReturn(recoveryCodes);
+    when(mfaLoginService.verify(USER_ID, "123456")).thenReturn(expectedAccount);
+
+    MfaEnrollmentConfirmation result =
+        enrollmentService.confirmEnrollmentAndAuthenticate(USER_ID, "123456");
+
+    assertEquals(expectedAccount, result.account());
+    assertEquals(recoveryCodes, result.recoveryCodes());
+    assertEquals(TotpFactorStatus.ACTIVE, pendingFactor.getStatus());
+    verify(mfaLoginService).verify(USER_ID, "123456");
+  }
+
+  @Test
   void rejectsConfirmationWhenNoPendingEnrollmentExists() {
     when(factorRepository.findById(USER_ID)).thenReturn(Optional.empty());
 

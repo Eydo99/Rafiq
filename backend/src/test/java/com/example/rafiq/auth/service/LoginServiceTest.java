@@ -93,6 +93,27 @@ class LoginServiceTest {
   }
 
   @Test
+  void requiresEnrollmentForAdminAfterCorrectPasswordWhenNoFactorExists() {
+    ApplicationUserEntity user = mock(ApplicationUserEntity.class);
+    PasswordCredentialEntity credential = mock(PasswordCredentialEntity.class);
+    when(user.getId()).thenReturn(USER_ID);
+    when(user.getRoles()).thenReturn(Set.of(new RoleEntity("ADMIN")));
+    when(credential.getPasswordHash()).thenReturn(PASSWORD_HASH);
+    when(userRepository.findByCanonicalEmail("admin@example.edu")).thenReturn(Optional.of(user));
+    when(passwordCredentialRepository.findByUserId(USER_ID)).thenReturn(Optional.of(credential));
+    when(passwordEncoder.matches("correct-password", PASSWORD_HASH)).thenReturn(true);
+    when(totpFactorRepository.findById(USER_ID)).thenReturn(Optional.empty());
+
+    MfaEnrollmentRequiredException exception =
+        assertThrows(
+            MfaEnrollmentRequiredException.class,
+            () -> loginService.login("admin@example.edu", "correct-password"));
+
+    assertEquals(USER_ID, exception.getUserId());
+    verify(totpFactorRepository).findById(USER_ID);
+  }
+
+  @Test
   void allowsNormalLoginWhenFactorIsOnlyPending() {
     ApplicationUserEntity user = mock(ApplicationUserEntity.class);
     PasswordCredentialEntity credential = mock(PasswordCredentialEntity.class);

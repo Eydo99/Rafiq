@@ -139,6 +139,19 @@ public class TotpEnrollmentService {
   }
 
   @Transactional
+  public MfaEnrollmentConfirmation confirmEnrollmentAndAuthenticate(
+      UUID authenticatedUserId, String code) {
+
+    // get recovery codes
+    List<String> recoveryCodes = confirmEnrollment(authenticatedUserId, code);
+
+    // Consume the just-confirmed TOTP step and load the account before completing login.
+    AuthenticatedAccount account = mfaLoginService.verify(authenticatedUserId, code);
+
+    return new MfaEnrollmentConfirmation(account, recoveryCodes);
+  }
+
+  @Transactional
   public EnrollmentSetup startReplacement(
       UUID userId, String currentPassword, String currentMfaCode) {
 

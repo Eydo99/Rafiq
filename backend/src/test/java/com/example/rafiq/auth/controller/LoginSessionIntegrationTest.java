@@ -19,8 +19,10 @@ import com.example.rafiq.auth.service.AuthenticatedAccount;
 import com.example.rafiq.auth.service.InvalidTotpCodeException;
 import com.example.rafiq.auth.service.LoginService;
 import com.example.rafiq.auth.service.MfaChallengeRequiredException;
+import com.example.rafiq.auth.service.MfaEnrollmentRequiredException;
 import com.example.rafiq.auth.service.MfaLoginService;
 import com.example.rafiq.auth.service.PendingMfaChallenge;
+import com.example.rafiq.auth.service.PendingMfaEnrollmentChallenge;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -32,8 +34,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
@@ -53,6 +57,9 @@ class LoginSessionIntegrationTest {
   private static final AuthenticatedAccount TEST_ACCOUNT =
       new AuthenticatedAccount(
           UUID.fromString("9b68a55a-b1ac-44a6-8929-22444591e34c"), "student_1", Set.of("STUDENT"));
+  private static final AuthenticatedAccount TEST_ADMIN_ACCOUNT =
+      new AuthenticatedAccount(
+          UUID.fromString("d6632e4b-22b2-4ea4-8bb8-73b8e88046ce"), "admin_1", Set.of("ADMIN"));
   private static final String VALID_RECOVERY_CODE = "AQIDBAUGBwgJCgsMDQ4PEA";
 
   @Test
@@ -89,6 +96,50 @@ class LoginSessionIntegrationTest {
     assertEquals(TEST_ACCOUNT.userId(), pendingChallenge.getUserId());
     assertFalse(pendingChallenge.isExpired(Instant.now()));
 
+    assertNull(
+        session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+
+    mockMvc.perform(get("/api/test/protected").session(session)).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void passwordLoginForAdminWithoutMfaRequiresEnrollmentWithoutCreatingAuthenticatedSession()
+      throws Exception {
+    MockHttpSession preLoginSession = new MockHttpSession();
+    String oldSessionId = preLoginSession.getId();
+    SecurityContext previousContext = SecurityContextHolder.createEmptyContext();
+    previousContext.setAuthentication(
+        UsernamePasswordAuthenticationToken.authenticated(TEST_ACCOUNT, null, Set.of()));
+    preLoginSession.setAttribute(
+        HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, previousContext);
+
+    MvcResult loginResult =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .with(csrf())
+                    .session(preLoginSession)
+                    .contentType("application/json")
+                    .content(
+                        """
+                        {
+                          "email": "admin-enrollment@example.edu",
+                          "password": "correct-password"
+                        }
+                        """))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.status").value("MFA_ENROLLMENT_REQUIRED"))
+            .andReturn();
+
+    MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+    assertNotNull(session);
+    assertNotEquals(oldSessionId, session.getId());
+    PendingMfaEnrollmentChallenge challenge =
+        (PendingMfaEnrollmentChallenge)
+            session.getAttribute(PendingMfaEnrollmentChallenge.SESSION_ATTRIBUTE);
+    assertNotNull(challenge);
+    assertEquals(TEST_ADMIN_ACCOUNT.userId(), challenge.getUserId());
+    assertFalse(challenge.isExpired(Instant.now()));
     assertNull(
         session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
 
@@ -308,6 +359,9 @@ class LoginSessionIntegrationTest {
         public AuthenticatedAccount login(String email, String password) {
           if (email.equals("mfa@example.edu")) {
             throw new MfaChallengeRequiredException(TEST_ACCOUNT.userId());
+          }
+          if (email.equals("admin-enrollment@example.edu")) {
+            throw new MfaEnrollmentRequiredException(TEST_ADMIN_ACCOUNT.userId());
           }
           return TEST_ACCOUNT;
         }

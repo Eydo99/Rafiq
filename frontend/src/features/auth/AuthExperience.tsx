@@ -21,7 +21,7 @@ interface Props {
   readonly onSessionChange: () => void;
 }
 
-type View = "signin" | "signup" | "mfa" | "security";
+type View = "signin" | "signup" | "mfa" | "admin-enrollment" | "security";
 type SecurityStep =
   | "overview"
   | "enable"
@@ -34,6 +34,7 @@ type SecurityStep =
 
 function viewForPath(pathname: string): View {
   if (pathname === "/signup") return "signup";
+  if (pathname === "/login/mfa/enrollment") return "admin-enrollment";
   if (pathname === "/login/mfa") return "mfa";
   if (pathname.startsWith("/account/security")) return "security";
   return "signin";
@@ -322,6 +323,11 @@ export function AuthExperience({
           replace: true,
           state: { next: requestedNext },
         });
+      } else if (result === "mfa-enrollment-required") {
+        navigate("/login/mfa/enrollment", {
+          replace: true,
+          state: { next: requestedNext },
+        });
       } else {
         onSessionChange();
         navigate(requestedNext, { replace: true });
@@ -432,6 +438,17 @@ export function AuthExperience({
     } catch (cause) {
       setError(getApiMessage(cause, "Could not sign out right now."));
     }
+  }
+
+  if (view === "admin-enrollment") {
+    return (
+      <PublicShell active="signin" locale={locale}>
+        <AdminMfaEnrollment
+          requestedNext={requestedNext}
+          onSessionChange={onSessionChange}
+        />
+      </PublicShell>
+    );
   }
 
   if (view === "security") {
@@ -680,6 +697,197 @@ export function AuthExperience({
         )}
       </div>
     </PublicShell>
+  );
+}
+
+function AdminMfaEnrollment({
+  requestedNext,
+  onSessionChange,
+}: {
+  requestedNext: string;
+  onSessionChange: () => void;
+}) {
+  const navigate = useNavigate();
+  const [step, setStep] = useState<"password" | "setup" | "codes">("password");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [setup, setSetup] = useState<EnrollmentSetup | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<readonly string[]>([]);
+  const [savedCodes, setSavedCodes] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const setupKey = useMemo(() => {
+    if (!setup) return "";
+    try {
+      return new URL(setup.provisioningUri).searchParams.get("secret") || "";
+    } catch {
+      return "";
+    }
+  }, [setup]);
+
+  async function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const enrollment = await auth.startRequiredMfaEnrollment(currentPassword);
+      setSetup(enrollment);
+      setCurrentPassword("");
+      setStep("setup");
+    } catch (cause) {
+      setError(getApiMessage(cause, "Could not start authenticator setup."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await auth.confirmRequiredMfaEnrollment(code);
+      setRecoveryCodes(result.recoveryCodes);
+      setSavedCodes(false);
+      setStep("codes");
+    } catch (cause) {
+      setError(
+        getApiMessage(
+          cause,
+          "That code was not accepted. Check it and try again.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function finish() {
+    onSessionChange();
+    navigate(requestedNext, { replace: true });
+  }
+
+  return (
+    <div className="rx-form-card">
+      {step === "password" && (
+        <>
+          <Heading
+            eyebrow="ADMINISTRATOR SECURITY"
+            title="Set up your authenticator."
+            text="Administrator accounts must enable two-step verification before entering Rafiq. Confirm your password to continue."
+          />
+          {error && <Notice error>{error}</Notice>}
+          <form className="rx-form" onSubmit={(event) => void start(event)}>
+            <Password
+              label="Confirm your password"
+              value={currentPassword}
+              onChange={setCurrentPassword}
+            />
+            <ActionButton loading={busy} disabled={!currentPassword}>
+              Continue to setup →
+            </ActionButton>
+          </form>
+          <p className="rx-switch">
+            <button
+              className="rx-text-button"
+              type="button"
+              onClick={() => navigate("/login", { replace: true })}
+            >
+              Return to sign in
+            </button>
+          </p>
+        </>
+      )}
+
+      {step === "setup" && (
+        <>
+          <Heading
+            eyebrow="CONNECT YOUR APP"
+            title="Add your authenticator."
+            text="In your authenticator app, choose to enter a setup key manually. Keep this key private."
+          />
+          {error && <Notice error>{error}</Notice>}
+          {setup && (
+            <div className="rx-manual">
+              <span>MANUAL SETUP KEY</span>
+              <code className="rx-provisioning-uri">
+                {setupKey || "Setup key could not be read. Start again."}
+              </code>
+              <small>
+                Expires {new Date(setup.expirationTime).toLocaleString()}.
+              </small>
+            </div>
+          )}
+          <Notice>
+            Your authenticator app creates a new six-digit code about every 30
+            seconds.
+          </Notice>
+          <form className="rx-form" onSubmit={(event) => void confirm(event)}>
+            <label className="rx-field">
+              <span>Six-digit authenticator code</span>
+              <span className="rx-input">
+                <input
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  maxLength={6}
+                  onChange={(event) =>
+                    setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                />
+              </span>
+            </label>
+            <ActionButton loading={busy} disabled={code.length !== 6}>
+              Verify and protect account →
+            </ActionButton>
+          </form>
+        </>
+      )}
+
+      {step === "codes" && (
+        <>
+          <Heading
+            eyebrow="ONE-TIME RECOVERY CODES"
+            title="Save these before continuing."
+            text="Each code can be used once if you lose access to your authenticator. They will not be shown again."
+          />
+          <Notice>
+            Store these somewhere private and separate from your phone.
+          </Notice>
+          <div className="rx-codes">
+            <header>
+              <span>RAFIQ RECOVERY CODES</span>
+              <small>Keep private</small>
+            </header>
+            <div aria-label="Recovery codes">
+              {recoveryCodes.map((recoveryCode) => (
+                <code key={recoveryCode}>{recoveryCode}</code>
+              ))}
+            </div>
+          </div>
+          <label className="rx-check">
+            <input
+              type="checkbox"
+              checked={savedCodes}
+              onChange={(event) => setSavedCodes(event.target.checked)}
+            />
+            <span>I have saved these recovery codes somewhere safe.</span>
+          </label>
+          <button
+            className="rx-button primary wide"
+            type="button"
+            disabled={!savedCodes}
+            onClick={finish}
+          >
+            Continue to Rafiq →
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

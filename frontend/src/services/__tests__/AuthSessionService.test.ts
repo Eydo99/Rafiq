@@ -38,6 +38,58 @@ describe("AuthSessionService", () => {
     ).resolves.toBe("authenticated");
   });
 
+  it("reports when an administrator must enroll MFA before signing in", async () => {
+    const http = {
+      get: jest
+        .fn()
+        .mockResolvedValue({ headerName: "X-CSRF-TOKEN", token: "csrf-value" }),
+      post: jest.fn().mockResolvedValue({ status: "MFA_ENROLLMENT_REQUIRED" }),
+    } as unknown as HttpClient;
+    const service = new AuthSessionService(http);
+
+    await expect(
+      service.login("admin@example.test", "password-value"),
+    ).resolves.toBe("mfa-enrollment-required");
+  });
+
+  it("posts admin enrollment setup and confirmation with CSRF protection", async () => {
+    const setup = {
+      provisioningUri: "otpauth://totp/Rafiq?secret=setup-secret",
+      expirationTime: "2026-11-27T12:10:00Z",
+    };
+    const recoveryCodes = { recoveryCodes: ["recovery-code-01"] };
+    const http = {
+      get: jest
+        .fn()
+        .mockResolvedValue({ headerName: "X-CSRF-TOKEN", token: "csrf-value" }),
+      post: jest
+        .fn()
+        .mockResolvedValueOnce(setup)
+        .mockResolvedValueOnce(recoveryCodes),
+    } as unknown as HttpClient;
+    const service = new AuthSessionService(http);
+
+    await expect(
+      service.startRequiredMfaEnrollment("password-value"),
+    ).resolves.toEqual(setup);
+    await expect(
+      service.confirmRequiredMfaEnrollment("123456"),
+    ).resolves.toEqual(recoveryCodes);
+
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      "/login/mfa/enrollment/start",
+      { currentPassword: "password-value" },
+      { "X-CSRF-TOKEN": "csrf-value" },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      "/login/mfa/enrollment/confirm",
+      { code: "123456" },
+      { "X-CSRF-TOKEN": "csrf-value" },
+    );
+  });
+
   it("sends MFA verification and signup requests with CSRF protection", async () => {
     const http = {
       get: jest

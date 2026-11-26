@@ -6,8 +6,10 @@ import com.example.rafiq.auth.api.VerifyMfaLoginRequest;
 import com.example.rafiq.auth.service.AuthenticatedAccount;
 import com.example.rafiq.auth.service.LoginService;
 import com.example.rafiq.auth.service.MfaChallengeRequiredException;
+import com.example.rafiq.auth.service.MfaEnrollmentRequiredException;
 import com.example.rafiq.auth.service.MfaLoginService;
 import com.example.rafiq.auth.service.PendingMfaChallenge;
+import com.example.rafiq.auth.service.PendingMfaEnrollmentChallenge;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -22,6 +24,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoginController {
 
   private static final int EXPIRATION_DURATION = 5;
+  private static final int ENROLLMENT_EXPIRATION_DURATION = 15;
 
   private final LoginService loginService;
   private final MfaLoginService mfaLoginService;
@@ -63,8 +67,7 @@ public class LoginController {
       // create the session, rotate its ID, and store a five-minute challenge
     } catch (MfaChallengeRequiredException e) {
 
-      HttpSession session = servletRequest.getSession(true);
-      servletRequest.changeSessionId();
+      HttpSession session = startRestrictedChallengeSession(servletRequest);
 
       session.setAttribute(
           PendingMfaChallenge.SESSION_ATTRIBUTE,
@@ -72,9 +75,49 @@ public class LoginController {
               e.getUserId(), Instant.now().plus(Duration.ofMinutes(EXPIRATION_DURATION))));
 
       return ResponseEntity.accepted().body(new LoginChallengeAck("MFA_REQUIRED"));
+    } catch (MfaEnrollmentRequiredException e) {
+
+      /*
+      Create a temporary challenge session.rotate the session ID,clears any existing signed-in identity,
+      and removes old MFA challenges.This prevents an existing authenticated session from carrying over.
+       */
+      HttpSession session = startRestrictedChallengeSession(servletRequest);
+
+      /*
+      Store a time-limited enrollment challenge. PendingMfaEnrollmentChallenge record the admin’s user ID
+      and an expiry time 15 minutes in the future. It proves that the password step succeeded,
+      but it does not authenticate the admin.
+       */
+      session.setAttribute(
+          PendingMfaEnrollmentChallenge.SESSION_ATTRIBUTE,
+          new PendingMfaEnrollmentChallenge(
+              e.getUserId(),
+              Instant.now().plus(Duration.ofMinutes(ENROLLMENT_EXPIRATION_DURATION))));
+
+      // This temporary session allows MFA setup only; it is not an authenticated user session.
+      return ResponseEntity.accepted().body(new LoginChallengeAck("MFA_ENROLLMENT_REQUIRED"));
     }
 
     return establishAuthenticatedSession(account, servletRequest, servletResponse);
+  }
+
+  private HttpSession startRestrictedChallengeSession(HttpServletRequest servletRequest) {
+
+    // get the current session
+    HttpSession session = servletRequest.getSession(true);
+
+    // rotate the session id
+    servletRequest.changeSessionId();
+
+    // A challenge must not inherit a full authentication from an existing browser session.
+    // clear any existing signed-in identity
+    SecurityContextHolder.clearContext();
+    session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+
+    // removes old MFA challenges
+    session.removeAttribute(PendingMfaChallenge.SESSION_ATTRIBUTE);
+    session.removeAttribute(PendingMfaEnrollmentChallenge.SESSION_ATTRIBUTE);
+    return session;
   }
 
   @PostMapping("/login/mfa/verify")

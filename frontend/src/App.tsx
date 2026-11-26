@@ -24,6 +24,7 @@ function AppRoutes() {
     location.pathname === appPaths.login ||
     location.pathname === appPaths.signup ||
     location.pathname === "/login/mfa" ||
+    location.pathname === "/login/mfa/enrollment" ||
     location.pathname.startsWith("/account/security");
 
   return (
@@ -87,6 +88,17 @@ function AppRoutes() {
           />
           <Route
             path="/login/mfa"
+            element={
+              <AuthExperience
+                locale={landing.locale}
+                account={account}
+                sessionStatus={status}
+                onSessionChange={refreshSession}
+              />
+            }
+          />
+          <Route
+            path="/login/mfa/enrollment"
             element={
               <AuthExperience
                 locale={landing.locale}

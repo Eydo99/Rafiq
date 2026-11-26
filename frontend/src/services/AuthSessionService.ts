@@ -21,7 +21,8 @@ export interface RecoveryCodesResponse {
   readonly recoveryCodes: readonly string[];
 }
 
-export type LoginResult = "authenticated" | "mfa-required";
+export type LoginResult =
+  "authenticated" | "mfa-required" | "mfa-enrollment-required";
 
 export class AuthSessionService {
   constructor(private readonly http = new HttpClient(ENV_CONFIG.authBaseUrl)) {}
@@ -36,9 +37,31 @@ export class AuthSessionService {
       { email, password },
       await this.csrfHeaders(),
     );
-    return response && response.status === "MFA_REQUIRED"
-      ? "mfa-required"
-      : "authenticated";
+    if (response?.status === "MFA_REQUIRED") return "mfa-required";
+    if (response?.status === "MFA_ENROLLMENT_REQUIRED") {
+      return "mfa-enrollment-required";
+    }
+    return "authenticated";
+  }
+
+  async startRequiredMfaEnrollment(
+    currentPassword: string,
+  ): Promise<EnrollmentSetup> {
+    return this.http.post<EnrollmentSetup>(
+      "/login/mfa/enrollment/start",
+      { currentPassword },
+      await this.csrfHeaders(),
+    );
+  }
+
+  async confirmRequiredMfaEnrollment(
+    code: string,
+  ): Promise<RecoveryCodesResponse> {
+    return this.http.post<RecoveryCodesResponse>(
+      "/login/mfa/enrollment/confirm",
+      { code },
+      await this.csrfHeaders(),
+    );
   }
 
   async verifyMfa(code: string): Promise<void> {

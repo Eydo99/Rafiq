@@ -70,21 +70,24 @@ public class LoginService {
       throw new InvalidCredentialException();
     }
 
-    // get the totp of the authenticated user
-    var activeFactor =
-        totpRepo
-            .findById(user.getId())
-            .filter(factor -> factor.getStatus() == TotpFactorStatus.ACTIVE);
-
-    // if he has an active totp then throw error
-    if (activeFactor.isPresent()) {
-      throw new MfaChallengeRequiredException(user.getId());
-    }
-
     Set<String> roleCodes =
         user.getRoles().stream()
             .map(RoleEntity::getRoleCode)
             .collect(Collectors.toUnmodifiableSet());
+
+    // Any account with an active TOTP factor must complete MFA after password verification.
+    var activeFactor =
+        totpRepo
+            .findById(user.getId())
+            .filter(factor -> factor.getStatus() == TotpFactorStatus.ACTIVE);
+    if (activeFactor.isPresent()) {
+      throw new MfaChallengeRequiredException(user.getId());
+    }
+
+    // Admins must enroll an authenticator before they can receive a full session.
+    if (roleCodes.contains("ADMIN")) {
+      throw new MfaEnrollmentRequiredException(user.getId());
+    }
 
     return new AuthenticatedAccount(user.getId(), user.getUsername(), roleCodes);
   }
