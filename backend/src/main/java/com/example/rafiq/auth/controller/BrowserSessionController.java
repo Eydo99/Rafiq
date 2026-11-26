@@ -22,9 +22,11 @@ public class BrowserSessionController {
   }
 
   @GetMapping("/session")
-  public ResponseEntity<SessionResponse> session(@AuthenticationPrincipal AuthenticatedAccount account) {
+  public ResponseEntity<SessionResponse> session(
+      @AuthenticationPrincipal AuthenticatedAccount account) {
     if (account == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-    return privateResponse(new SessionResponse(account.getUserId(), account.getUsername(), account.getRoleCodes()));
+    return privateResponse(
+        new SessionResponse(account.userId(), account.username(), account.roleCodes()));
   }
 
   private static <T> ResponseEntity<T> privateResponse(T response) {
@@ -32,5 +34,6 @@ public class BrowserSessionController {
   }
 
   public record CsrfResponse(String headerName, String token) {}
+
   public record SessionResponse(UUID userId, String username, Set<String> roleCodes) {}
 }

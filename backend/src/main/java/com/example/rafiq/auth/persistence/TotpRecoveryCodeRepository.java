@@ -32,4 +32,6 @@ public interface TotpRecoveryCodeRepository extends JpaRepository<TotpRecoveryCo
        where recoveryCode.userId = :userId
       """)
   int deleteAllForUser(@Param("userId") UUID userId);
+
+  boolean existsByUserId(UUID userId);
 }
