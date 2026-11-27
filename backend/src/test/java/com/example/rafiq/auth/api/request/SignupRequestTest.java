@@ -35,8 +35,8 @@ class SignupRequestTest {
   @Test
   void acceptsValidSignupRequest() {
     SignupRequest request = new SignupRequest();
-    request.setEmail("student@example.edu");
-    request.setPassword("a-long-passphrase");
+    request.setEmail("student@gmail.com");
+    request.setPassword("StrongPass1!");
     request.setUsername("Rafiq_2026");
 
     Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
@@ -48,8 +48,8 @@ class SignupRequestTest {
   @Test
   void rejectsInvalidEmail() {
     SignupRequest request = new SignupRequest();
-    request.setEmail("not-an-email");
-    request.setPassword("a-long-passphrase");
+    request.setEmail("student@ahmed.com");
+    request.setPassword("StrongPass1!");
 
     Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
 
@@ -61,17 +61,21 @@ class SignupRequestTest {
 
   // A password shorter than 10 characters produces a violation on password.
   @Test
-  void rejectsPasswordShorterThanTenCharacters() {
+  void rejectsPasswordsThatDoNotMeetTheStrengthPolicy() {
     SignupRequest request = new SignupRequest();
-    request.setEmail("student@example.edu");
-    request.setPassword("short");
+    request.setEmail("student@gmail.com");
+    request.setUsername("student_1");
 
-    Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
+    for (String password :
+        new String[] {"Short1!", "lowercase1!", "UPPERCASE1!", "NoNumber!", "NoSpecial1"}) {
+      request.setPassword(password);
+      Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
 
-    assertFalse(violations.isEmpty());
-    assertTrue(
-        violations.stream()
-            .anyMatch(violation -> violation.getPropertyPath().toString().equals("password")));
+      assertFalse(violations.isEmpty());
+      assertTrue(
+          violations.stream()
+              .anyMatch(violation -> violation.getPropertyPath().toString().equals("password")));
+    }
   }
 
   @Test
@@ -174,8 +178,8 @@ class SignupRequestTest {
 
   private void assertUsernameInvalid(String username) {
     SignupRequest request = new SignupRequest();
-    request.setEmail("student@example.edu");
-    request.setPassword("a-long-passphrase");
+    request.setEmail("student@gmail.com");
+    request.setPassword("StrongPass1!");
     request.setUsername(username);
 
     Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);

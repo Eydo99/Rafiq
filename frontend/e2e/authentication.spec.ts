@@ -70,7 +70,7 @@ test.describe("authentication browser journeys", () => {
     page,
   }) => {
     const suffix = randomSuffix();
-    const email = `e2e_${suffix}@example.test`;
+    const email = `e2e_${suffix}@gmail.com`;
     const username = `e2e_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
@@ -118,7 +118,7 @@ test.describe("authentication browser journeys", () => {
     const password = "E2E-only-Strong-Password-2026!";
     await page.goto("/signup");
     const suffix = randomSuffix();
-    const email = `known_${suffix}@example.test`;
+    const email = `known_${suffix}@gmail.com`;
     await page.getByLabel("University email").fill(email);
     await page.getByLabel("Username").fill(`known_${suffix}`);
     const signupPasswords = page.locator('form.rx-form input[type="password"]');
@@ -128,7 +128,7 @@ test.describe("authentication browser journeys", () => {
     await expect(page.getByRole("status")).toBeVisible();
 
     const errors: string[] = [];
-    for (const candidateEmail of [email, `missing_${suffix}@example.test`]) {
+    for (const candidateEmail of [email, `missing_${suffix}@gmail.com`]) {
       await page.goto("/login");
       await page.getByLabel("Email").fill(candidateEmail);
       await page
@@ -147,7 +147,7 @@ test.describe("authentication browser journeys", () => {
   }) => {
     const response = await request.post("/api/auth/signup", {
       data: {
-        email: `csrf_${randomSuffix()}@example.test`,
+        email: `csrf_${randomSuffix()}@gmail.com`,
         username: `csrf_${randomSuffix()}`,
         password: "E2E-only-Strong-Password-2026!",
       },
@@ -166,7 +166,7 @@ test.describe("authentication browser journeys", () => {
     page,
   }) => {
     const suffix = randomSuffix();
-    const email = `mfa_${suffix}@example.test`;
+    const email = `mfa_${suffix}@gmail.com`;
     const username = `mfa_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
@@ -289,7 +289,7 @@ test.describe("authentication browser journeys", () => {
     page,
   }) => {
     const suffix = randomSuffix();
-    const email = `admin_${suffix}@example.test`;
+    const email = `admin_${suffix}@gmail.com`;
     const username = `admin_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
@@ -367,7 +367,7 @@ test.describe("authentication browser journeys", () => {
     page,
   }) => {
     const suffix = randomSuffix();
-    const email = `replace_${suffix}@example.test`;
+    const email = `replace_${suffix}@gmail.com`;
     const username = `replace_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 

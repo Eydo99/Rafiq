@@ -33,6 +33,19 @@ type SecurityStep =
   | "replace-setup"
   | "disable";
 
+const SUPPORTED_SIGNUP_EMAIL =
+  /^[A-Z0-9.!#$%&'*+/?^_`{|}~-]+@(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|msn\.com|yahoo\.com|icloud\.com|me\.com|protonmail\.com|(?:[A-Z0-9-]+\.)+edu\.eg)$/i;
+const STRONG_SIGNUP_PASSWORD =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,128}$/;
+
+function isSupportedSignupEmail(email: string): boolean {
+  return SUPPORTED_SIGNUP_EMAIL.test(email.trim());
+}
+
+function isStrongSignupPassword(password: string): boolean {
+  return STRONG_SIGNUP_PASSWORD.test(password);
+}
+
 function viewForPath(pathname: string): View {
   if (pathname === "/signup") return "signup";
   if (pathname === "/login/mfa/enrollment") return "admin-enrollment";
@@ -344,6 +357,22 @@ export function AuthExperience({
   async function submitSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (!isSupportedSignupEmail(email)) {
+      setError(
+        "Use Gmail, Outlook, Hotmail, Live, MSN, Yahoo, iCloud, Proton, or a university .edu.eg address.",
+      );
+      return;
+    }
+    if (!isStrongSignupPassword(password)) {
+      setError(
+        "Use 8–128 characters, including a lowercase letter, an uppercase letter, a number, and a special character.",
+      );
+      return;
+    }
+    if (password !== confirmation) {
+      setError("The passwords do not match.");
+      return;
+    }
     clearFeedback();
     setBusy(true);
     try {
@@ -534,20 +563,26 @@ export function AuthExperience({
             {error && <Notice error>{error}</Notice>}
             {message && <Notice>{message}</Notice>}
             <form className="rx-form" onSubmit={submitSignup}>
-              <label className="rx-field">
-                <span>University email</span>
+              <div className="rx-field">
+                <label htmlFor="signup-email">University email</label>
                 <span className="rx-input">
                   <input
+                    id="signup-email"
                     type="email"
                     autoComplete="email"
                     maxLength={254}
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@university.edu"
+                    placeholder="you@gmail.com or you@university.edu.eg"
+                    aria-describedby="signup-email-help"
                   />
                 </span>
-              </label>
+                <small id="signup-email-help">
+                  Use Gmail, Outlook/Hotmail/Live, Yahoo, iCloud, Proton, or a
+                  university address ending in .edu.eg.
+                </small>
+              </div>
               <label className="rx-field">
                 <span>Username</span>
                 <span className="rx-input">
@@ -573,6 +608,10 @@ export function AuthExperience({
                 onChange={setPassword}
                 autoComplete="new-password"
               />
+              <small className="rx-signup-password-hint">
+                8–128 characters; include a lowercase letter, uppercase letter,
+                number, and special character.
+              </small>
               <Password
                 label="Confirm password"
                 value={confirmation}
@@ -584,7 +623,8 @@ export function AuthExperience({
                 disabled={
                   !email ||
                   !username ||
-                  password.length < 10 ||
+                  !isSupportedSignupEmail(email) ||
+                  !isStrongSignupPassword(password) ||
                   password !== confirmation
                 }
               >

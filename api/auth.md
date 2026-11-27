@@ -20,13 +20,13 @@ Request:
 
 ```json
 {
-  "email": "student@example.edu",
-  "password": "at-least-10-characters",
+  "email": "student@cu.edu.eg",
+  "password": "Abcdef1!",
   "username": "student_01"
 }
 ```
 
-Validation: email is required and at most 254 characters; password is 10–128 characters; username is 3–30 ASCII letters, digits, or underscores and must start with a letter. Username matching is case-sensitive.
+Validation: email is required and at most 254 characters. Signup accepts Gmail/Googlemail, Outlook/Hotmail/Live/MSN, Yahoo, iCloud/Me, Proton Mail `.com`, and university addresses ending in `.edu.eg`. Passwords are 8–128 characters and must contain at least one lowercase letter, uppercase letter, number, and special character. Username is 3–30 ASCII letters, digits, or underscores and must start with a letter. Username matching is case-sensitive. These provider restrictions apply to signup; existing account login continues to use its email address.
 
 Success: `200 OK` with a generic acknowledgement, including when the canonical email is already registered, to avoid exposing email registration state.
 

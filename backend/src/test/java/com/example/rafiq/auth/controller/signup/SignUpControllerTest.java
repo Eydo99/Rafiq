@@ -30,8 +30,8 @@ class SignUpControllerTest {
   @Test
   void returnsSameGenericAcknowledgmentForSignupAttempts() {
     SignupRequest request = new SignupRequest();
-    request.setEmail("student@example.edu");
-    request.setPassword("a-long-passphrase");
+    request.setEmail("student@gmail.com");
+    request.setPassword("StrongPass1!");
     request.setUsername("student_1");
 
     ResponseEntity<SignupAck> firstResponse = controller.signup(request);
@@ -44,6 +44,6 @@ class SignUpControllerTest {
     assertEquals(GENERIC_MESSAGE, firstResponse.getBody().message());
     assertEquals(firstResponse.getBody().message(), secondResponse.getBody().message());
     verify(signUpService, org.mockito.Mockito.times(2))
-        .register("student@example.edu", "a-long-passphrase", "student_1");
+        .register("student@gmail.com", "StrongPass1!", "student_1");
   }
 }

@@ -142,11 +142,21 @@ jobs:
       - name: Start frontend
         working-directory: frontend
         run: |
-          nohup npm start -- --host 0.0.0.0 > /tmp/rafiq-frontend.log 2>&1 &
-          for attempt in {1..60}; do
-            if curl --silent --fail http://localhost:3000/login >/dev/null; then exit 0; fi
-            sleep 5
+          nohup env BROWSER=none npm start -- --host 0.0.0.0 > /tmp/rafiq-frontend.log 2>&1 &
+          frontend_pid=$!
+          for attempt in {1..120}; do
+            if ! kill -0 "$frontend_pid" 2>/dev/null; then
+              echo "Frontend process exited before becoming ready. Startup log:"
+              cat /tmp/rafiq-frontend.log
+              exit 1
+            fi
+            if curl --silent --show-error --fail --connect-timeout 1 --max-time 2 http://localhost:3000/login >/dev/null; then
+              echo "Frontend is ready at http://localhost:3000/login"
+              exit 0
+            fi
+            sleep 3
           done
+          echo "Frontend did not become ready within 10 minutes. Startup log:"
           cat /tmp/rafiq-frontend.log
           exit 1
       - name: Run authentication browser tests

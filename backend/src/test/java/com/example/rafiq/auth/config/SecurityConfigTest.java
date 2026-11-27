@@ -36,8 +36,8 @@ class SecurityConfigTest {
                 .content(
                     """
                     {
-                      "email": "student@example.edu",
-                      "password": "a-long-passphrase",
+                      "email": "student@gmail.com",
+                      "password": "StrongPass1!",
                       "username": "student_1"
                     }
                     """))
@@ -53,8 +53,8 @@ class SecurityConfigTest {
                 .content(
                     """
                     {
-                      "email": "student@example.edu",
-                      "password": "a-long-passphrase",
+                      "email": "student@gmail.com",
+                      "password": "StrongPass1!",
                       "username": "student_1"
                     }
                     """))

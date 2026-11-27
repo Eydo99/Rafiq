@@ -10,10 +10,22 @@ public class SignupRequest {
   @NotBlank
   @Email
   @Size(max = 254)
+  @Pattern(
+      regexp =
+          "^[^\\s@]+@(?:gmail\\.com|googlemail\\.com|outlook\\.com|hotmail\\.com|live\\.com|msn\\.com|yahoo\\.com|icloud\\.com|me\\.com|protonmail\\.com|(?:[a-z0-9-]+\\.)+edu\\.eg)$",
+      flags = Pattern.Flag.CASE_INSENSITIVE,
+      message =
+          "Use Gmail, Outlook, Hotmail, Live, MSN, Yahoo, iCloud, Proton, or a university .edu.eg"
+              + " address")
   private String email;
 
   @NotBlank
-  @Size(min = 10, max = 128)
+  @Size(min = 8, max = 128)
+  @Pattern(
+      regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\\s]).+$",
+      message =
+          "Password must include a lowercase letter, an uppercase letter, a number, and a special"
+              + " character")
   private String password;
 
   @NotBlank

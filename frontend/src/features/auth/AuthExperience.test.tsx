@@ -47,18 +47,18 @@ it("shows a generic signup success message after the request succeeds", async ()
   );
 
   fireEvent.change(screen.getByLabelText("University email"), {
-    target: { value: "person@example.test" },
+    target: { value: "person@gmail.com" },
   });
   fireEvent.change(screen.getByPlaceholderText("youssef_r"), {
     target: { value: "person_1" },
   });
   fireEvent.change(screen.getByLabelText("Password", { selector: "input" }), {
-    target: { value: "long-password-value" },
+    target: { value: "StrongPass1!" },
   });
   fireEvent.change(
     screen.getByLabelText("Confirm password", { selector: "input" }),
     {
-      target: { value: "long-password-value" },
+      target: { value: "StrongPass1!" },
     },
   );
   fireEvent.click(screen.getAllByRole("button", { name: "Create account" })[1]);
@@ -67,9 +67,9 @@ it("shows a generic signup success message after the request succeeds", async ()
     "If this address can be registered, the account is ready to use.",
   );
   expect(signup).toHaveBeenCalledWith(
-    "person@example.test",
+    "person@gmail.com",
     "person_1",
-    "long-password-value",
+    "StrongPass1!",
   );
 });
 
