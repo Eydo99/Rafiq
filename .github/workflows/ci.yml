@@ -150,7 +150,8 @@ jobs:
               cat /tmp/rafiq-frontend.log
               exit 1
             fi
-            if curl --silent --show-error --fail --connect-timeout 1 --max-time 2 http://localhost:3000/login >/dev/null; then
+            if curl --silent --show-error --fail --connect-timeout 1 --max-time 2 \
+              --header 'Accept: text/html' http://localhost:3000/login >/dev/null; then
               echo "Frontend is ready at http://localhost:3000/login"
               exit 0
             fi
