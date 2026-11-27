@@ -132,6 +132,15 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
             </Button>
           </>
         )}
+        {signedIn && (
+          <Button
+            secondary
+            className={styles.actionBtn}
+            href="/account/security"
+          >
+            {locale === "ar" ? "الحساب" : "Account"}
+          </Button>
+        )}
         <button
           type="button"
           className={styles.theme}

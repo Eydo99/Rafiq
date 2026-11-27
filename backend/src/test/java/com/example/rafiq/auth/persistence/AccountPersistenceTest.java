@@ -3,7 +3,12 @@ package com.example.rafiq.auth.persistence;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.example.rafiq.auth.config.PasswordEncodingConfig;
-import com.example.rafiq.auth.service.SignupAccountWriter;
+import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
+import com.example.rafiq.auth.persistence.entity.PasswordCredentialEntity;
+import com.example.rafiq.auth.persistence.entity.RoleEntity;
+import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.auth.persistence.repository.PasswordCredentialRepository;
+import com.example.rafiq.auth.service.account.SignupAccountWriter;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;

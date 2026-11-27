@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
 import { AuthSessionService } from "./services/AuthSessionService";
 import { ApiNetworkError } from "./services/HttpClient";
@@ -18,9 +18,18 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
+async function renderApp() {
+  const view = render(<App />);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  return view;
+}
+
 it("hides workspace links before sign-in and keeps account paths", async () => {
   window.history.replaceState(null, "", "/");
-  render(<App />);
+  await renderApp();
   const navigation = screen.getByRole("navigation", {
     name: "Main navigation",
   });
@@ -54,7 +63,7 @@ it("shows workspace navigation on a signed-in Study deep link", async () => {
   const load = jest.spyOn(ResourcesApiService.prototype, "getSheetsAndLabs");
   load.mockResolvedValueOnce({ items: [] });
   window.history.replaceState(null, "", "/resources/?tab=sheets");
-  render(<App />);
+  await renderApp();
   const navigation = screen.getByRole("navigation", {
     name: "Main navigation",
   });
@@ -67,7 +76,15 @@ it("shows workspace navigation on a signed-in Study deep link", async () => {
       .getAllByRole("link")
       .slice(1)
       .map((link) => link.textContent),
-  ).toEqual(["Home", "Dashboard", "Study", "Chat", "Classes", "Communities"]);
+  ).toEqual([
+    "Home",
+    "Dashboard",
+    "Study",
+    "Chat",
+    "Classes",
+    "Communities",
+    "Account",
+  ]);
   expect(within(navigation).queryByRole("link", { name: "Log in" })).toBeNull();
   expect(
     await screen.findByRole("heading", { name: "Sheets & Labs" }),
@@ -77,21 +94,19 @@ it("shows workspace navigation on a signed-in Study deep link", async () => {
 });
 
 it.each([
-  ["/login", "Log in"],
-  ["/signup", "Sign up"],
-  ["/resources-old", "Page not found"],
-])(
-  "routes %s to its own screen inside the shared layout",
-  async (path, title) => {
-    window.history.replaceState(null, "", path);
-    render(<App />);
+  ["/login", "Pick up where you left off.", true],
+  ["/signup", "Make room for better study days.", true],
+  ["/resources-old", "Page not found", false],
+])("routes %s to its expected screen", async (path, title, authPage) => {
+  window.history.replaceState(null, "", path);
+  await renderApp();
 
-    expect(
-      screen.getByRole("navigation", { name: "Main navigation" }),
-    ).toBeVisible();
-    expect(await screen.findByRole("heading", { name: title })).toBeVisible();
-  },
-);
+  expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+  const navigation = screen.queryByRole("navigation", {
+    name: "Main navigation",
+  });
+  expect(navigation === null).toBe(authPage);
+});
 
 it("navigates through pages and resource tabs without remounting the shared navbar", async () => {
   jest
@@ -107,7 +122,7 @@ it("navigates through pages and resource tabs without remounting the shared navb
   jest
     .spyOn(ResourcesApiService.prototype, "getSavedLibrary")
     .mockResolvedValue({ folders: [], items: [] });
-  render(<App />);
+  await renderApp();
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
 
   fireEvent.click(await within(nav).findByRole("link", { name: "Study" }));
@@ -141,7 +156,7 @@ it("refreshes the navbar after sign-in and returns to the requested workspace ro
       session.mockResolvedValue(signedIn);
     });
   window.history.replaceState(null, "", "/classes");
-  render(<App />);
+  await renderApp();
   fireEvent.click(
     await screen.findByRole("link", { name: "Log in to continue" }),
   );
@@ -152,7 +167,7 @@ it("refreshes the navbar after sign-in and returns to the requested workspace ro
   fireEvent.change(screen.getByLabelText("Password"), {
     target: { value: "test-only-password" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Sign in" })[1]);
 
   expect(
     await screen.findByRole("link", { name: "Classes", current: "page" }),
