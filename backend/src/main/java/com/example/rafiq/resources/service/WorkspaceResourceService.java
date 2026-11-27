@@ -1,6 +1,6 @@
 package com.example.rafiq.resources.service;
 
-import com.example.rafiq.auth.service.AuthenticatedAccount;
+import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.resources.api.WorkspaceResourceDtos.*;
 import com.example.rafiq.resources.persistence.SavedResourceStore;
 import com.example.rafiq.resources.persistence.WorkspaceResourceQueries;
@@ -24,7 +24,11 @@ public class WorkspaceResourceService {
   @Transactional(readOnly = true)
   public Overview overview(AuthenticatedAccount student) {
     UUID id = student.getUserId();
-    return new Overview(student.getUsername(), resources.continuing(id), resources.dueSoon(id), resources.activity(id));
+    return new Overview(
+        student.getUsername(),
+        resources.continuing(id),
+        resources.dueSoon(id),
+        resources.activity(id));
   }
 
   public Items<Course> courses(UUID student) {
@@ -40,7 +44,8 @@ public class WorkspaceResourceService {
     return new Items<>(resources.list(student, query, "lecture", courseId, false));
   }
 
-  public Items<Assignment> assignments(UUID student, String query, String kind, UUID courseId, String status) {
+  public Items<Assignment> assignments(
+      UUID student, String query, String kind, UUID courseId, String status) {
     return new Items<>(resources.assignments(student, query, kind, courseId, status));
   }
 
@@ -53,16 +58,23 @@ public class WorkspaceResourceService {
   public Folder createFolder(UUID student, String label) {
     String name = label == null ? "" : label.strip();
     if (name.isEmpty() || name.codePointCount(0, name.length()) > 80) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a folder name up to 80 characters");
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Enter a folder name up to 80 characters");
     }
-    return saved.createFolder(student, name).orElseThrow(
-        () -> new ResponseStatusException(HttpStatus.CONFLICT, "A folder with that name already exists"));
+    return saved
+        .createFolder(student, name)
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A folder with that name already exists"));
   }
 
   @Transactional
   public Bookmark moveBookmark(UUID student, UUID bookmark, UUID folder) {
     if (!saved.move(student, bookmark, folder)) throw bookmarkNotFound();
-    return saved.bookmarks(student, bookmark).stream().findFirst().orElseThrow(this::bookmarkNotFound);
+    return saved.bookmarks(student, bookmark).stream()
+        .findFirst()
+        .orElseThrow(this::bookmarkNotFound);
   }
 
   private ResponseStatusException bookmarkNotFound() {

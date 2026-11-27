@@ -3,7 +3,7 @@ package com.example.rafiq.auth.persistence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.example.rafiq.auth.service.SignupAccountWriter;
+import com.example.rafiq.auth.service.account.SignupAccountWriter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;

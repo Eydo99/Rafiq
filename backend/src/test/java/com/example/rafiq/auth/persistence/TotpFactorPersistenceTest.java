@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
+import com.example.rafiq.auth.persistence.entity.TotpFactorEntity;
+import com.example.rafiq.auth.persistence.model.TotpFactorStatus;
+import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.auth.persistence.repository.TotpFactorRepository;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

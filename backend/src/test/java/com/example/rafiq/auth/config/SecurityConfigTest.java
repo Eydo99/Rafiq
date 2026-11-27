@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.rafiq.auth.controller.SignUpController;
-import com.example.rafiq.auth.service.SignUpService;
+import com.example.rafiq.auth.controller.signup.SignUpController;
+import com.example.rafiq.auth.service.account.SignUpService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;

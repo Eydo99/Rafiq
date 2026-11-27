@@ -1,6 +1,6 @@
 package com.example.rafiq.resources.controller;
 
-import com.example.rafiq.auth.service.AuthenticatedAccount;
+import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.resources.api.WorkspaceResourceDtos.*;
 import com.example.rafiq.resources.service.WorkspaceResourceService;
 import java.util.Set;
@@ -15,7 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/resources")
 public class WorkspaceResourcesController {
-  private static final Set<String> KINDS = Set.of("sheet", "lab", "lecture", "reference", "exam", "past-paper");
+  private static final Set<String> KINDS =
+      Set.of("sheet", "lab", "lecture", "reference", "exam", "past-paper");
   private static final Set<String> ASSIGNMENTS = Set.of("sheet", "lab");
   private static final Set<String> SUBMISSION_STATUSES = Set.of("submitted", "unsubmitted");
   private final WorkspaceResourceService service;
@@ -31,14 +32,16 @@ public class WorkspaceResourcesController {
   }
 
   @GetMapping("/enrolled-courses")
-  public ResponseEntity<Items<Course>> courses(@AuthenticationPrincipal AuthenticatedAccount account) {
+  public ResponseEntity<Items<Course>> courses(
+      @AuthenticationPrincipal AuthenticatedAccount account) {
     return privateResponse(service.courses(studentId(account)));
   }
 
   @GetMapping("/search")
   public ResponseEntity<Search> search(
       @AuthenticationPrincipal AuthenticatedAccount account,
-      @RequestParam(required = false) String q, @RequestParam(required = false) String kind,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String kind,
       @RequestParam(required = false) UUID courseId) {
     UUID student = studentId(account);
     String query = normalizeQuery(q);
@@ -52,16 +55,24 @@ public class WorkspaceResourcesController {
   @GetMapping("/sheets-labs")
   public ResponseEntity<Items<Assignment>> assignments(
       @AuthenticationPrincipal AuthenticatedAccount account,
-      @RequestParam(required = false) String q, @RequestParam(required = false) String kind,
-      @RequestParam(required = false) UUID courseId, @RequestParam(required = false) String submissionStatus) {
-    return privateResponse(service.assignments(studentId(account), normalizeQuery(q),
-        optionalOption(kind, ASSIGNMENTS), courseId, optionalOption(submissionStatus, SUBMISSION_STATUSES)));
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String kind,
+      @RequestParam(required = false) UUID courseId,
+      @RequestParam(required = false) String submissionStatus) {
+    return privateResponse(
+        service.assignments(
+            studentId(account),
+            normalizeQuery(q),
+            optionalOption(kind, ASSIGNMENTS),
+            courseId,
+            optionalOption(submissionStatus, SUBMISSION_STATUSES)));
   }
 
   @GetMapping("/lectures")
   public ResponseEntity<Items<Summary>> lectures(
       @AuthenticationPrincipal AuthenticatedAccount account,
-      @RequestParam(required = false) String q, @RequestParam(required = false) UUID courseId) {
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) UUID courseId) {
     return privateResponse(service.lectures(studentId(account), normalizeQuery(q), courseId));
   }
 
@@ -71,16 +82,20 @@ public class WorkspaceResourcesController {
   }
 
   @PostMapping("/saved/folders")
-  public ResponseEntity<Folder> createFolder(@AuthenticationPrincipal AuthenticatedAccount account,
-      @RequestBody CreateFolder request) {
-    return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore().cachePrivate())
+  public ResponseEntity<Folder> createFolder(
+      @AuthenticationPrincipal AuthenticatedAccount account, @RequestBody CreateFolder request) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .cacheControl(CacheControl.noStore().cachePrivate())
         .body(service.createFolder(studentId(account), request.name()));
   }
 
   @PatchMapping("/saved/{bookmarkId}")
-  public ResponseEntity<Bookmark> move(@AuthenticationPrincipal AuthenticatedAccount account,
-      @PathVariable UUID bookmarkId, @RequestBody MoveBookmark request) {
-    return privateResponse(service.moveBookmark(studentId(account), bookmarkId, request.folderId()));
+  public ResponseEntity<Bookmark> move(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID bookmarkId,
+      @RequestBody MoveBookmark request) {
+    return privateResponse(
+        service.moveBookmark(studentId(account), bookmarkId, request.folderId()));
   }
 
   private static UUID studentId(AuthenticatedAccount account) {
@@ -90,13 +105,15 @@ public class WorkspaceResourcesController {
 
   private static String normalizeQuery(String raw) {
     String query = raw == null ? "" : raw.strip();
-    if (query.length() > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Query is too long");
+    if (query.length() > 200)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Query is too long");
     return query;
   }
 
   private static String optionalOption(String value, Set<String> allowed) {
     if (value == null || value.isBlank()) return null;
-    if (!allowed.contains(value)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid filter value");
+    if (!allowed.contains(value))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid filter value");
     return value;
   }
 
