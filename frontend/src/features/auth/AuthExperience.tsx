@@ -931,6 +931,8 @@ function AccountSecurity(props: {
   const [proof, setProof] = useState("");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [codeFeedback, setCodeFeedback] = useState("");
   const step = props.securityStep;
   const setupReplacement = step === "replace-setup";
   const isAdmin = props.isAdmin;
@@ -938,7 +940,11 @@ function AccountSecurity(props: {
     try {
       await navigator.clipboard.writeText(props.recoveryCodes.join("\n"));
       setCopied(true);
+      setDownloaded(false);
+      setCodeFeedback("Recovery codes copied to clipboard.");
+      props.setError("");
     } catch {
+      setCodeFeedback("");
       props.setError(
         "Clipboard access is unavailable. Select and copy the codes manually.",
       );
@@ -946,14 +952,23 @@ function AccountSecurity(props: {
   }
 
   async function downloadCodes() {
-    const url = URL.createObjectURL(
-      new Blob([props.recoveryCodes.join("\n")], { type: "text/plain" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "rafiq-recovery-codes.txt";
-    link.click();
-    URL.revokeObjectURL(url);
+    try {
+      const url = URL.createObjectURL(
+        new Blob([props.recoveryCodes.join("\n")], { type: "text/plain" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "rafiq-recovery-codes.txt";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setDownloaded(true);
+      setCopied(false);
+      setCodeFeedback("Recovery codes download started.");
+      props.setError("");
+    } catch {
+      setCodeFeedback("");
+      props.setError("Could not start the recovery codes download.");
+    }
   }
 
   async function regen(event: FormEvent<HTMLFormElement>) {
@@ -1315,7 +1330,7 @@ function AccountSecurity(props: {
                   <label className="rx-check">
                     <input
                       type="checkbox"
-                      checked={savedCodes}
+                      checked={props.savedCodes}
                       onChange={(event) =>
                         props.setSavedCodes(event.target.checked)
                       }
@@ -1330,7 +1345,7 @@ function AccountSecurity(props: {
                   disabled={
                     !currentPassword ||
                     !proof ||
-                    (step === "regenerate" && !savedCodes)
+                    (step === "regenerate" && !props.savedCodes)
                   }
                   kind={step === "disable" ? "danger" : "primary"}
                 >
@@ -1372,17 +1387,23 @@ function AccountSecurity(props: {
                     type="button"
                     onClick={() => void saveCodes()}
                   >
-                    {copied ? "Copied" : "Copy codes"}
+                    {copied ? "✓ Copied" : "Copy codes"}
                   </button>
                   <button
                     className="rx-button secondary"
                     type="button"
                     onClick={() => void downloadCodes()}
                   >
-                    Download
+                    {downloaded ? "✓ Download started" : "Download"}
                   </button>
                 </footer>
               </div>
+              {codeFeedback && (
+                <p className="rx-action-feedback" role="status">
+                  <span aria-hidden="true">✓</span>
+                  {codeFeedback}
+                </p>
+              )}
               <label className="rx-check">
                 <input
                   type="checkbox"

@@ -466,15 +466,15 @@
 .rx-field > span:first-child,
 .rx-code > span {
   color: var(--rx-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .rx-field small,
 .rx-code small {
   min-height: 15px;
   color: var(--rx-muted);
-  font-size: 9px;
-  line-height: 15px;
+  font-size: 11px;
+  line-height: 1.45;
 }
 .rx-field.error small {
   color: var(--rx-red);
@@ -548,7 +548,7 @@
   background: var(--rx-teal);
   color: #fff;
   font:
-    700 12px "Reem Kufi",
+    700 13px "Reem Kufi",
     sans-serif;
   transition:
     transform 0.15s,
@@ -560,6 +560,10 @@
 .rx-button:hover:not(:disabled) {
   transform: translate(-4px, -4px);
   box-shadow: 4px 4px 0 var(--rx-ink);
+}
+.rx-public button:active:not(:disabled),
+.rx-app button:active:not(:disabled) {
+  transform: translate(-1px, -1px);
 }
 .rx-button.wide {
   width: 100%;
@@ -910,7 +914,7 @@
   border: 0;
   background: transparent;
   color: var(--rx-muted);
-  font-size: 11px;
+  font-size: 12px;
   text-decoration: none;
 }
 .rx-app-header nav .active {
@@ -932,6 +936,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.rx-app-actions .rx-text-button {
+  min-height: 40px;
+  padding: 8px 10px;
+  align-self: center;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .rx-profile-wrap {
   position: relative;
@@ -1019,7 +1030,7 @@
 .rx-home-hero > div:first-child > span,
 .rx-settings-title > span {
   color: var(--rx-teal);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.14em;
 }
@@ -1258,8 +1269,11 @@
 }
 .rx-settings {
   position: relative;
+  width: min(100%, 1320px);
   min-height: calc(100vh - 122px);
-  padding: 38px clamp(24px, 6vw, 86px);
+  margin-inline: auto;
+  padding: clamp(28px, 4vw, 52px);
+  box-sizing: border-box;
 }
 .rx-settings > * {
   position: relative;
@@ -1270,20 +1284,22 @@
   border: 0;
   background: transparent;
   color: var(--rx-teal);
-  font-size: 10px;
+  font-size: 12px;
 }
 .rx-settings-title {
-  margin: 18px 0 26px;
+  margin: 20px 0 30px;
 }
 .rx-settings-title h1 {
-  margin: 4px 0 6px;
+  margin: 7px 0 9px;
   color: var(--rx-ink);
-  font-size: 35px;
+  font-size: clamp(32px, 3.2vw, 42px);
+  line-height: 1.15;
 }
 .rx-settings-title p {
   margin: 0;
   color: var(--rx-muted);
-  font-size: 12px;
+  font-size: clamp(14px, 1.2vw, 16px);
+  line-height: 1.55;
 }
 .rx-security-hero {
   padding: 24px;
@@ -1337,7 +1353,7 @@
   border: 1px solid var(--rx-line);
   border-radius: 99px;
   color: var(--rx-muted);
-  font-size: 7px;
+  font-size: 10px;
 }
 .rx-status.on {
   border-color: var(--rx-teal);
@@ -1352,8 +1368,8 @@
   max-width: 620px;
   margin: 0;
   color: var(--rx-muted);
-  font-size: 10px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .rx-security-action {
   max-width: 220px;
@@ -1364,8 +1380,8 @@
 }
 .rx-security-action small {
   color: var(--rx-muted);
-  font-size: 7px;
-  line-height: 12px;
+  font-size: 11px;
+  line-height: 1.45;
   text-align: right;
 }
 .rx-locked {
@@ -1376,7 +1392,7 @@
   border: 1px solid var(--rx-teal);
   border-radius: 8px;
   color: var(--rx-teal);
-  font-size: 9px;
+  font-size: 11px;
 }
 .rx-locked .rx-icon {
   width: 15px;
@@ -1428,12 +1444,26 @@
 .rx-security-list p {
   margin: 3px 0 0;
   color: var(--rx-muted);
-  font-size: 9px;
-  line-height: 15px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .rx-unavailable {
   color: var(--rx-muted);
-  font-size: 8px;
+  font-size: 11px;
+}
+.rx-security-session {
+  width: min(100%, 980px);
+  margin-top: 24px;
+  color: var(--rx-ink);
+}
+.rx-security-session b {
+  font-size: 15px;
+}
+.rx-security-session p {
+  margin: 7px 0 0;
+  color: var(--rx-muted);
+  font-size: 14px;
+  line-height: 1.5;
 }
 .rx-flow-page {
   min-height: calc(100vh - 122px);
@@ -1444,8 +1474,8 @@
 }
 .rx-flow-card {
   width: min(100%, 980px);
-  min-height: 620px;
-  margin: auto;
+  min-height: 560px;
+  margin: 0;
   display: grid;
   grid-template-columns: 260px 1fr;
   border: 2px solid var(--rx-ink);
@@ -1464,14 +1494,14 @@
 }
 .rx-flow-card > aside > span {
   margin-top: auto;
-  font-size: 8px;
+  font-size: 10px;
   letter-spacing: 0.13em;
 }
 .rx-flow-card > aside > small {
   margin-top: 14px;
   color: #c9d0dc;
-  font-size: 8px;
-  line-height: 14px;
+  font-size: 11px;
+  line-height: 1.5;
 }
 .rx-flow-lantern {
   position: relative;
@@ -1521,15 +1551,40 @@
 .rx-step-line i.done {
   background: var(--rx-gold);
 }
-.rx-flow-card > section {
-  padding: clamp(30px, 5vw, 55px);
+.rx-flow-card > div {
+  min-width: 0;
+  padding: clamp(28px, 4vw, 48px);
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
+}
+.rx-action-feedback {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--rx-teal) 45%, var(--rx-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--rx-teal) 8%, var(--rx-panel));
+  color: var(--rx-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rx-action-feedback > span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--rx-teal);
+  color: #fff;
+  font-weight: 700;
 }
 .rx-flow-card .rx-heading h1 {
-  font-size: 31px;
-  line-height: 39px;
+  font-size: clamp(28px, 2.6vw, 36px);
+  line-height: 1.2;
 }
 .rx-setup-grid {
   margin-bottom: 20px;
@@ -1555,8 +1610,8 @@
 .rx-qr small {
   display: block;
   margin-top: 7px;
-  font-size: 7px;
-  line-height: 11px;
+  font-size: 10px;
+  line-height: 1.4;
   text-align: center;
 }
 .rx-setup-expired {
@@ -1573,7 +1628,7 @@
 }
 .rx-manual > span {
   color: var(--rx-teal);
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: 0.12em;
 }
 .rx-manual h2 {
@@ -1584,15 +1639,15 @@
 .rx-manual p {
   margin: 0 0 8px;
   color: var(--rx-muted);
-  font-size: 9px;
-  line-height: 15px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 .rx-manual button {
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--rx-teal);
-  font-size: 9px;
+  font-size: 12px;
   text-decoration: underline;
 }
 .rx-manual code {
@@ -1602,7 +1657,7 @@
   border: 1px dashed var(--rx-line);
   background: var(--rx-soft);
   color: var(--rx-ink);
-  font-size: 9px;
+  font-size: 12px;
 }
 .rx-code-form {
   padding-top: 17px;
@@ -1622,12 +1677,12 @@
 }
 .rx-codes header span {
   font:
-    700 10px "Reem Kufi",
+    700 12px "Reem Kufi",
     sans-serif;
 }
 .rx-codes header small {
   color: var(--rx-red);
-  font-size: 8px;
+  font-size: 10px;
 }
 .rx-codes > div {
   padding: 16px;
@@ -1637,7 +1692,7 @@
 }
 .rx-codes code {
   color: var(--rx-ink);
-  font: 600 10px monospace;
+  font: 600 12px monospace;
 }
 .rx-codes footer {
   padding: 11px 15px;
@@ -1651,8 +1706,8 @@
   align-items: flex-start;
   gap: 9px;
   color: var(--rx-muted);
-  font-size: 9px;
-  line-height: 15px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .rx-check input {
   width: 17px;
@@ -1668,7 +1723,7 @@
 }
 .rx-text-button {
   align-self: flex-start;
-  font-size: 9px;
+  font-size: 12px;
 }
 .rx-providers .rx-button {
   margin-top: 8px;
@@ -1877,7 +1932,7 @@
   .rx-flow-card > aside > small {
     display: none;
   }
-  .rx-flow-card > section {
+  .rx-flow-card > div {
     padding: 30px 22px;
   }
 }
@@ -1960,7 +2015,7 @@
   .rx-codes footer {
     flex-direction: column;
   }
-  .rx-flow-card > section {
+  .rx-flow-card > div {
     padding: 26px 18px;
   }
   .rx-flow-card .rx-heading h1 {
