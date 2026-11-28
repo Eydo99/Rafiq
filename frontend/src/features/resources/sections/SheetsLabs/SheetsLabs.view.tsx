@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { AppLink } from "../../../../routing/AppLink";
+import { PdfViewerLink } from "../../PdfViewerLink";
 import { sanitizeHref } from "../../../../config/security.util";
 import type {
   SheetLabDto,
@@ -33,14 +34,16 @@ function AssignmentLink({
   href,
   action,
   label,
+  documentTitle,
 }: {
   href: string;
   action: "open" | "submit";
   label?: string | null;
+  documentTitle?: string;
 }) {
   const customLabel = label?.trim();
-  return (
-    <AppLink className={styles.action} data-action={action} href={href}>
+  const content = (
+    <>
       <svg
         aria-hidden="true"
         width="16"
@@ -61,6 +64,23 @@ function AssignmentLink({
         )}
       </svg>
       {customLabel || (action === "open" ? "Open" : "Submit")}
+    </>
+  );
+  if (action === "open") {
+    return (
+      <PdfViewerLink
+        className={styles.action}
+        data-action={action}
+        href={href}
+        documentTitle={documentTitle}
+      >
+        {content}
+      </PdfViewerLink>
+    );
+  }
+  return (
+    <AppLink className={styles.action} data-action={action} href={href}>
+      {content}
     </AppLink>
   );
 }
@@ -99,7 +119,11 @@ function SheetLabRow({ item }: { item: SheetLabDto }) {
       </dl>
       <div className={styles.links}>
         {resourceUrl && resourceUrl !== "#" ? (
-          <AssignmentLink href={resourceUrl} action="open" />
+          <AssignmentLink
+            href={resourceUrl}
+            action="open"
+            documentTitle={item.title}
+          />
         ) : (
           <span>No resource link provided</span>
         )}
