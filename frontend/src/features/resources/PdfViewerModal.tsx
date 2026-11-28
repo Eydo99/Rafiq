@@ -43,7 +43,14 @@ interface SlotProps {
  * visible area; far-away pages are empty boxes of the right size, so large
  * PDFs stay light on memory.
  */
-function PageSlot({ pageNumber, width, aspect, root, register, onAspect }: SlotProps) {
+function PageSlot({
+  pageNumber,
+  width,
+  aspect,
+  root,
+  register,
+  onAspect,
+}: SlotProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(pageNumber <= 2);
 
@@ -276,7 +283,12 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
           <h2 className={styles.title}>{title}</h2>
 
           <div className={styles.controls}>
-            <button type="button" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Previous page">
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page <= 1}
+              aria-label="Previous page"
+            >
               ‹
             </button>
             <span className={styles.pageInfo} aria-live="polite">
@@ -298,15 +310,30 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
               />{" "}
               of {numPages || "—"}
             </span>
-            <button type="button" onClick={() => goTo(page + 1)} disabled={page >= numPages} aria-label="Next page">
+            <button
+              type="button"
+              onClick={() => goTo(page + 1)}
+              disabled={page >= numPages}
+              aria-label="Next page"
+            >
               ›
             </button>
 
-            <button type="button" onClick={() => zoomBy(-ZOOM_STEP)} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">
+            <button
+              type="button"
+              onClick={() => zoomBy(-ZOOM_STEP)}
+              disabled={zoom <= MIN_ZOOM}
+              aria-label="Zoom out"
+            >
               −
             </button>
             <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
-            <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">
+            <button
+              type="button"
+              onClick={() => zoomBy(ZOOM_STEP)}
+              disabled={zoom >= MAX_ZOOM}
+              aria-label="Zoom in"
+            >
               +
             </button>
 
@@ -316,7 +343,17 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
               aria-label={expanded ? "Exit full screen" : "Full screen"}
               aria-pressed={expanded}
             >
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 {expanded ? (
                   <path d="M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5" />
                 ) : (
@@ -325,10 +362,20 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
               </svg>
             </button>
 
-            <a className={styles.link} href={url} target="_blank" rel="noopener noreferrer">
+            <a
+              className={styles.link}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Open in new tab
             </a>
-            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close viewer">
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close viewer"
+            >
               ✕
             </button>
           </div>
@@ -354,7 +401,11 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
               file={url}
               options={DOCUMENT_OPTIONS}
               className={styles.pages}
-              loading={<p role="status" className={styles.message}>Loading document…</p>}
+              loading={
+                <p role="status" className={styles.message}>
+                  Loading document…
+                </p>
+              }
               error={null}
               onLoadSuccess={({ numPages: total }) => {
                 setNumPages(total);

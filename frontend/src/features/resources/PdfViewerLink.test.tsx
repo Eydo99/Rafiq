@@ -5,7 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { PdfViewerLink } from "./PdfViewerLink";
 
 jest.mock("./PdfViewerModal", () => ({
-  PdfViewerModal: ({ title, onClose }: { title: string; onClose: () => void }) => (
+  PdfViewerModal: ({
+    title,
+    onClose,
+  }: {
+    title: string;
+    onClose: () => void;
+  }) => (
     <div role="dialog" aria-label={title}>
       <button onClick={onClose}>close</button>
     </div>
@@ -14,7 +20,9 @@ jest.mock("./PdfViewerModal", () => ({
 
 function setup(href: string) {
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <PdfViewerLink href={href} documentTitle="Week 1">
         Open
       </PdfViewerLink>
@@ -26,7 +34,9 @@ describe("PdfViewerLink", () => {
   it("opens the viewer for a same-origin PDF", async () => {
     setup("/files/week1.pdf");
     userEvent.click(screen.getByRole("link", { name: "Open" }));
-    expect(await screen.findByRole("dialog", { name: "Week 1" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Week 1" }),
+    ).toBeInTheDocument();
     userEvent.click(screen.getByText("close"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

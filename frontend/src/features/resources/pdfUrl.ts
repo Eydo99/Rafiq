@@ -11,7 +11,9 @@ export function isPdfUrl(href: string): boolean {
 /** True for app-relative paths and URLs on the same origin as the app. */
 export function isSameOrigin(href: string): boolean {
   try {
-    return new URL(href, window.location.origin).origin === window.location.origin;
+    return (
+      new URL(href, window.location.origin).origin === window.location.origin
+    );
   } catch {
     return false;
   }
