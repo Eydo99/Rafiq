@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useLocation } from "react-router-dom";
-import { AppLink } from "../../../../routing/AppLink";
+import { PdfViewerLink } from "../../PdfViewerLink";
 import { sanitizeHref } from "../../../../config/security.util";
 import type { ResourceSearchFilters } from "../../../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../../../services/ResourcesApiService";
@@ -48,15 +48,16 @@ export function StudyRoom({ service, filters, onClear }: Props) {
               return (
                 <li key={item.id}>
                   {href !== "#" ? (
-                    <AppLink
+                    <PdfViewerLink
                       href={href}
+                      documentTitle={item.title}
                       aria-current={selected === item.id ? "true" : undefined}
                     >
                       <strong>{item.title}</strong>
                       <small>
                         {item.courseName} · {resourceKindLabels[item.kind]}
                       </small>
-                    </AppLink>
+                    </PdfViewerLink>
                   ) : (
                     <p>
                       {item.title} · {item.courseName} ·{" "}
