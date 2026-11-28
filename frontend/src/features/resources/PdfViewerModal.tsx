@@ -1,0 +1,434 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
+import { Document, Page, pdfjs } from "react-pdf";
+import "react-pdf/dist/Page/AnnotationLayer.css";
+import "react-pdf/dist/Page/TextLayer.css";
+import styles from "./PdfViewerModal.module.css";
+
+// Worker file is copied into /public by the "copy-pdf-worker" npm script.
+pdfjs.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL}/pdf.worker.min.js`;
+
+// Defined once: react-pdf reloads the document if this object changes.
+const DOCUMENT_OPTIONS = { withCredentials: true } as const;
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
+const ZOOM_STEP = 0.25;
+const PAGE_GAP_TOP = 8;
+
+interface Props {
+  readonly url: string;
+  readonly title: string;
+  readonly onClose: () => void;
+}
+
+interface SlotProps {
+  readonly pageNumber: number;
+  readonly width: number;
+  readonly aspect: number;
+  readonly root: RefObject<HTMLDivElement | null>;
+  readonly register: (page: number, element: HTMLDivElement | null) => void;
+  readonly onAspect: (aspect: number) => void;
+}
+
+/**
+ * One page of the continuous scroll. A page is only drawn while it is near the
+ * visible area; far-away pages are empty boxes of the right size, so large
+ * PDFs stay light on memory.
+ */
+function PageSlot({
+  pageNumber,
+  width,
+  aspect,
+  root,
+  register,
+  onAspect,
+}: SlotProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(pageNumber <= 2);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    register(pageNumber, element);
+    let observer: IntersectionObserver | undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+    } else {
+      observer = new IntersectionObserver(
+        ([entry]) => setNear(entry.isIntersecting),
+        { root: root.current, rootMargin: "900px 0px" },
+      );
+      observer.observe(element);
+    }
+    return () => {
+      observer?.disconnect();
+      register(pageNumber, null);
+    };
+  }, [pageNumber, register, root]);
+
+  return (
+    <div
+      ref={ref}
+      className={styles.slot}
+      style={{ minHeight: Math.round(width * aspect) }}
+      data-page={pageNumber}
+    >
+      {near && (
+        <Page
+          pageNumber={pageNumber}
+          width={width}
+          onLoadSuccess={(p) => onAspect(p.originalHeight / p.originalWidth)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function PdfViewerModal({ url, title, onClose }: Props) {
+  const [numPages, setNumPages] = useState(0);
+  const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [failed, setFailed] = useState(false);
+  const [width, setWidth] = useState(800);
+  const [aspect, setAspect] = useState(1.414);
+  const [expanded, setExpanded] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const slots = useRef(new Map<number, HTMLDivElement>());
+  const keepPage = useRef<number | null>(null);
+  const frame = useRef(0);
+
+  // Focus management + scroll lock; leave fullscreen when the viewer closes.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      previous?.focus?.();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  // Keep our "expanded" state in step when the browser leaves fullscreen (Esc).
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setExpanded(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  // Fit pages to the available width.
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.max(240, el.clientWidth - 48));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const pageWidth = Math.round(width * zoom);
+
+  const register = useCallback((n: number, element: HTMLDivElement | null) => {
+    if (element) slots.current.set(n, element);
+    else slots.current.delete(n);
+  }, []);
+
+  const scrollToPage = useCallback(
+    (n: number, behavior: ScrollBehavior = "smooth") => {
+      const body = bodyRef.current;
+      const slot = slots.current.get(n);
+      if (!body || !slot) return;
+      body.scrollTo({ top: slot.offsetTop - PAGE_GAP_TOP, behavior });
+    },
+    [],
+  );
+
+  const goTo = (n: number) => {
+    if (numPages < 1) return;
+    const next = Math.min(Math.max(n, 1), numPages);
+    setPage(next);
+    scrollToPage(next);
+  };
+
+  // Work out which page is in view while scrolling.
+  const updateCurrentPage = useCallback(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    let current = 1;
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+      current = Math.max(slots.current.size ? numPages : 1, 1);
+    } else {
+      const probe = body.scrollTop + body.clientHeight * 0.35;
+      for (let n = 1; n <= numPages; n += 1) {
+        const slot = slots.current.get(n);
+        if (!slot) break;
+        if (slot.offsetTop <= probe) current = n;
+        else break;
+      }
+    }
+    setPage(current);
+  }, [numPages]);
+
+  const handleScroll = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(updateCurrentPage);
+  };
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // After zooming, stay on the same page.
+  useEffect(() => {
+    if (keepPage.current !== null) {
+      scrollToPage(keepPage.current, "auto");
+      keepPage.current = null;
+    }
+  }, [zoom, scrollToPage]);
+
+  const zoomBy = (delta: number) => {
+    keepPage.current = page;
+    setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z + delta)));
+  };
+
+  async function toggleFullscreen() {
+    if (expanded) {
+      setExpanded(false);
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          /* already left */
+        }
+      }
+      return;
+    }
+    // Always fill the window; also ask the browser for real fullscreen
+    // (not available on every device, e.g. iPhone).
+    setExpanded(true);
+    try {
+      await dialogRef.current?.requestFullscreen?.();
+    } catch {
+      /* stay in the expanded window */
+    }
+  }
+
+  function commitDraft() {
+    if (draft !== null) {
+      const n = Number(draft);
+      if (Number.isFinite(n) && n >= 1) goTo(Math.round(n));
+    }
+    setDraft(null);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key === "Tab") {
+      // Keep focus inside the dialog.
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), a[href], input",
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (event.target instanceof HTMLInputElement) return;
+    if (event.key === "ArrowLeft") goTo(page - 1);
+    if (event.key === "ArrowRight") goTo(page + 1);
+  }
+
+  return createPortal(
+    <div
+      className={styles.backdrop}
+      data-expanded={expanded}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={styles.dialog}
+        data-expanded={expanded}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onKeyDown={handleKeyDown}
+      >
+        <header className={styles.toolbar}>
+          <h2 className={styles.title}>{title}</h2>
+
+          <div className={styles.controls}>
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page <= 1}
+              aria-label="Previous page"
+            >
+              ‹
+            </button>
+            <span className={styles.pageInfo} aria-live="polite">
+              Page{" "}
+              <input
+                type="number"
+                min={1}
+                max={Math.max(numPages, 1)}
+                value={draft ?? String(page)}
+                aria-label="Page number"
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={commitDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitDraft();
+                  }
+                }}
+              />{" "}
+              of {numPages || "—"}
+            </span>
+            <button
+              type="button"
+              onClick={() => goTo(page + 1)}
+              disabled={page >= numPages}
+              aria-label="Next page"
+            >
+              ›
+            </button>
+
+            <button
+              type="button"
+              onClick={() => zoomBy(-ZOOM_STEP)}
+              disabled={zoom <= MIN_ZOOM}
+              aria-label="Zoom out"
+            >
+              −
+            </button>
+            <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              onClick={() => zoomBy(ZOOM_STEP)}
+              disabled={zoom >= MAX_ZOOM}
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={expanded ? "Exit full screen" : "Full screen"}
+              aria-pressed={expanded}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                {expanded ? (
+                  <path d="M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5" />
+                ) : (
+                  <path d="M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5" />
+                )}
+              </svg>
+            </button>
+
+            <a
+              className={styles.link}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open in new tab
+            </a>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close viewer"
+            >
+              ✕
+            </button>
+          </div>
+        </header>
+
+        <div
+          ref={bodyRef}
+          className={`${styles.body} themed-scrollbar`}
+          tabIndex={0}
+          aria-label="Document pages"
+          onScroll={handleScroll}
+        >
+          {failed ? (
+            <p role="alert" className={styles.message}>
+              This file couldn’t be shown here.{" "}
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                Open it in a new tab
+              </a>
+              .
+            </p>
+          ) : (
+            <Document
+              file={url}
+              options={DOCUMENT_OPTIONS}
+              className={styles.pages}
+              loading={
+                <p role="status" className={styles.message}>
+                  Loading document…
+                </p>
+              }
+              error={null}
+              onLoadSuccess={({ numPages: total }) => {
+                setNumPages(total);
+                setPage(1);
+              }}
+              onLoadError={() => setFailed(true)}
+            >
+              {Array.from({ length: numPages }, (_, index) => (
+                <PageSlot
+                  key={index + 1}
+                  pageNumber={index + 1}
+                  width={pageWidth}
+                  aspect={aspect}
+                  root={bodyRef}
+                  register={register}
+                  onAspect={setAspect}
+                />
+              ))}
+            </Document>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
