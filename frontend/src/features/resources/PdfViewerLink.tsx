@@ -20,7 +20,7 @@ type Props = ComponentPropsWithoutRef<"a"> & {
 };
 
 /**
- * Drop-in replacement for AppLink. For same-origin PDFs a plain left-click
+ * Drop-in replacement for AppLink. For supported documents a plain left-click
  * opens the in-app viewer; everything else (other URLs, ctrl/cmd/middle
  * click, "open in new tab") behaves exactly like AppLink.
  */
