@@ -28,10 +28,16 @@ describe("pdfUrl", () => {
   });
 
   it("recognises Google Drive and Docs links", () => {
-    expect(isGoogleFileUrl("https://drive.google.com/file/d/abc/view")).toBe(true);
-    expect(isGoogleFileUrl("https://docs.google.com/document/d/abc/edit")).toBe(true);
+    expect(isGoogleFileUrl("https://drive.google.com/file/d/abc/view")).toBe(
+      true,
+    );
+    expect(isGoogleFileUrl("https://docs.google.com/document/d/abc/edit")).toBe(
+      true,
+    );
     expect(isGoogleFileUrl("http://drive.google.com/file/d/abc")).toBe(false);
-    expect(isGoogleFileUrl("https://evil.example/drive.google.com")).toBe(false);
+    expect(isGoogleFileUrl("https://evil.example/drive.google.com")).toBe(
+      false,
+    );
     expect(isGoogleFileUrl("not a url")).toBe(false);
   });
 
