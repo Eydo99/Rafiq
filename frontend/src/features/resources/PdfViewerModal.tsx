@@ -25,6 +25,8 @@ const PAGE_GAP_TOP = 8;
 
 interface Props {
   readonly url: string;
+  /** Link for "Open in new tab" and the error fallback; defaults to url. */
+  readonly openHref?: string;
   readonly title: string;
   readonly onClose: () => void;
 }
@@ -92,7 +94,7 @@ function PageSlot({
   );
 }
 
-export function PdfViewerModal({ url, title, onClose }: Props) {
+export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
   const [numPages, setNumPages] = useState(0);
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<string | null>(null);
@@ -364,7 +366,7 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
 
             <a
               className={styles.link}
-              href={url}
+              href={openHref ?? url}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -391,7 +393,11 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
           {failed ? (
             <p role="alert" className={styles.message}>
               This file couldn’t be shown here.{" "}
-              <a href={url} target="_blank" rel="noopener noreferrer">
+              <a
+                href={openHref ?? url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Open it in a new tab
               </a>
               .

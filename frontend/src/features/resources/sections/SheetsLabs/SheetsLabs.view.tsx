@@ -35,11 +35,13 @@ function AssignmentLink({
   action,
   label,
   documentTitle,
+  resourceId,
 }: {
   href: string;
   action: "open" | "submit";
   label?: string | null;
   documentTitle?: string;
+  resourceId?: string;
 }) {
   const customLabel = label?.trim();
   const content = (
@@ -73,6 +75,7 @@ function AssignmentLink({
         data-action={action}
         href={href}
         documentTitle={documentTitle}
+        resourceId={resourceId}
       >
         {content}
       </PdfViewerLink>
@@ -123,6 +126,7 @@ function SheetLabRow({ item }: { item: SheetLabDto }) {
             href={resourceUrl}
             action="open"
             documentTitle={item.title}
+            resourceId={item.id}
           />
         ) : (
           <span>No resource link provided</span>
