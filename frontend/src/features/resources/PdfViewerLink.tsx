@@ -6,7 +6,7 @@ import {
   type MouseEvent,
 } from "react";
 import { AppLink } from "../../routing/AppLink";
-import { canPreviewInApp } from "./pdfUrl";
+import { resolvePreviewUrl } from "./pdfUrl";
 
 // Lazy so react-pdf / pdf.js are only downloaded when someone opens a PDF
 // (also keeps them out of every other test and page).
@@ -17,6 +17,8 @@ const PdfViewerModal = lazy(() =>
 type Props = ComponentPropsWithoutRef<"a"> & {
   readonly href: string;
   readonly documentTitle?: string;
+  /** Needed to open Google Drive / Docs links through the backend. */
+  readonly resourceId?: string;
 };
 
 /**
@@ -27,15 +29,17 @@ type Props = ComponentPropsWithoutRef<"a"> & {
 export function PdfViewerLink({
   href,
   documentTitle,
+  resourceId,
   children,
   onClick,
   ...props
 }: Props) {
   const [open, setOpen] = useState(false);
+  const previewUrl = resolvePreviewUrl(href, resourceId);
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
-    if (event.defaultPrevented || !canPreviewInApp(href)) return;
+    if (event.defaultPrevented || !previewUrl) return;
     if (
       event.button !== 0 ||
       event.metaKey ||
@@ -54,10 +58,11 @@ export function PdfViewerLink({
       <AppLink href={href} onClick={handleClick} {...props}>
         {children}
       </AppLink>
-      {open && (
+      {open && previewUrl && (
         <Suspense fallback={null}>
           <PdfViewerModal
-            url={href}
+            url={previewUrl}
+            openHref={href}
             title={documentTitle ?? "Document"}
             onClose={() => setOpen(false)}
           />

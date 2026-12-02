@@ -51,6 +51,7 @@ export function StudyRoom({ service, filters, onClear }: Props) {
                     <PdfViewerLink
                       href={href}
                       documentTitle={item.title}
+                      resourceId={item.id}
                       aria-current={selected === item.id ? "true" : undefined}
                     >
                       <strong>{item.title}</strong>
