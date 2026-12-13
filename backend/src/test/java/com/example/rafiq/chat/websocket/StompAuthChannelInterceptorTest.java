@@ -45,9 +45,14 @@ class StompAuthChannelInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new StompAuthChannelInterceptor(
+        var authService = new StompAuthorizationService(
                 currentUserProvider, classMembershipChecker, chatRoomRepository);
+        interceptor = new StompAuthChannelInterceptor(
+                authService,
+                new StompDestinationParser(),
+                new StompSessionSubscriptionTracker());
     }
+
 
     // --- Scenario 1: Valid token connects ---
     @Test
