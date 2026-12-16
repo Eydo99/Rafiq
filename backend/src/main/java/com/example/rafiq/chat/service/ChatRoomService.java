@@ -8,126 +8,136 @@ import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
+import com.example.rafiq.chat.repository.ChatReadStateRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-import java.util.UUID;
-
 @Service
 public class ChatRoomService {
 
-    private final ChatRoomRepository chatRoomRepository;
-    private final ChatMessageRepository chatMessageRepository;
-    private final ClassMembershipChecker classMembershipChecker;
-    private final CurrentUserProvider currentUserProvider;
+  private final ChatRoomRepository chatRoomRepository;
+  private final ChatMessageRepository chatMessageRepository;
+  private final ChatReadStateRepository chatReadStateRepository;
+  private final ClassMembershipChecker classMembershipChecker;
+  private final CurrentUserProvider currentUserProvider;
 
-    public ChatRoomService(
-            ChatRoomRepository chatRoomRepository,
-            ChatMessageRepository chatMessageRepository,
-            ClassMembershipChecker classMembershipChecker,
-            CurrentUserProvider currentUserProvider) {
-        this.chatRoomRepository = chatRoomRepository;
-        this.chatMessageRepository = chatMessageRepository;
-        this.classMembershipChecker = classMembershipChecker;
-        this.currentUserProvider = currentUserProvider;
+  public ChatRoomService(
+      ChatRoomRepository chatRoomRepository,
+      ChatMessageRepository chatMessageRepository,
+      ChatReadStateRepository chatReadStateRepository,
+      ClassMembershipChecker classMembershipChecker,
+      CurrentUserProvider currentUserProvider) {
+    this.chatRoomRepository = chatRoomRepository;
+    this.chatMessageRepository = chatMessageRepository;
+    this.chatReadStateRepository = chatReadStateRepository;
+    this.classMembershipChecker = classMembershipChecker;
+    this.currentUserProvider = currentUserProvider;
+  }
+
+  @Transactional
+  public ChatRoomEntity getOrCreateGeneralRoom(UUID classId) {
+    if (classId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Class ID is required");
     }
 
-    @Transactional
-    public ChatRoomEntity getOrCreateGeneralRoom(UUID classId) {
-        if (classId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Class ID is required");
-        }
+    UUID userId = currentUserProvider.getCurrentUserId();
+    requireMembership(classId, userId);
 
-        UUID userId = currentUserProvider.getCurrentUserId();
-        requireMembership(classId, userId);
+    return ensureRoom(classId, ChatRoomType.GENERAL, null);
+  }
 
-        return ensureRoom(classId, ChatRoomType.GENERAL, null);
+  /**
+   * Lists every chat room for a class, creating any missing standard rooms first. Room creation is
+   * idempotent for repeated requests because each room is looked up by its unique
+   * class/type/subject identity before it is saved.
+   */
+  @Transactional
+  public List<ChatRoomEntity> listRooms(UUID classId) {
+    if (classId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Class ID is required");
     }
 
-    /**
-     * Lists every chat room for a class, creating any missing standard rooms first.
-     * Room creation is idempotent for repeated requests because each room is looked up by its
-     * unique class/type/subject identity before it is saved.
-     */
-    @Transactional
-    public List<ChatRoomEntity> listRooms(UUID classId) {
-        if (classId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Class ID is required");
-        }
+    UUID userId = currentUserProvider.getCurrentUserId();
+    requireMembership(classId, userId);
 
-        UUID userId = currentUserProvider.getCurrentUserId();
-        requireMembership(classId, userId);
+    ensureRoom(classId, ChatRoomType.GENERAL, null);
+    ensureRoom(classId, ChatRoomType.ANNOUNCEMENTS, null);
+    classMembershipChecker.getSubjectIds(classId).stream()
+        .distinct()
+        .forEach(subjectId -> ensureRoom(classId, ChatRoomType.SUBJECT, subjectId));
 
-        ensureRoom(classId, ChatRoomType.GENERAL, null);
-        ensureRoom(classId, ChatRoomType.ANNOUNCEMENTS, null);
-        classMembershipChecker.getSubjectIds(classId).stream()
-                .distinct()
-                .forEach(subjectId -> ensureRoom(classId, ChatRoomType.SUBJECT, subjectId));
+    List<ChatRoomEntity> rooms = chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
+    rooms.forEach(room -> chatReadStateRepository.initializeIfAbsent(room.getId(), userId));
+    return rooms;
+  }
 
-        return chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
+  @Transactional
+  public void lockRoom(UUID roomId) {
+    changeRoomLock(roomId, true);
+  }
+
+  @Transactional
+  public void unlockRoom(UUID roomId) {
+    changeRoomLock(roomId, false);
+  }
+
+  private void changeRoomLock(UUID roomId, boolean locked) {
+    if (roomId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
     }
 
-    @Transactional
-    public void lockRoom(UUID roomId) {
-        changeRoomLock(roomId, true);
+    ChatRoomEntity room =
+        chatRoomRepository
+            .findById(roomId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat room was not found"));
+
+    UUID userId = currentUserProvider.getCurrentUserId();
+    ClassRole role =
+        classMembershipChecker
+            .getRole(room.getClassId(), userId)
+            .orElseThrow(
+                () ->
+                    new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Only class leaders and moderators can change room locks"));
+    if (role != ClassRole.LEADER && role != ClassRole.MODERATOR) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Only class leaders and moderators can change room locks");
     }
 
-    @Transactional
-    public void unlockRoom(UUID roomId) {
-        changeRoomLock(roomId, false);
+    if (room.isLocked() == locked) {
+      return;
     }
 
-    private void changeRoomLock(UUID roomId, boolean locked) {
-        if (roomId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
-        }
+    room.setLocked(locked);
+    chatRoomRepository.save(room);
+    String body = locked ? "A moderator locked this room" : "A moderator unlocked this room";
+    chatMessageRepository.save(
+        new ChatMessageEntity(room.getId(), userId, ChatMessageKind.SYSTEM, body, null, null));
+  }
 
-        ChatRoomEntity room = chatRoomRepository.findById(roomId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Chat room was not found"));
-
-        UUID userId = currentUserProvider.getCurrentUserId();
-        ClassRole role = classMembershipChecker.getRole(room.getClassId(), userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.FORBIDDEN, "Only class leaders and moderators can change room locks"));
-        if (role != ClassRole.LEADER && role != ClassRole.MODERATOR) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only class leaders and moderators can change room locks");
-        }
-
-        if (room.isLocked() == locked) {
-            return;
-        }
-
-        room.setLocked(locked);
-        chatRoomRepository.save(room);
-        String body = locked
-                ? "A moderator locked this room"
-                : "A moderator unlocked this room";
-        chatMessageRepository.save(new ChatMessageEntity(
-                room.getId(), userId, ChatMessageKind.SYSTEM, body, null, null));
+  private ChatRoomEntity ensureRoom(UUID classId, ChatRoomType roomType, UUID subjectId) {
+    if (subjectId == null) {
+      return chatRoomRepository
+          .findByClassIdAndRoomTypeAndSubjectIdIsNull(classId, roomType)
+          .orElseGet(() -> chatRoomRepository.save(new ChatRoomEntity(classId, null, roomType)));
     }
 
-    private ChatRoomEntity ensureRoom(UUID classId, ChatRoomType roomType, UUID subjectId) {
-        if (subjectId == null) {
-            return chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(classId, roomType)
-                    .orElseGet(() -> chatRoomRepository.save(
-                            new ChatRoomEntity(classId, null, roomType)));
-        }
+    return chatRoomRepository
+        .findByClassIdAndRoomTypeAndSubjectId(classId, roomType, subjectId)
+        .orElseGet(() -> chatRoomRepository.save(new ChatRoomEntity(classId, subjectId, roomType)));
+  }
 
-        return chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(classId, roomType, subjectId)
-                .orElseGet(() -> chatRoomRepository.save(
-                        new ChatRoomEntity(classId, subjectId, roomType)));
+  private void requireMembership(UUID classId, UUID userId) {
+    if (!classMembershipChecker.isMember(classId, userId)) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You must be a class member to access chat");
     }
-
-    private void requireMembership(UUID classId, UUID userId) {
-        if (!classMembershipChecker.isMember(classId, userId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You must be a class member to access chat");
-        }
-    }
+  }
 }
