@@ -17,16 +17,15 @@ public record ChatRoomResponse(
         boolean isMuted,
         Instant createdAt) {
 
-    public static ChatRoomResponse from(ChatRoomEntity room) {
-        // Read-state persistence is not implemented yet, so these contract fields start at defaults
+    public static ChatRoomResponse from(ChatRoomEntity room, int unreadCount, boolean muted) {
         return new ChatRoomResponse(
                 room.getId(),
                 room.getClassId(),
                 room.getSubjectId(),
                 room.getRoomType(),
                 room.isLocked(),
-                0,
-                false,
+                unreadCount,
+                muted,
                 room.getCreatedAt());
     }
 }
