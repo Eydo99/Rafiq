@@ -21,12 +21,30 @@ export function isSameOrigin(href: string): boolean {
   }
 }
 
-/**
- * Same-origin PDFs can be loaded by the viewer directly. Cross-origin files
- * usually fail pdf.js's CORS fetch, so they are not previewed this way.
- */
+/** Convert a Google Drive file link to its embeddable preview. */
+export function drivePreviewUrl(href: string): string | null {
+  try {
+    const url = new URL(href);
+    if (url.origin !== "https://drive.google.com") return null;
+    const match = url.pathname.match(
+      /^\/file\/d\/([A-Za-z0-9_-]+)\/(?:view|preview)\/?$/,
+    );
+    if (!match) return null;
+    const preview = new URL(
+      `https://drive.google.com/file/d/${match[1]}/preview`,
+    );
+    const resourceKey = url.searchParams.get("resourcekey");
+    if (resourceKey) preview.searchParams.set("resourcekey", resourceKey);
+    return preview.href;
+  } catch {
+    return null;
+  }
+}
+
 export function canPreviewInApp(href: string): boolean {
-  return isPdfUrl(href) && isSameOrigin(href);
+  return (
+    (isPdfUrl(href) && isSameOrigin(href)) || drivePreviewUrl(href) !== null
+  );
 }
 
 /** True for https links on Google Drive / Docs, which the backend can fetch. */
