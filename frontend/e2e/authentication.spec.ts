@@ -6,6 +6,29 @@ import { Pool } from "pg";
 const randomSuffix = () =>
   `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+const oidcEnabled = process.env.E2E_OIDC === "1";
+
+async function startGoogle(page: Page): Promise<void> {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:8091\/authorize\?/);
+}
+
+async function authorizeGoogle(page: Page, email: string): Promise<string> {
+  await startGoogle(page);
+  await page.getByLabel("Test identity email").fill(email);
+  const callback = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === "/login/oauth2/code/google",
+  );
+  await page.getByRole("button", { name: "Authorize" }).click();
+  return (await callback).url();
+}
+
+async function expectSignedOut(page: Page): Promise<void> {
+  expect((await page.request.get("/api/auth/session")).status()).toBe(401);
+}
+
 const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://127.0.0.1:8025";
 
 async function signupCodeFromMailpit(
@@ -57,6 +80,16 @@ async function completeSignup(
 ): Promise<void> {
   await page.goto("/signup");
   await page.getByLabel("University email").fill(email);
+  await submitSignup(page, email, username, password, checkInvalidCode);
+}
+
+async function submitSignup(
+  page: Page,
+  email: string,
+  username: string,
+  password: string,
+  checkInvalidCode = false,
+): Promise<void> {
   await page.getByLabel("Username").fill(username);
   const passwords = page.locator('form.rx-form input[type="password"]');
   await passwords.nth(0).fill(password);
@@ -143,6 +176,152 @@ async function promoteSignupToAdmin(email: string): Promise<void> {
     await pool.end();
   }
 }
+
+async function enrollMfa(page: Page, password: string) {
+  await page.goto("/account/security");
+  await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
+  await page.getByRole("button", { name: /Set up now/ }).click();
+  await page
+    .getByLabel("Current password", { selector: "input" })
+    .fill(password);
+
+  const setupPromise = page.waitForResponse((response) =>
+    response.url().includes("/api/auth/totp/enrollment/start"),
+  );
+  await page.getByRole("button", { name: /Continue/ }).click();
+  const setupResponse = await setupPromise;
+  expect(setupResponse.ok()).toBeTruthy();
+  const body = (await setupResponse.json()) as { provisioningUri: string };
+  const secret = new URL(body.provisioningUri).searchParams.get("secret");
+  expect(secret).toBeTruthy();
+
+  await page.getByLabel("Six-digit code").fill(currentTotp(secret!));
+  await page
+    .getByRole("button", { name: /Enable two-step verification/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Save these now." }),
+  ).toBeVisible();
+  const recoveryCodes = await page.locator(".rx-codes code").allTextContents();
+  expect(recoveryCodes.length).toBeGreaterThan(0);
+  await page.getByLabel("I saved these codes somewhere safe.").check();
+  await page.getByRole("button", { name: "Finish →" }).click();
+  return { secret, recoveryCodes };
+}
+
+test.describe("Google OIDC browser journeys", () => {
+  // eslint-disable-next-line jest/valid-title -- Playwright supports a suite-wide skip condition.
+  test.skip(!oidcEnabled, "Requires the loopback OIDC provider");
+
+  test("provider denial and replayed callback leave the browser signed out", async ({
+    page,
+  }) => {
+    await startGoogle(page);
+    await page.getByRole("button", { name: "Deny" }).click();
+    await expect(page).toHaveURL(/\/login\?google=unavailable$/);
+    await expectSignedOut(page);
+
+    const email = `replay_${randomSuffix()}@gmail.com`;
+    const callback = await authorizeGoogle(page, email);
+    await expect(page).toHaveURL(/\/signup\?google=continue$/);
+    await expect(page.getByLabel("University email")).toHaveValue(email);
+    await expectSignedOut(page);
+    await page.goto(callback);
+    await expect(page).toHaveURL(/\/login\?google=unavailable$/);
+    await expectSignedOut(page);
+    const details = await page.request.get("/api/auth/signup/google");
+    expect(details.ok()).toBeTruthy();
+    expect((await details.json()).email).toBeNull();
+  });
+
+  test("an email match requires password sign-in and explicit linking", async ({
+    page,
+  }) => {
+    const username = `link_${randomSuffix()}`;
+    const email = `${username}@gmail.com`;
+    const password = "E2E-only-Strong-Password-2026!";
+    await completeSignup(page, email, username, password);
+
+    for (const link of [false, true]) {
+      await authorizeGoogle(page, email);
+      await expect(page).toHaveURL(/\/login\?google=existing$/);
+      await expectSignedOut(page);
+      await page.getByLabel("Email").fill(email);
+      await page.locator('form.rx-form input[type="password"]').fill(password);
+      await page.locator('form.rx-form button[type="submit"]').click();
+      if (link) {
+        await page.getByRole("button", { name: "Link Google account" }).click();
+      } else {
+        await page.getByRole("link", { name: "Skip for now" }).click();
+      }
+      await expect(page).toHaveURL(/\/resources(?:\/|$)/);
+      await page.goto("/account/security");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect(page).toHaveURL(/\/login$/);
+      await expectSignedOut(page);
+    }
+
+    await authorizeGoogle(page, email);
+    await expect(page).toHaveURL(/\/resources(?:\/|$)/);
+    const session = await page.request.get("/api/auth/session");
+    expect(session.ok()).toBeTruthy();
+    expect((await session.json()).username).toBe(username);
+  });
+
+  test("verified Google signup and password sign-in share the MFA gate", async ({
+    page,
+  }) => {
+    const username = `g_mfa_${randomSuffix()}`;
+    const email = `${username}@gmail.com`;
+    const password = "E2E-only-Strong-Password-2026!";
+
+    await authorizeGoogle(page, email);
+    await expect(page).toHaveURL(/\/signup\?google=continue$/);
+    await expect(page.getByLabel("University email")).toHaveValue(email);
+    await expectSignedOut(page);
+    await submitSignup(page, email, username, password);
+
+    await authorizeGoogle(page, email);
+    await expect(page).toHaveURL(/\/resources(?:\/|$)/);
+    const initialSession = await page.request.get("/api/auth/session");
+    expect(initialSession.ok()).toBeTruthy();
+    const { userId } = await initialSession.json();
+    expect(userId).toBeTruthy();
+    const { recoveryCodes } = await enrollMfa(page, password);
+
+    await page.goto("/account/security");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByLabel("Email").fill(email);
+    await page.locator('form.rx-form input[type="password"]').fill(password);
+    await page.locator('form.rx-form button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/login\/mfa$/);
+    await expectSignedOut(page);
+    await page
+      .getByLabel("Authenticator or recovery code")
+      .fill(recoveryCodes[0]);
+    await page.getByRole("button", { name: /Verify and continue/ }).click();
+    await expect(page).toHaveURL(/\/resources(?:\/|$)/);
+    const passwordSession = await page.request.get("/api/auth/session");
+    expect(passwordSession.ok()).toBeTruthy();
+    expect((await passwordSession.json()).userId).toBe(userId);
+
+    await page.goto("/account/security");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await authorizeGoogle(page, email);
+    await expect(page).toHaveURL(/\/login\/mfa$/);
+    await expectSignedOut(page);
+    await page
+      .getByLabel("Authenticator or recovery code")
+      .fill(recoveryCodes[1]);
+    await page.getByRole("button", { name: /Verify and continue/ }).click();
+    await expect(page).toHaveURL(/\/resources(?:\/|$)/);
+    const googleSession = await page.request.get("/api/auth/session");
+    expect(googleSession.ok()).toBeTruthy();
+    expect((await googleSession.json()).userId).toBe(userId);
+  });
+});
 
 test.describe("authentication browser journeys", () => {
   test("signup then sign in creates a server session and logout clears it", async ({
@@ -237,36 +416,7 @@ test.describe("authentication browser journeys", () => {
     await page.locator('form.rx-form input[type="password"]').fill(password);
     await page.locator('form.rx-form button[type="submit"]').click();
     await expect(page).toHaveURL(/\/resources(?:\/|$)/);
-    await page.goto("/account/security");
-    await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
-    await page.getByRole("button", { name: /Set up now/ }).click();
-    await page
-      .getByLabel("Current password", { selector: "input" })
-      .fill(password);
-
-    const setupPromise = page.waitForResponse((response) =>
-      response.url().includes("/api/auth/totp/enrollment/start"),
-    );
-    await page.getByRole("button", { name: /Continue/ }).click();
-    const setupResponse = await setupPromise;
-    expect(setupResponse.ok()).toBeTruthy();
-    const body = (await setupResponse.json()) as { provisioningUri: string };
-    const secret = new URL(body.provisioningUri).searchParams.get("secret");
-    expect(secret).toBeTruthy();
-
-    await page.getByLabel("Six-digit code").fill(currentTotp(secret!));
-    await page
-      .getByRole("button", { name: /Enable two-step verification/ })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Save these now." }),
-    ).toBeVisible();
-    const recoveryCodes = await page
-      .locator(".rx-codes code")
-      .allTextContents();
-    expect(recoveryCodes.length).toBeGreaterThan(0);
-    await page.getByLabel("I saved these codes somewhere safe.").check();
-    await page.getByRole("button", { name: "Finish →" }).click();
+    const { secret, recoveryCodes } = await enrollMfa(page, password);
 
     await page.goto("/account/security");
     await page.getByRole("button", { name: "Sign out" }).click();
