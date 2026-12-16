@@ -50,7 +50,9 @@ export function ChatPage({
     "noAuth" | "notMember" | "roomsError" | null
   >(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [previews, setPreviews] = useState<Record<string, RoomPreviewState>>({});
+  const [previews, setPreviews] = useState<Record<string, RoomPreviewState>>(
+    {},
+  );
   const [focusMode, setFocusMode] = useState(false);
 
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
@@ -98,9 +100,9 @@ export function ChatPage({
   }, [rooms]);
 
   // Refs to forward socket callbacks into useRoomMessages without circular deps
-  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => { });
-  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => { });
-  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => { });
+  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => {});
+  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => {});
+  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => {});
 
   const handleClassSummary = useCallback((event: WsClassSummaryEvent) => {
     setPreviews((prev) => ({
@@ -197,10 +199,10 @@ export function ChatPage({
       const p = previews[room.id];
       const timeLabel = p
         ? new Date(p.createdAt).toLocaleTimeString(intlLocale(locale), {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        })
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          })
         : undefined;
       return {
         room,
