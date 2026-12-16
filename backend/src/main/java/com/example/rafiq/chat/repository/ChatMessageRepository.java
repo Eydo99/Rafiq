@@ -48,6 +48,9 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
 
     Optional<ChatMessageEntity> findByIdAndRoomId(UUID id, UUID roomId);
 
+    Optional<ChatMessageEntity> findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
+            UUID roomId, ChatMessageStatus status);
+
     @Query("""
             SELECT m FROM ChatMessageEntity m
             WHERE m.roomId = :roomId

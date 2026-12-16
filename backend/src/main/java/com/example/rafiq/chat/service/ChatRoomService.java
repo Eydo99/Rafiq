@@ -5,6 +5,7 @@ import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.persistence.ChatReadStateEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
@@ -94,6 +95,45 @@ public class ChatRoomService {
     return rooms.stream()
         .map(room -> new ChatRoomWithUnreadCount(room, unreadCounts.getOrDefault(room.getId(), 0)))
         .toList();
+  }
+
+  /** Advances the signed-in member's read cursor to the latest visible message in this room. */
+  @Transactional
+  public ChatRoomReadResult markRoomRead(UUID roomId) {
+    if (roomId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
+    }
+
+    ChatRoomEntity room =
+        chatRoomRepository
+            .findById(roomId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat room was not found"));
+
+    UUID userId = currentUserProvider.getCurrentUserId();
+    if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You must be a class member to read this room");
+    }
+
+    chatReadStateRepository.initializeIfAbsent(roomId, userId);
+    ChatReadStateEntity readState =
+        chatReadStateRepository
+            .findByRoomIdAndUserId(roomId, userId)
+            .orElseThrow(
+                () -> new IllegalStateException("Chat read state could not be initialized"));
+    UUID previousReadMessageId = readState.getLastReadMessageId();
+    UUID latestVisibleMessageId =
+        chatMessageRepository
+            .findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
+                roomId, ChatMessageStatus.VISIBLE)
+            .map(ChatMessageEntity::getId)
+            .orElse(null);
+
+    readState.markReadThrough(latestVisibleMessageId);
+    chatReadStateRepository.save(readState);
+
+    return new ChatRoomReadResult(previousReadMessageId, latestVisibleMessageId);
   }
 
   @Transactional
