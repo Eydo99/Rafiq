@@ -1,4 +1,12 @@
-import type { ResourceSummaryDto } from "../../models/interfaces/resources.dto";
+import type {
+  ResourceKind,
+  ResourceSummaryDto,
+} from "../../models/interfaces/resources.dto";
+
+/** Kinds students work through, so the viewer opens with the solving board. */
+export function isSolvable(kind: ResourceKind): boolean {
+  return kind === "sheet" || kind === "lab" || kind === "past-paper";
+}
 
 export const resourceTabs = [
   { id: "overview", label: "Overview" },

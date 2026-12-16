@@ -1,7 +1,7 @@
-import { AppLink } from "../../../../routing/AppLink";
 import { sanitizeHref } from "../../../../config/security.util";
 import type { SavedResourceDto } from "../../../../models/interfaces/resources.dto";
-import { resourceDetailHref } from "../../resourceNavigation";
+import { PdfViewerLink } from "../../PdfViewerLink";
+import { isSolvable, resourceDetailHref } from "../../resourceNavigation";
 import { resourceKindLabels } from "../../ResourceTypeSelect";
 import { ResourceKindIcon } from "./ResourceKindIcon";
 import styles from "./SavedResources.module.css";
@@ -60,12 +60,15 @@ export function SavedResourceRow({
           {resourceKindLabels[resource.kind]} · {resource.courseName}
         </small>
         <h3>
-          <AppLink
+          <PdfViewerLink
             href={openUrl === "#" ? resourceDetailHref(resource) : openUrl}
+            documentTitle={resource.title}
+            resourceId={resource.id}
+            solve={isSolvable(resource.kind)}
             draggable={false}
           >
             {resource.title}
-          </AppLink>
+          </PdfViewerLink>
         </h3>
       </div>
     </li>
