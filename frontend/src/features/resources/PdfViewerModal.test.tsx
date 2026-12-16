@@ -25,19 +25,17 @@ it("shows the drawing board beside the PDF and keeps its canvas when hidden", ()
   expect(screen.getByLabelText("Freehand drawing surface")).toBe(canvas);
 });
 
-it("embeds a Drive file alongside the board", () => {
+it("shows a backend-served Drive file alongside the board", () => {
   render(
     <PdfViewerModal
-      url="https://drive.google.com/file/d/demo-id/view?resourcekey=key"
+      url="/api/v1/resources/demo-id/file"
+      openHref="https://drive.google.com/file/d/demo-id/view?resourcekey=key"
       title="Lecture"
       onClose={jest.fn()}
     />,
   );
 
-  expect(screen.getByTitle("Lecture")).toHaveAttribute(
-    "src",
-    "https://drive.google.com/file/d/demo-id/preview?resourcekey=key",
-  );
+  expect(screen.getByText("/api/v1/resources/demo-id/file")).toBeVisible();
   expect(screen.getByRole("region", { name: "Drawing board" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Next page" })).toBeInTheDocument();
 });

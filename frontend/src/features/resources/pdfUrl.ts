@@ -42,9 +42,7 @@ export function drivePreviewUrl(href: string): string | null {
 }
 
 export function canPreviewInApp(href: string): boolean {
-  return (
-    (isPdfUrl(href) && isSameOrigin(href)) || drivePreviewUrl(href) !== null
-  );
+  return isPdfUrl(href) && isSameOrigin(href);
 }
 
 /** True for https links on Google Drive / Docs, which the backend can fetch. */

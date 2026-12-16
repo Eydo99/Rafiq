@@ -10,7 +10,6 @@ import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { drivePreviewUrl } from "./pdfUrl";
 import { DrawingBoard } from "./DrawingBoard";
 import styles from "./PdfViewerModal.module.css";
 
@@ -292,8 +291,7 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
           <h2 className={styles.title}>{title}</h2>
 
           <div className={styles.controls}>
-            {!drivePreview && (
-              <>
+            <>
                 <button
                   type="button"
                   onClick={() => goTo(page - 1)}
@@ -347,8 +345,7 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
                 >
                   +
                 </button>
-              </>
-            )}
+            </>
             <button
               type="button"
               onClick={toggleFullscreen}
