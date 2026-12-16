@@ -3,13 +3,9 @@ package com.example.rafiq.chat.service;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatModerationAction;
 import com.example.rafiq.chat.enums.ClassRole;
-import com.example.rafiq.chat.enums.MuteDuration;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
-import com.example.rafiq.chat.persistence.ChatModerationLog;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
-import com.example.rafiq.chat.repository.ChatModerationLogRepository;
-import com.example.rafiq.chat.repository.ChatMuteRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,169 +19,130 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ChatModerationService {
+    private static final long UNDO_WINDOW_SECONDS = 15L;
 
-  private static final long UNDO_WINDOW_SECONDS = 15L;
+    private final ChatRoomRepository roomRepository;
+    private final ChatMessageRepository messageRepository;
+    private final ChatAuditLogService auditLogService;
+    private final ClassMembershipChecker membershipChecker;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final Clock clock;
 
-  private final ChatRoomRepository roomRepository;
-  private final ChatMessageRepository messageRepository;
-  private final ChatModerationLogRepository moderationLogRepository;
-  private final ChatMuteRepository muteRepository;
-  private final ClassMembershipChecker membershipChecker;
-  private final SimpMessagingTemplate messagingTemplate;
-  private final Clock clock;
-
-  public ChatModerationService(
-      ChatRoomRepository roomRepository,
-      ChatMessageRepository messageRepository,
-      ChatModerationLogRepository moderationLogRepository,
-      ChatMuteRepository muteRepository,
-      ClassMembershipChecker membershipChecker,
-      SimpMessagingTemplate messagingTemplate,
-      Clock clock) {
-    this.roomRepository = roomRepository;
-    this.messageRepository = messageRepository;
-    this.moderationLogRepository = moderationLogRepository;
-    this.muteRepository = muteRepository;
-    this.membershipChecker = membershipChecker;
-    this.messagingTemplate = messagingTemplate;
-    this.clock = clock;
-  }
-
-  @Transactional
-  public void deleteMessage(
-      UUID classId, UUID roomId, UUID messageId, UUID actorId, String reason) {
-    ClassRole role =
-        membershipChecker
-            .getRole(classId, actorId)
-            .orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a class member"));
-
-    ChatMessageEntity message = loadMessageInClass(classId, roomId, messageId);
-
-    if (message.getStatus() != ChatMessageStatus.VISIBLE) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Message is already deleted");
+    public ChatModerationService(
+            ChatRoomRepository roomRepository,
+            ChatMessageRepository messageRepository,
+            ChatAuditLogService auditLogService,
+            ClassMembershipChecker membershipChecker,
+            SimpMessagingTemplate messagingTemplate,
+            Clock clock) {
+        this.roomRepository = roomRepository;
+        this.messageRepository = messageRepository;
+        this.auditLogService = auditLogService;
+        this.membershipChecker = membershipChecker;
+        this.messagingTemplate = messagingTemplate;
+        this.clock = clock;
     }
 
-    boolean isAuthor = message.getUserId().equals(actorId);
-    boolean isModOrLeader = role == ClassRole.LEADER || role == ClassRole.MODERATOR;
+    @Transactional
+    public void deleteMessage(
+            UUID classId, UUID roomId, UUID messageId, UUID actorId, String reason) {
+        ClassRole role =
+                membershipChecker
+                        .getRole(classId, actorId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a class member"));
 
-    if (!isAuthor && !isModOrLeader) {
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Cannot delete another user's message");
-    }
+        ChatMessageEntity message = loadMessageInClass(classId, roomId, messageId);
 
-    ChatMessageStatus newStatus =
-        isAuthor ? ChatMessageStatus.DELETED_BY_AUTHOR : ChatMessageStatus.REMOVED_BY_MODERATOR;
+        if (message.getStatus() != ChatMessageStatus.VISIBLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Message is already deleted");
+        }
 
-    Instant now = Instant.now(clock);
-    message.setStatus(newStatus);
-    message.setDeletedAt(now);
-    message.setDeletedBy(actorId);
-    messageRepository.save(message);
+        boolean isAuthor = message.getUserId().equals(actorId);
+        boolean isModOrLeader = role == ClassRole.LEADER || role == ClassRole.MODERATOR;
 
-    saveAuditLog(
-        classId,
-        roomId,
-        messageId,
-        actorId,
-        message.getUserId(),
-        ChatModerationAction.DELETE_MESSAGE,
-        reason);
+        if (!isAuthor && !isModOrLeader) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot delete another user's message");
+        }
 
-    messagingTemplate.convertAndSend(
-        "/topic/rooms/" + roomId,
-        (Object)
-            Map.of("type", "MESSAGE_DELETED", "messageId", messageId, "status", newStatus.name()));
-  }
+        ChatMessageStatus newStatus =
+                isAuthor ? ChatMessageStatus.DELETED_BY_AUTHOR : ChatMessageStatus.REMOVED_BY_MODERATOR;
 
-  @Transactional
-  public void undoDeleteMessage(UUID classId, UUID roomId, UUID messageId, UUID actorId) {
-    membershipChecker
-        .getRole(classId, actorId)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a class member"));
+        Instant now = Instant.now(clock);
+        message.setStatus(newStatus);
+        message.setDeletedAt(now);
+        message.setDeletedBy(actorId);
+        messageRepository.save(message);
 
-    ChatMessageEntity message = loadMessageInClass(classId, roomId, messageId);
-
-    if (message.getStatus() == ChatMessageStatus.VISIBLE) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Message is not deleted");
-    }
-
-    if (!actorId.equals(message.getDeletedBy())) {
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Only the user who deleted the message can undo");
-    }
-
-    Instant deadline = message.getDeletedAt().plusSeconds(UNDO_WINDOW_SECONDS);
-    if (Instant.now(clock).isAfter(deadline)) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Undo window has expired");
-    }
-
-    message.setStatus(ChatMessageStatus.VISIBLE);
-    message.setDeletedAt(null);
-    message.setDeletedBy(null);
-    messageRepository.save(message);
-
-    saveAuditLog(
-        classId,
-        roomId,
-        messageId,
-        actorId,
-        message.getUserId(),
-        ChatModerationAction.RESTORE_MESSAGE,
-        null);
-
-    messagingTemplate.convertAndSend(
-        "/topic/rooms/" + roomId,
-        (Object)
-            Map.of(
-                "type",
-                "MESSAGE_RESTORED",
-                "messageId",
+        auditLogService.log(
+                classId,
+                roomId,
                 messageId,
-                "status",
-                ChatMessageStatus.VISIBLE.name()));
-  }
+                actorId,
+                message.getUserId(),
+                ChatModerationAction.DELETE_MESSAGE,
+                reason);
 
-  public void muteUser(
-      UUID classId, UUID targetUserId, UUID actorId, MuteDuration duration, String reason) {
-    throw new UnsupportedOperationException("Not implemented yet");
-  }
+        messagingTemplate.convertAndSend(
+                "/topic/rooms/" + roomId,
+                (Object)
+                        Map.of(
+                                "type", "MESSAGE_DELETED",
+                                "messageId", messageId,
+                                "status", newStatus.name()));
+    }
 
-  public void unmuteUser(UUID classId, UUID targetUserId, UUID actorId) {
-    throw new UnsupportedOperationException("Not implemented yet");
-  }
+    @Transactional
+    public void undoDeleteMessage(UUID classId, UUID roomId, UUID messageId, UUID actorId) {
+        membershipChecker
+                .getRole(classId, actorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a class member"));
 
-  public boolean isUserMuted(UUID classId, UUID userId) {
-    throw new UnsupportedOperationException("Not implemented yet");
-  }
+        ChatMessageEntity message = loadMessageInClass(classId, roomId, messageId);
 
-  private ChatMessageEntity loadMessageInClass(UUID classId, UUID roomId, UUID messageId) {
-    roomRepository
-        .findById(roomId)
-        .filter(room -> room.getClassId().equals(classId))
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found"));
+        if (message.getStatus() == ChatMessageStatus.VISIBLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Message is not deleted");
+        }
 
-    return messageRepository
-        .findByIdAndRoomId(messageId, roomId)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
-  }
+        if (!actorId.equals(message.getDeletedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the deleter can undo");
+        }
 
-  private void saveAuditLog(
-      UUID classId,
-      UUID roomId,
-      UUID messageId,
-      UUID actorId,
-      UUID targetUserId,
-      ChatModerationAction action,
-      String reason) {
-    ChatModerationLog log = new ChatModerationLog();
-    log.setClassId(classId);
-    log.setRoomId(roomId);
-    log.setMessageId(messageId);
-    log.setActorId(actorId);
-    log.setTargetUserId(targetUserId);
-    log.setAction(action);
-    log.setReason(reason);
-    moderationLogRepository.save(log);
-  }
+        Instant deadline = message.getDeletedAt().plusSeconds(UNDO_WINDOW_SECONDS);
+        if (Instant.now(clock).isAfter(deadline)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Undo window has expired");
+        }
+
+        message.setStatus(ChatMessageStatus.VISIBLE);
+        message.setDeletedAt(null);
+        message.setDeletedBy(null);
+        messageRepository.save(message);
+
+        auditLogService.log(
+                classId,
+                roomId,
+                messageId,
+                actorId,
+                message.getUserId(),
+                ChatModerationAction.RESTORE_MESSAGE,
+                null);
+
+        messagingTemplate.convertAndSend(
+                "/topic/rooms/" + roomId,
+                (Object)
+                        Map.of(
+                                "type", "MESSAGE_RESTORED",
+                                "messageId", messageId,
+                                "status", ChatMessageStatus.VISIBLE.name()));
+    }
+
+    private ChatMessageEntity loadMessageInClass(UUID classId, UUID roomId, UUID messageId) {
+        roomRepository
+                .findById(roomId)
+                .filter(room -> room.getClassId().equals(classId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found"));
+
+        return messageRepository
+                .findByIdAndRoomId(messageId, roomId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found"));
+    }
 }
