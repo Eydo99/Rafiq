@@ -1,5 +1,6 @@
 package com.example.rafiq.auth.controller.signup;
 
+import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.auth.service.google.GoogleSignupClaim;
 import com.example.rafiq.auth.service.google.GoogleSignupFlow;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,8 +8,11 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -45,5 +49,27 @@ public class GoogleSignupController {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(new GoogleSignupDetails(authorizationUrl, email));
+  }
+
+  @PostMapping("/api/auth/google/link")
+  public ResponseEntity<Void> link(
+      @AuthenticationPrincipal AuthenticatedAccount account, HttpServletRequest request) {
+
+    if (account == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    // Read the Google claim from the same session
+    var claim = GoogleSignupClaim.read(request, Instant.now());
+
+    if (google.isEmpty()
+        || claim.isEmpty()
+        || !google.orElseThrow().linkExistingAccount(account.userId(), claim.orElseThrow())) {
+      return ResponseEntity.badRequest().build();
+    }
+
+    // Clear the claim after saving the link.
+    GoogleSignupClaim.clear(request);
+    return ResponseEntity.noContent().build();
   }
 }

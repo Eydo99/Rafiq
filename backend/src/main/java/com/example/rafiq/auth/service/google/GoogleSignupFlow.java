@@ -1,8 +1,15 @@
 package com.example.rafiq.auth.service.google;
 
 import com.example.rafiq.auth.api.request.SignupRequest;
+import com.example.rafiq.auth.persistence.DatabaseConstraints;
+import com.example.rafiq.auth.persistence.entity.AccountProviderIdentityEntity;
 import com.example.rafiq.auth.persistence.repository.AccountProviderIdentityRepository;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.auth.service.account.InvalidCredentialException;
+import com.example.rafiq.auth.service.account.LoginService;
+import com.example.rafiq.auth.service.session.BrowserLoginSession;
+import com.example.rafiq.auth.service.session.Outcome;
+import com.example.rafiq.auth.service.session.PrimaryProof;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Validator;
@@ -11,17 +18,20 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientResponseException;
 
 // decides what Rafiq should do with the Google identity Spring validated.
@@ -38,6 +48,8 @@ public class GoogleSignupFlow {
   private final AccountProviderIdentityRepository identities;
   private final ApplicationUserRepository users;
   private final Validator validator;
+  private final LoginService loginService;
+  private final BrowserLoginSession browserLoginSession;
   private final URI frontendOrigin;
   private final URI authorizationUrl;
 
@@ -45,11 +57,15 @@ public class GoogleSignupFlow {
       AccountProviderIdentityRepository identities,
       ApplicationUserRepository users,
       Validator validator,
+      LoginService loginService,
+      BrowserLoginSession browserLoginSession,
       @Value("${rafiq.auth.google.frontend-origin}") URI frontendOrigin,
       @Value("${spring.security.oauth2.client.registration.google.redirect-uri}") URI callbackUrl) {
     this.identities = identities;
     this.users = users;
     this.validator = validator;
+    this.loginService = loginService;
+    this.browserLoginSession = browserLoginSession;
     this.frontendOrigin = frontendOrigin;
     this.authorizationUrl = callbackUrl.resolve(AUTHORIZATION_PATH);
   }
@@ -85,15 +101,66 @@ public class GoogleSignupFlow {
       return;
     }
 
-    // get the email
-    String email = user.getEmail().trim();
-
+    // The subject is Google’s stable account identifier.Looking it up first lets Rafiq recognize an
+    // existing link even if the Google email has changed.
     // The subject lookup comes first so Rafiq can recognize a previously linked Google identity
     // even if its email changed.
+    var identity = identities.findByProviderAndProviderSubject(PROVIDER, user.getSubject());
+
+    // link exists,continue signing in
+    if (identity.isPresent()) {
+
+      // userId comes from the saved link
+      var userId = identity.orElseThrow().getApplicationUser().getId();
+      Outcome outcome;
+      try {
+        // The result decides where the browser goes
+        outcome =
+            browserLoginSession.begin(
+                // applies the same MFA policy as password sign-in
+                () -> loginService.loginVerifiedGoogleAccount(userId),
+                PrimaryProof.GOOGLE,
+                request,
+                response);
+      } catch (InvalidCredentialException exception) {
+        handleFailure(request, response);
+        return;
+      }
+
+      String path =
+          switch (outcome) {
+            // A full Rafiq session was created
+            case AUTHENTICATED -> "/resources";
+
+            // The account has active MFA
+            case MFA_REQUIRED -> "/login/mfa";
+
+            // The account is an admin that still needs MFA setup
+            case MFA_ENROLLMENT_REQUIRED -> "/login/mfa/enrollment?google=continue";
+          };
+      response.sendRedirect(frontendOrigin.resolve(path).toString());
+      return;
+    }
+    // there’s no link,check the verified email
+    // get the email
+    String email = user.getEmail().trim();
+    var existing = users.findByCanonicalEmail(email.toLowerCase(Locale.ROOT));
+
+    // The email belongs to an existing Rafiq account.The callback stores a short-lived claim tied
+    // to that account’s ID,
+    // then redirects to /login?google=existing. The user signs in to Rafiq, completes MFA if
+    // required, and explicitly clicks Link Google account.
     // If there’s no subject match but the email already belongs to a Rafiq account, the browser
     // goes to the same password sign-in page.
-    if (identities.findByProviderAndProviderSubject(PROVIDER, user.getSubject()).isPresent()
-        || users.existsByCanonicalEmail(email.toLowerCase(Locale.ROOT))) {
+    if (existing.isPresent()) {
+      GoogleSignupClaim.store(
+          request,
+          new GoogleSignupClaim(
+              email,
+              user.getSubject(),
+              Instant.now().plus(CLAIM_LIFETIME),
+              existing.orElseThrow().getId(),
+              false));
       response.sendRedirect(frontendOrigin.resolve("/login?google=existing").toString());
       return;
     }
@@ -105,11 +172,47 @@ public class GoogleSignupFlow {
       return;
     }
 
+    // The email is new to Rafiq.
     // he handler saves a short-lived claim and redirects:
+    // the handler saves a short-lived claim and redirects:
     GoogleSignupClaim.store(
         request,
         new GoogleSignupClaim(email, user.getSubject(), Instant.now().plus(CLAIM_LIFETIME)));
     response.sendRedirect(frontendOrigin.resolve("/signup?google=continue").toString());
+  }
+
+  @Transactional
+  public boolean linkExistingAccount(UUID authenticatedUserId, GoogleSignupClaim claim) {
+
+    var user = users.findById(authenticatedUserId).orElseThrow(InvalidCredentialException::new);
+
+    // check that the temporary claim is still valid
+    if (!claim.permitsLink(user.getId(), user.getCanonicalEmail(), Instant.now())) {
+      return false;
+    }
+
+    var existing = identities.findByProviderAndProviderSubject(PROVIDER, claim.subject());
+
+    // check that the signed-in user is the account the claim was issued for, and that local sign-in
+    // has completed.
+    if (existing.isPresent()) {
+      if (!user.getId().equals(existing.orElseThrow().getApplicationUser().getId())) {
+        throw new GoogleIdentityAlreadyLinkedException();
+      }
+      return true;
+    }
+
+    try {
+
+      // save the Google subject against that account in a database transaction
+      identities.saveAndFlush(new AccountProviderIdentityEntity(user, PROVIDER, claim.subject()));
+    } catch (DataIntegrityViolationException exception) {
+      if ("unique_account_provider_identity".equals(DatabaseConstraints.nameOf(exception))) {
+        throw new GoogleIdentityAlreadyLinkedException();
+      }
+      throw exception;
+    }
+    return true;
   }
 
   public void handleOAuthFailure(

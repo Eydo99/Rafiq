@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.rafiq.auth.controller.signup.GoogleSignupController;
 import com.example.rafiq.auth.persistence.repository.AccountProviderIdentityRepository;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.auth.service.account.LoginService;
 import com.example.rafiq.auth.service.google.GoogleSignupFlow;
+import com.example.rafiq.auth.service.session.BrowserLoginSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -26,7 +28,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(GoogleSignupController.class)
-@Import({GoogleOAuthConfig.class, GoogleSignupFlow.class, SecurityConfig.class})
+@Import({
+  GoogleOAuthConfig.class,
+  GoogleSignupFlow.class,
+  SecurityConfig.class,
+  BrowserLoginSession.class
+})
 @ImportAutoConfiguration(OAuth2ClientAutoConfiguration.class)
 @ActiveProfiles("google")
 @TestPropertySource(
@@ -36,9 +43,10 @@ class GoogleOAuthSecurityTest {
   @Autowired private MockMvc mvc;
   @MockitoBean private AccountProviderIdentityRepository identities;
   @MockitoBean private ApplicationUserRepository users;
+  @MockitoBean private LoginService loginService;
 
   @Test
-  void authorizationUsesOidcStateAndNonce() throws Exception {
+  void authorizationUsesOidcStateNonceAndPkce() throws Exception {
     mvc.perform(get(GoogleSignupFlow.AUTHORIZATION_PATH))
         .andExpect(status().is3xxRedirection())
         .andExpect(
@@ -48,7 +56,8 @@ class GoogleOAuthSecurityTest {
                     allOf(
                         startsWith("https://accounts.google.com/"),
                         containsString("state="),
-                        containsString("nonce="))));
+                        containsString("nonce="),
+                        containsString("code_challenge_method=S256"))));
   }
 
   @Test

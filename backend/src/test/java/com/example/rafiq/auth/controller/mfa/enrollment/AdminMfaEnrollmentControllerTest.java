@@ -21,6 +21,7 @@ import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.auth.service.mfa.challenge.PendingMfaEnrollmentChallenge;
 import com.example.rafiq.auth.service.mfa.enrollment.MfaEnrollmentConfirmation;
 import com.example.rafiq.auth.service.mfa.enrollment.TotpEnrollmentService;
+import com.example.rafiq.auth.service.session.BrowserLoginSession;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 @WebMvcTest(AdminMfaEnrollmentController.class)
 @Import({
   SecurityConfig.class,
+  BrowserLoginSession.class,
   ApiExceptionHandler.class,
   AdminMfaEnrollmentControllerTest.MockServiceConfiguration.class,
   AdminMfaEnrollmentControllerTest.ProtectedAdminRoute.class
@@ -56,6 +58,33 @@ class AdminMfaEnrollmentControllerTest {
   @BeforeEach
   void resetServiceMock() {
     reset(enrollmentService);
+  }
+
+  @Test
+  void startsEnrollmentWithoutPasswordOnlyForGoogleBackedChallenge() throws Exception {
+    MockHttpSession passwordSession = validChallengeSession();
+    mockMvc
+        .perform(
+            post("/api/auth/login/mfa/enrollment/start/google")
+                .session(passwordSession)
+                .with(csrf()))
+        .andExpect(status().isUnauthorized());
+    verifyNoInteractions(enrollmentService);
+
+    MockHttpSession googleSession = new MockHttpSession();
+    googleSession.setAttribute(
+        PendingMfaEnrollmentChallenge.SESSION_ATTRIBUTE,
+        new PendingMfaEnrollmentChallenge(ADMIN_ID, Instant.now().plusSeconds(60), true));
+    when(enrollmentService.startGoogleAdminEnrollment(ADMIN_ID))
+        .thenReturn(
+            new EnrollmentSetup(
+                "otpauth://totp/Rafiq?secret=test", Instant.now().plusSeconds(600)));
+    mockMvc
+        .perform(
+            post("/api/auth/login/mfa/enrollment/start/google").session(googleSession).with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"));
+    verify(enrollmentService).startGoogleAdminEnrollment(ADMIN_ID);
   }
 
   @Test

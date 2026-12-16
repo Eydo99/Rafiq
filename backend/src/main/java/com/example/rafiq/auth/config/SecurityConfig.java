@@ -64,6 +64,7 @@ public class SecurityConfig {
                         "/api/auth/login",
                         "/api/auth/login/mfa/verify",
                         "/api/auth/login/mfa/enrollment/start",
+                        "/api/auth/login/mfa/enrollment/start/google",
                         "/api/auth/login/mfa/enrollment/confirm")
                     .permitAll()
                     .anyRequest()

@@ -218,6 +218,37 @@ it("allows ordinary signup when the Google signup claim has expired", async () =
   );
 });
 
+it("requires explicit confirmation to link Google after local sign-in", async () => {
+  const link = jest
+    .spyOn(AuthSessionService.prototype, "linkGoogleAccount")
+    .mockResolvedValue(undefined);
+  renderAuth("/login?google=confirm-link", true);
+
+  expect(link).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Link Google account" }));
+
+  await waitFor(() => expect(link).toHaveBeenCalledTimes(1));
+});
+
+it("starts Google-backed admin enrollment without a password field", async () => {
+  const start = jest
+    .spyOn(AuthSessionService.prototype, "startGoogleRequiredMfaEnrollment")
+    .mockResolvedValue({
+      provisioningUri: "otpauth://totp/Rafiq?secret=ADMIN_SETUP_SECRET",
+      expirationTime: new Date(Date.now() + 60_000).toISOString(),
+    });
+  renderAuth("/login/mfa/enrollment?google=continue");
+
+  expect(
+    screen.queryByLabelText("Confirm your password", { selector: "input" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Continue to setup/ }));
+  expect(
+    await screen.findByRole("heading", { name: "Add your authenticator." }),
+  ).toBeVisible();
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the password visibility toggle inside the password field", () => {
   renderAuth("/login");
   const password = screen.getByLabelText("Password", { selector: "input" });

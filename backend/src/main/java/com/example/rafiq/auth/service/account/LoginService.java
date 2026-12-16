@@ -78,16 +78,31 @@ public class LoginService {
       throw new InvalidCredentialException();
     }
 
+    // Any account with an active TOTP factor must complete MFA after password verification.
+    return applyMfaPolicy(user);
+  }
+
+  // Continues sign-in after the OIDC callback has resolved a linked local account.
+  @Transactional(readOnly = true)
+  public AuthenticatedAccount loginVerifiedGoogleAccount(UUID userId) {
+    return applyMfaPolicy(userRepo.findById(userId).orElseThrow(InvalidCredentialException::new));
+  }
+
+  private AuthenticatedAccount applyMfaPolicy(ApplicationUserEntity user) {
+
+    // get the user roles
     Set<String> roleCodes =
         user.getRoles().stream()
             .map(RoleEntity::getRoleCode)
             .collect(Collectors.toUnmodifiableSet());
 
-    // Any account with an active TOTP factor must complete MFA after password verification.
+    // Any account with an active TOTP factor must complete MFA after primary authentication.
     var activeFactor =
         totpRepo
             .findById(user.getId())
             .filter(factor -> factor.getStatus() == TotpFactorStatus.ACTIVE);
+
+    // Active authenticator:Require an MFA challenge.
     if (activeFactor.isPresent()) {
       throw new MfaChallengeRequiredException(user.getId());
     }
@@ -97,6 +112,7 @@ public class LoginService {
       throw new MfaEnrollmentRequiredException(user.getId());
     }
 
+    // Return the local account and its roles so the browser session can be created.
     return new AuthenticatedAccount(user.getId(), user.getUsername(), roleCodes);
   }
 }

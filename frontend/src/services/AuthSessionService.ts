@@ -59,6 +59,14 @@ export class AuthSessionService {
     );
   }
 
+  async startGoogleRequiredMfaEnrollment(): Promise<EnrollmentSetup> {
+    return this.http.post<EnrollmentSetup>(
+      "/login/mfa/enrollment/start/google",
+      {},
+      await this.csrfHeaders(),
+    );
+  }
+
   async confirmRequiredMfaEnrollment(
     code: string,
   ): Promise<RecoveryCodesResponse> {
@@ -79,6 +87,10 @@ export class AuthSessionService {
 
   getGoogleSignup(): Promise<GoogleSignupDetails> {
     return this.http.get<GoogleSignupDetails>("/signup/google");
+  }
+
+  async linkGoogleAccount(): Promise<void> {
+    await this.http.post<void>("/google/link", {}, await this.csrfHeaders());
   }
 
   async signup(

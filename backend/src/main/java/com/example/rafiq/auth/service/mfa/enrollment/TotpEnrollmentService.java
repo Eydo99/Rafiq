@@ -3,6 +3,7 @@ package com.example.rafiq.auth.service.mfa.enrollment;
 import com.example.rafiq.auth.api.response.EnrollmentSetup;
 import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.entity.PasswordCredentialEntity;
+import com.example.rafiq.auth.persistence.entity.RoleEntity;
 import com.example.rafiq.auth.persistence.entity.TotpFactorEntity;
 import com.example.rafiq.auth.persistence.model.TotpFactorStatus;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
@@ -62,11 +63,30 @@ public class TotpEnrollmentService {
     // Recheck the authenticated user’s password.
     verifyCurrentPassword(authUserId, currentPass);
 
+    return createEnrollment(loadUser(authUserId));
+  }
+
+  // Starts enrollment after the browser presents a valid Google-backed admin challenge.
+  @Transactional
+  public EnrollmentSetup startGoogleAdminEnrollment(UUID userId) {
+
+    // get the account
+    var user = loadUser(userId);
+
+    // check that it is admin
+    if (user.getRoles().stream().map(RoleEntity::getRoleCode).noneMatch("ADMIN"::equals)) {
+      throw new InvalidCredentialException();
+    }
+    return createEnrollment(user);
+  }
+
+  private ApplicationUserEntity loadUser(UUID userId) {
     // get the auth user
-    ApplicationUserEntity user =
-        userRepo
-            .findById(authUserId)
-            .orElseThrow(() -> new IllegalStateException("Authenticated account was not found"));
+    return userRepo.findById(userId).orElseThrow(InvalidCredentialException::new);
+  }
+
+  private EnrollmentSetup createEnrollment(ApplicationUserEntity user) {
+    UUID authUserId = user.getId();
 
     // get current time
     Instant now = Instant.now();

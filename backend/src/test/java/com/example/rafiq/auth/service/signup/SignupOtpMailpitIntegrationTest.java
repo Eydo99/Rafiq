@@ -13,6 +13,7 @@ import com.example.rafiq.auth.persistence.repository.AccountProviderIdentityRepo
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.auth.persistence.repository.PendingSignupRepository;
 import com.example.rafiq.auth.persistence.repository.SignupOtpSendRepository;
+import com.example.rafiq.auth.service.account.SignupAccountWriter;
 import com.example.rafiq.auth.service.google.GoogleSignupFlow;
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -59,6 +60,7 @@ class SignupOtpMailpitIntegrationTest {
   @Autowired private ApplicationUserRepository users;
   @Autowired private AccountProviderIdentityRepository identities;
   @Autowired private GoogleSignupFlow google;
+  @Autowired private SignupAccountWriter accountWriter;
   @Autowired private PendingSignupRepository pendingSignups;
   @Autowired private SignupOtpSendRepository sends;
   @Autowired private JdbcTemplate jdbc;
@@ -132,26 +134,8 @@ class SignupOtpMailpitIntegrationTest {
     String email = "google-" + suffix + "@gmail.com";
     String subject = "google-subject-" + suffix;
     var session = new MockHttpSession();
-    var callbackRequest = new MockHttpServletRequest();
-    callbackRequest.setSession(session);
-    var callbackResponse = new MockHttpServletResponse();
-    Instant now = Instant.now();
-    var token =
-        OidcIdToken.withTokenValue("verified-google-test-token")
-            .issuedAt(now)
-            .expiresAt(now.plusSeconds(600))
-            .subject(subject)
-            .claim("email", email)
-            .claim("email_verified", true)
-            .build();
-    var authorities = List.of(new SimpleGrantedAuthority("OIDC_USER"));
-    var principal = new DefaultOidcUser(authorities, token);
-
     try {
-      google.handleSuccess(
-          callbackRequest,
-          callbackResponse,
-          new OAuth2AuthenticationToken(principal, authorities, "google"));
+      var callbackResponse = completeGoogleCallback(session, email, subject);
 
       assertEquals(
           "http://localhost:3000/signup?google=continue", callbackResponse.getRedirectedUrl());
@@ -197,6 +181,91 @@ class SignupOtpMailpitIntegrationTest {
     } finally {
       removeSignupRows(email);
     }
+  }
+
+  @Test
+  void existingAccountLinksOnlyAfterPasswordSignInAndExplicitConfirmation() throws Exception {
+    String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    String email = "link-" + suffix + "@gmail.com";
+    String subject = "google-link-" + suffix;
+    String password = "MailpitExample1!";
+    accountWriter.create(email, email, password, "link_" + suffix);
+    var session = new MockHttpSession();
+
+    try {
+      var callback = completeGoogleCallback(session, email, subject);
+      assertEquals("http://localhost:3000/login?google=existing", callback.getRedirectedUrl());
+      mvc.perform(get("/api/auth/session").session(session)).andExpect(status().isUnauthorized());
+      mvc.perform(post("/api/auth/google/link").session(session).with(csrf()))
+          .andExpect(status().isForbidden());
+      assertTrue(
+          identities
+              .findByProviderAndProviderSubject(GoogleSignupFlow.PROVIDER, subject)
+              .isEmpty());
+
+      mvc.perform(
+              post("/api/auth/login")
+                  .session(session)
+                  .with(csrf())
+                  .contentType("application/json")
+                  .content(
+                      """
+                      {"email":"%s","password":"%s"}
+                      """
+                          .formatted(email, password)))
+          .andExpect(status().isNoContent());
+      assertTrue(
+          identities
+              .findByProviderAndProviderSubject(GoogleSignupFlow.PROVIDER, subject)
+              .isEmpty());
+      mvc.perform(post("/api/auth/google/link").session(session)).andExpect(status().isForbidden());
+      mvc.perform(post("/api/auth/google/link").session(session).with(csrf()))
+          .andExpect(status().isNoContent());
+      mvc.perform(post("/api/auth/google/link").session(session).with(csrf()))
+          .andExpect(status().isBadRequest());
+
+      var user = users.findByCanonicalEmail(email).orElseThrow();
+      var identity =
+          identities
+              .findByProviderAndProviderSubject(GoogleSignupFlow.PROVIDER, subject)
+              .orElseThrow();
+      assertEquals(user.getId(), identity.getApplicationUser().getId());
+
+      var returningBrowser = new MockHttpSession();
+      var returningCallback = completeGoogleCallback(returningBrowser, email, subject);
+      assertEquals("http://localhost:3000/resources", returningCallback.getRedirectedUrl());
+      mvc.perform(get("/api/auth/session").session(returningBrowser))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.userId").value(user.getId().toString()));
+    } finally {
+      removeSignupRows(email);
+    }
+  }
+
+  private MockHttpServletResponse completeGoogleCallback(
+      MockHttpSession session, String email, String subject) throws Exception {
+    var request = new MockHttpServletRequest();
+    request.setSession(session);
+    var response = new MockHttpServletResponse();
+    Instant now = Instant.now();
+    var token =
+        OidcIdToken.withTokenValue("verified-google-test-token")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(600))
+            .subject(subject)
+            .claim("email", email)
+            .claim("email_verified", true)
+            .build();
+    var authorities = List.of(new SimpleGrantedAuthority("OIDC_USER"));
+    var principal = new DefaultOidcUser(authorities, token);
+    try {
+      google.handleSuccess(
+          request, response, new OAuth2AuthenticationToken(principal, authorities, "google"));
+    } finally {
+      // A real callback runs inside the security filter chain, which clears this thread-local.
+      org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+    return response;
   }
 
   private void removeSignupRows(String email) {
