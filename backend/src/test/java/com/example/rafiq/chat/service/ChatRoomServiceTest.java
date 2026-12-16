@@ -1,8 +1,11 @@
 package com.example.rafiq.chat.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,13 +14,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.rafiq.chat.enums.ChatMessageKind;
+import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.persistence.ChatReadStateEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
+import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import java.util.ArrayList;
@@ -212,6 +218,165 @@ class ChatRoomServiceTest {
 
     assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     verifyNoInteractions(currentUserProvider, classMembershipChecker, chatRoomRepository);
+  }
+
+  @Test
+  void openingRoomAdvancesOnlyTheCurrentMembersReadCursorToLatestVisibleMessage() {
+    UUID roomId = UUID.randomUUID();
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID previousMessageId = UUID.randomUUID();
+    UUID latestMessageId = UUID.randomUUID();
+    ChatRoomEntity room = mock(ChatRoomEntity.class);
+    ChatReadStateEntity readState = new ChatReadStateEntity(roomId, userId, previousMessageId);
+    ChatMessageEntity latestMessage = mock(ChatMessageEntity.class);
+    when(room.getClassId()).thenReturn(classId);
+    when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(chatReadStateRepository.findByRoomIdAndUserId(roomId, userId))
+        .thenReturn(Optional.of(readState));
+    when(chatMessageRepository.findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
+            roomId, ChatMessageStatus.VISIBLE))
+        .thenReturn(Optional.of(latestMessage));
+    when(latestMessage.getId()).thenReturn(latestMessageId);
+
+    ChatRoomReadResult result = chatRoomService.markRoomRead(roomId);
+
+    assertEquals(previousMessageId, result.previousReadMessageId());
+    assertEquals(latestMessageId, result.lastReadMessageId());
+    assertEquals(latestMessageId, readState.getLastReadMessageId());
+    verify(chatReadStateRepository).initializeIfAbsent(roomId, userId);
+    verify(chatReadStateRepository).save(readState);
+    verify(chatMessageRepository)
+        .findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(roomId, ChatMessageStatus.VISIBLE);
+  }
+
+  @Test
+  void openingRoomWithNoVisibleMessagesClearsCursorAndReturnsNoNewBoundary() {
+    UUID roomId = UUID.randomUUID();
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    ChatRoomEntity room = mock(ChatRoomEntity.class);
+    ChatReadStateEntity readState = new ChatReadStateEntity(roomId, userId, UUID.randomUUID());
+    when(room.getClassId()).thenReturn(classId);
+    when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(chatReadStateRepository.findByRoomIdAndUserId(roomId, userId))
+        .thenReturn(Optional.of(readState));
+    when(chatMessageRepository.findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
+            roomId, ChatMessageStatus.VISIBLE))
+        .thenReturn(Optional.empty());
+
+    ChatRoomReadResult result = chatRoomService.markRoomRead(roomId);
+
+    assertNull(result.lastReadMessageId());
+    assertNull(readState.getLastReadMessageId());
+    verify(chatReadStateRepository).save(readState);
+  }
+
+  @Test
+  void rejectsNonMemberFromMarkingRoomRead() {
+    UUID roomId = UUID.randomUUID();
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    ChatRoomEntity room = mock(ChatRoomEntity.class);
+    when(room.getClassId()).thenReturn(classId);
+    when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(false);
+
+    ResponseStatusException exception =
+        assertThrows(ResponseStatusException.class, () -> chatRoomService.markRoomRead(roomId));
+
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    verifyNoInteractions(chatReadStateRepository, chatMessageRepository);
+  }
+
+  @Test
+  void mutingRoomChangesPreferenceWithoutMovingReadCursor() {
+    UUID roomId = UUID.randomUUID();
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID readMessageId = UUID.randomUUID();
+    ChatRoomEntity room = mock(ChatRoomEntity.class);
+    ChatReadStateEntity readState = new ChatReadStateEntity(roomId, userId, readMessageId);
+    when(room.getClassId()).thenReturn(classId);
+    when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(chatReadStateRepository.findByRoomIdAndUserId(roomId, userId))
+        .thenReturn(Optional.of(readState));
+
+    chatRoomService.setRoomMuted(roomId, true);
+
+    assertTrue(readState.isMuted());
+    assertEquals(readMessageId, readState.getLastReadMessageId());
+    verify(chatReadStateRepository).initializeIfAbsent(roomId, userId);
+    verify(chatReadStateRepository).save(readState);
+    verifyNoInteractions(chatMessageRepository);
+  }
+
+  @Test
+  void rejectsNonMemberFromMutingRoom() {
+    UUID roomId = UUID.randomUUID();
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    ChatRoomEntity room = mock(ChatRoomEntity.class);
+    when(room.getClassId()).thenReturn(classId);
+    when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(room));
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(false);
+
+    ResponseStatusException exception =
+        assertThrows(
+            ResponseStatusException.class, () -> chatRoomService.setRoomMuted(roomId, true));
+
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    verifyNoInteractions(chatReadStateRepository, chatMessageRepository);
+  }
+
+  @Test
+  void includesUnreadCountAndMutedStateInRoomListResult() {
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID roomId = UUID.randomUUID();
+    ChatRoomEntity generalRoom = mock(ChatRoomEntity.class);
+    ChatRoomEntity announcementsRoom = mock(ChatRoomEntity.class);
+    ChatRoomUnreadCountProjection generalState = mock(ChatRoomUnreadCountProjection.class);
+    when(generalRoom.getId()).thenReturn(roomId);
+    when(announcementsRoom.getId()).thenReturn(UUID.randomUUID());
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of());
+    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+            classId, ChatRoomType.GENERAL))
+        .thenReturn(Optional.of(generalRoom));
+    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+            classId, ChatRoomType.ANNOUNCEMENTS))
+        .thenReturn(Optional.of(announcementsRoom));
+    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+        .thenReturn(List.of(generalRoom, announcementsRoom));
+    when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
+        .thenReturn(List.of(generalState));
+    when(generalState.getRoomId()).thenReturn(roomId);
+    when(generalState.getUnreadCount()).thenReturn(100);
+    when(generalState.getMuted()).thenReturn(true);
+
+    List<ChatRoomWithUnreadCount> results = chatRoomService.listRoomsWithUnreadCounts(classId);
+
+    ChatRoomWithUnreadCount generalResult =
+        results.stream().filter(result -> result.room() == generalRoom).findFirst().orElseThrow();
+    ChatRoomWithUnreadCount announcementsResult =
+        results.stream()
+            .filter(result -> result.room() == announcementsRoom)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(100, generalResult.unreadCount());
+    assertTrue(generalResult.muted());
+    assertEquals(0, announcementsResult.unreadCount());
+    assertFalse(announcementsResult.muted());
   }
 
   @Test

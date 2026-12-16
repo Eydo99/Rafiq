@@ -1,6 +1,7 @@
 package com.example.rafiq.chat.service;
 
 import com.example.rafiq.chat.enums.ChatMessageKind;
+import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
