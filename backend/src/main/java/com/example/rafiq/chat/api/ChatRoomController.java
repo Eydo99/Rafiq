@@ -21,8 +21,8 @@ public class ChatRoomController {
 
     @GetMapping
     public List<ChatRoomResponse> listRooms(@PathVariable UUID classId) {
-        return chatRoomService.listRooms(classId).stream()
-                .map(ChatRoomResponse::from)
+        return chatRoomService.listRoomsWithUnreadCounts(classId).stream()
+                .map(room -> ChatRoomResponse.from(room.room(), room.unreadCount()))
                 .toList();
     }
 }

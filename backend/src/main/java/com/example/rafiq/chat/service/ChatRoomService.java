@@ -8,10 +8,13 @@ import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
+import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,6 +77,23 @@ public class ChatRoomService {
     List<ChatRoomEntity> rooms = chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
     rooms.forEach(room -> chatReadStateRepository.initializeIfAbsent(room.getId(), userId));
     return rooms;
+  }
+
+  /** Returns the provisioned class rooms with unread counts for the signed-in member. */
+  @Transactional
+  public List<ChatRoomWithUnreadCount> listRoomsWithUnreadCounts(UUID classId) {
+    List<ChatRoomEntity> rooms = listRooms(classId);
+    UUID userId = currentUserProvider.getCurrentUserId();
+    Map<UUID, Integer> unreadCounts =
+        chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId).stream()
+            .collect(
+                Collectors.toMap(
+                    ChatRoomUnreadCountProjection::getRoomId,
+                    ChatRoomUnreadCountProjection::getUnreadCount));
+
+    return rooms.stream()
+        .map(room -> new ChatRoomWithUnreadCount(room, unreadCounts.getOrDefault(room.getId(), 0)))
+        .toList();
   }
 
   @Transactional

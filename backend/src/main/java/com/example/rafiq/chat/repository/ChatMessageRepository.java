@@ -61,4 +61,33 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
             @Param("afterCreatedAt") Instant afterCreatedAt,
             @Param("afterId") UUID afterId,
             Pageable pageable);
+
+    @Query(value = """
+            SELECT room.id AS "roomId",
+                   CAST(LEAST(COUNT(unread_message.id), 100) AS INTEGER) AS "unreadCount"
+            FROM chat_rooms room
+            LEFT JOIN chat_read_state read_state
+                   ON read_state.room_id = room.id
+                  AND read_state.user_id = :userId
+            LEFT JOIN chat_messages last_read_message
+                   ON last_read_message.id = read_state.last_read_message_id
+                  AND last_read_message.room_id = room.id
+            LEFT JOIN chat_messages unread_message
+                   ON unread_message.room_id = room.id
+                  AND unread_message.status = 'VISIBLE'
+                  AND unread_message.user_id <> :userId
+                  AND (
+                      (read_state.last_read_message_id IS NOT NULL
+                       AND (unread_message.created_at, unread_message.id)
+                           > (last_read_message.created_at, last_read_message.id))
+                      OR
+                      (read_state.last_read_message_id IS NULL
+                       AND unread_message.created_at > read_state.last_read_at)
+                  )
+            WHERE room.class_id = :classId
+            GROUP BY room.id
+            """, nativeQuery = true)
+    List<ChatRoomUnreadCountProjection> findUnreadCountsByClassIdAndUserId(
+            @Param("classId") UUID classId,
+            @Param("userId") UUID userId);
 }

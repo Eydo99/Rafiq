@@ -3,6 +3,7 @@ package com.example.rafiq.chat.api;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.service.ChatRoomService;
+import com.example.rafiq.chat.service.ChatRoomWithUnreadCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +39,8 @@ class ChatRoomControllerTest {
         when(room.getClassId()).thenReturn(classId);
         when(room.getRoomType()).thenReturn(ChatRoomType.GENERAL);
         when(room.isLocked()).thenReturn(false);
-        when(chatRoomService.listRooms(classId)).thenReturn(List.of(room));
+        when(chatRoomService.listRoomsWithUnreadCounts(classId))
+                .thenReturn(List.of(new ChatRoomWithUnreadCount(room, 0)));
 
         mockMvc.perform(get("/api/v1/classes/{classId}/chat/rooms", classId))
                 .andExpect(status().isOk())
@@ -49,7 +51,7 @@ class ChatRoomControllerTest {
                 .andExpect(jsonPath("$[0].unreadCount").value(0))
                 .andExpect(jsonPath("$[0].isMuted").value(false));
 
-        verify(chatRoomService).listRooms(classId);
+        verify(chatRoomService).listRoomsWithUnreadCounts(classId);
     }
 
     @Test
