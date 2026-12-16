@@ -1,76 +1,45 @@
 import { ENV_CONFIG } from "../../../config/env.config";
-import { HttpClient } from "../../../services/HttpClient";
+import { ApiNetworkError, HttpClient } from "../../../services/HttpClient";
 import type {
   ChatMessage,
   ChatRoom,
   MessagePageResponse,
 } from "../types/chat.types";
 import { normalizeMessage } from "../types/chat.types";
-import type { ChatAuth } from "./chatAuth";
-import { authHeaders } from "./chatAuth";
 
 const httpClient = new HttpClient(ENV_CONFIG.apiBaseUrl);
 
-// TODO: replace with GET /api/v1/classes/{classId}/chat/rooms once the backend endpoint exists
-// (Backend endpoint exists; this fallback is only used if a 404 is returned.)
-function buildFallbackRooms(classId: string): ChatRoom[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: "stub-announcements",
-      classId,
-      subjectId: null,
-      roomType: "ANNOUNCEMENTS",
-      isLocked: false,
-      unreadCount: 0,
-      isMuted: false,
-      createdAt: now,
-    },
-    {
-      id: "stub-general",
-      classId,
-      subjectId: null,
-      roomType: "GENERAL",
-      isLocked: false,
-      unreadCount: 0,
-      isMuted: false,
-      createdAt: now,
-    },
-    {
-      id: "stub-databases",
-      classId,
-      subjectId: "bbbb0003-0000-0000-0000-000000000003",
-      roomType: "SUBJECT",
-      isLocked: false,
-      unreadCount: 0,
-      isMuted: false,
-      createdAt: now,
-    },
-    {
-      id: "stub-algorithms",
-      classId,
-      subjectId: "bbbb0001-0000-0000-0000-000000000001",
-      roomType: "SUBJECT",
-      isLocked: false,
-      unreadCount: 0,
-      isMuted: false,
-      createdAt: now,
-    },
-  ];
+export class ChatUnauthorizedError extends Error {
+  public readonly statusCode: 401 | 403;
+
+  constructor(statusCode: 401 | 403, message = "Unauthorized") {
+    super(message);
+    this.name = "ChatUnauthorizedError";
+    this.statusCode = statusCode;
+    Object.setPrototypeOf(this, ChatUnauthorizedError.prototype);
+  }
+}
+
+function rethrowAuthError(err: unknown): never {
+  if (
+    err instanceof ApiNetworkError &&
+    (err.statusCode === 401 || err.statusCode === 403)
+  ) {
+    throw new ChatUnauthorizedError(err.statusCode, err.message);
+  }
+  throw err;
 }
 
 export interface ChatApiClient {
-  getRooms(classId: string, auth: ChatAuth | null): Promise<ChatRoom[]>;
+  getRooms(classId: string): Promise<ChatRoom[]>;
   getHistory(
     roomId: string,
-    auth: ChatAuth | null,
     before?: string | null,
     limit?: number,
   ): Promise<MessagePageResponse>;
   getMessagesAfter(
     roomId: string,
     afterMessageId: string,
-    auth: ChatAuth | null,
     limit?: number,
   ): Promise<MessagePageResponse>;
 }
@@ -92,28 +61,18 @@ function normalizePage(raw: RawMessagePageResponse): MessagePageResponse {
 }
 
 export const chatApi: ChatApiClient = {
-  async getRooms(classId: string, auth: ChatAuth | null): Promise<ChatRoom[]> {
+  async getRooms(classId: string): Promise<ChatRoom[]> {
     try {
       return await httpClient.get<ChatRoom[]>(
         `/classes/${encodeURIComponent(classId)}/chat/rooms`,
-        authHeaders(auth),
       );
     } catch (err: unknown) {
-      if (
-        typeof err === "object" &&
-        err !== null &&
-        "statusCode" in err &&
-        (err as { statusCode: number }).statusCode === 404
-      ) {
-        return buildFallbackRooms(classId);
-      }
-      throw err;
+      rethrowAuthError(err);
     }
   },
 
   async getHistory(
     roomId: string,
-    auth: ChatAuth | null,
     before?: string | null,
     limit = 50,
   ): Promise<MessagePageResponse> {
@@ -121,27 +80,32 @@ export const chatApi: ChatApiClient = {
     if (before) {
       params.set("before", before);
     }
-    const raw = await httpClient.get<RawMessagePageResponse>(
-      `/chat/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
-      authHeaders(auth),
-    );
-    return normalizePage(raw);
+    try {
+      const raw = await httpClient.get<RawMessagePageResponse>(
+        `/chat/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
+      );
+      return normalizePage(raw);
+    } catch (err: unknown) {
+      rethrowAuthError(err);
+    }
   },
 
   async getMessagesAfter(
     roomId: string,
     afterMessageId: string,
-    auth: ChatAuth | null,
     limit = 50,
   ): Promise<MessagePageResponse> {
     const params = new URLSearchParams({
       after: afterMessageId,
       limit: String(limit),
     });
-    const raw = await httpClient.get<RawMessagePageResponse>(
-      `/chat/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
-      authHeaders(auth),
-    );
-    return normalizePage(raw);
+    try {
+      const raw = await httpClient.get<RawMessagePageResponse>(
+        `/chat/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
+      );
+      return normalizePage(raw);
+    } catch (err: unknown) {
+      rethrowAuthError(err);
+    }
   },
 };

@@ -12,7 +12,7 @@ const BACKOFF_STEPS_MS = [1000, 2000, 4000, 8000, 16000, 30000] as const;
 
 /**
  * Derive raw WebSocket URL (`/ws/chat`, no SockJS) from `ENV_CONFIG.apiBaseUrl`.
- * Never appends tokens to the URL.
+ * The browser automatically sends the `JSESSIONID` cookie on the handshake.
  */
 export function resolveChatWsUrl(
   apiBaseUrl: string = ENV_CONFIG.apiBaseUrl,
@@ -57,17 +57,15 @@ export class ChatSocketClient {
   private summarySub: StompSubscription | null = null;
   private errorSub: StompSubscription | null = null;
 
-  constructor(token: string, handlers: ChatSocketHandlers) {
+  constructor(handlers: ChatSocketHandlers) {
     this.handlers = handlers;
 
     this.client = new Client({
       brokerURL: resolveChatWsUrl(),
-      connectHeaders: {
-        Authorization: `Bearer ${token}`,
-      },
+      connectHeaders: {},
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      // Manage exponential backoff manually so we control 1s -> 2s -> 4s -> 8s -> 16s -> 30s
+      // Manage exponential backoff manually: 1s -> 2s -> 4s -> 8s -> 16s -> 30s
       reconnectDelay: 0,
       onConnect: () => {
         if (this.disposed) return;

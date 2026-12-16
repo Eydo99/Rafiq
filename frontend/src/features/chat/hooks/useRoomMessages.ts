@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatApiClient } from "../services/chatApi";
 import { chatApi } from "../services/chatApi";
-import type { ChatAuth } from "../services/chatAuth";
+import type { ChatUser } from "../services/chatAuth";
 import type {
   ChatMessage,
   ConnectionState,
@@ -34,7 +34,7 @@ function dedupeById(list: LocalMessage[]): LocalMessage[] {
 
 export interface UseRoomMessagesOptions {
   readonly roomId: string | null;
-  readonly auth: ChatAuth | null;
+  readonly user: ChatUser | null;
   readonly connectionState: ConnectionState;
   readonly sendViaSocket: (
     roomId: string,
@@ -59,7 +59,7 @@ export interface UseRoomMessagesResult {
 
 export function useRoomMessages({
   roomId,
-  auth,
+  user,
   connectionState,
   sendViaSocket,
   api = chatApi,
@@ -78,7 +78,9 @@ export function useRoomMessages({
   const messagesRef = useRef<LocalMessage[]>(messages);
   messagesRef.current = messages;
 
-  // Load initial history whenever roomId or auth changes
+  const userId = user?.userId ?? null;
+
+  // Load initial history whenever roomId or userId changes
   useEffect(() => {
     setMessages([]);
     setError(null);
@@ -86,7 +88,7 @@ export function useRoomMessages({
     nextCursorRef.current = null;
     loadingEarlierRef.current = false;
 
-    if (!roomId || !auth) {
+    if (!roomId || !userId) {
       setIsLoadingInitial(false);
       return;
     }
@@ -95,7 +97,7 @@ export function useRoomMessages({
     setIsLoadingInitial(true);
 
     api
-      .getHistory(roomId, auth, null, 50)
+      .getHistory(roomId, null, 50)
       .then((page) => {
         if (cancelled) return;
         setMessages(dedupeById(page.messages));
@@ -113,12 +115,12 @@ export function useRoomMessages({
     return () => {
       cancelled = true;
     };
-  }, [roomId, auth, api]);
+  }, [roomId, userId, api]);
 
   const loadEarlier = useCallback(async () => {
     if (
       !roomId ||
-      !auth ||
+      !user ||
       !hasMore ||
       !nextCursorRef.current ||
       loadingEarlierRef.current
@@ -131,12 +133,7 @@ export function useRoomMessages({
     const targetRoom = roomId;
 
     try {
-      const page = await api.getHistory(
-        targetRoom,
-        auth,
-        nextCursorRef.current,
-        50,
-      );
+      const page = await api.getHistory(targetRoom, nextCursorRef.current, 50);
       if (roomIdRef.current !== targetRoom) return;
       nextCursorRef.current = page.nextCursor;
       setHasMore(page.hasMore);
@@ -149,11 +146,11 @@ export function useRoomMessages({
       }
       loadingEarlierRef.current = false;
     }
-  }, [roomId, auth, hasMore, api]);
+  }, [roomId, user, hasMore, api]);
 
   const catchUp = useCallback(async () => {
     const targetRoom = roomIdRef.current;
-    if (!targetRoom || !auth) return;
+    if (!targetRoom || !user) return;
 
     // Find the last server-confirmed message id
     const confirmed = [...messagesRef.current]
@@ -163,24 +160,19 @@ export function useRoomMessages({
     if (!confirmed) return;
 
     try {
-      const page = await api.getMessagesAfter(
-        targetRoom,
-        confirmed.id,
-        auth,
-        50,
-      );
+      const page = await api.getMessagesAfter(targetRoom, confirmed.id, 50);
       if (roomIdRef.current !== targetRoom) return;
       if (page.messages.length === 0) return;
       setMessages((prev) => dedupeById([...prev, ...page.messages]));
     } catch {
       // Ignore transient catch-up failure
     }
-  }, [auth, api]);
+  }, [user, api]);
 
   const sendMessage = useCallback(
     (rawBody: string) => {
       const body = rawBody.trim();
-      if (!body || !roomId || !auth) return;
+      if (!body || !roomId || !user) return;
 
       const clientMessageId = generateClientMessageId();
       const isOffline = connectionState === "offline";
@@ -194,8 +186,8 @@ export function useRoomMessages({
       const optimistic: LocalMessage = {
         id: `optimistic:${clientMessageId}`,
         roomId,
-        senderId: auth.userId,
-        senderName: auth.displayName,
+        senderId: user.userId,
+        senderName: user.username,
         kind: "TEXT",
         body,
         status: "VISIBLE",
@@ -207,12 +199,12 @@ export function useRoomMessages({
 
       setMessages((prev) => [...prev, optimistic]);
     },
-    [roomId, auth, connectionState, sendViaSocket],
+    [roomId, user, connectionState, sendViaSocket],
   );
 
   const retryMessage = useCallback(
     (clientMessageId: string) => {
-      if (!roomId || !auth) return;
+      if (!roomId || !user) return;
       const existing = messagesRef.current.find(
         (m) =>
           m.clientMessageId === clientMessageId && m.localState === "failed",
@@ -243,7 +235,7 @@ export function useRoomMessages({
         ),
       );
     },
-    [roomId, auth, connectionState, sendViaSocket],
+    [roomId, user, connectionState, sendViaSocket],
   );
 
   const handleRoomEvent = useCallback((event: WsRoomEvent) => {

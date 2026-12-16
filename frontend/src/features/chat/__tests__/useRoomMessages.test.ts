@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useRoomMessages } from "../hooks/useRoomMessages";
 import type { ChatApiClient } from "../services/chatApi";
-import type { ChatAuth } from "../services/chatAuth";
+import type { ChatUser } from "../services/chatAuth";
 import type { ChatMessage, MessagePageResponse } from "../types/chat.types";
 
-const AUTH: ChatAuth = {
-  token: "dev-leader",
+const USER: ChatUser = {
   userId: "user-1",
-  displayName: "Leader",
+  username: "youssef",
+  roleCodes: ["STUDENT"],
 };
 
 function makeMsg(overrides: Partial<ChatMessage> = {}): ChatMessage {
@@ -48,7 +48,7 @@ describe("useRoomMessages", () => {
     const { result } = renderHook(() =>
       useRoomMessages({
         roomId: "room-1",
-        auth: AUTH,
+        user: USER,
         connectionState: "connected",
         sendViaSocket,
         api,
@@ -76,7 +76,7 @@ describe("useRoomMessages", () => {
     const { result } = renderHook(() =>
       useRoomMessages({
         roomId: "room-1",
-        auth: AUTH,
+        user: USER,
         connectionState: "connected",
         sendViaSocket,
         api,
@@ -102,7 +102,7 @@ describe("useRoomMessages", () => {
         payload: {
           ...makeMsg({
             id: "server-99",
-            senderId: AUTH.userId,
+            senderId: USER.userId,
             body: "Optimistic hello",
           }),
           clientMessageId: optimistic.clientMessageId,
@@ -122,7 +122,7 @@ describe("useRoomMessages", () => {
     const { result } = renderHook(() =>
       useRoomMessages({
         roomId: "room-1",
-        auth: AUTH,
+        user: USER,
         connectionState: "connected",
         sendViaSocket,
         api,
@@ -173,7 +173,7 @@ describe("useRoomMessages", () => {
     const { result } = renderHook(() =>
       useRoomMessages({
         roomId: "room-1",
-        auth: AUTH,
+        user: USER,
         connectionState: "connected",
         sendViaSocket: jest.fn().mockReturnValue(true),
         api,
@@ -186,12 +186,7 @@ describe("useRoomMessages", () => {
       await result.current.catchUp();
     });
 
-    expect(api.getMessagesAfter).toHaveBeenCalledWith(
-      "room-1",
-      "m-1",
-      AUTH,
-      50,
-    );
+    expect(api.getMessagesAfter).toHaveBeenCalledWith("room-1", "m-1", 50);
     expect(result.current.messages.map((m) => m.id)).toEqual(["m-1", "m-2"]);
   });
 
@@ -214,7 +209,7 @@ describe("useRoomMessages", () => {
     const { result } = renderHook(() =>
       useRoomMessages({
         roomId: "room-1",
-        auth: AUTH,
+        user: USER,
         connectionState: "connected",
         sendViaSocket: jest.fn().mockReturnValue(true),
         api,

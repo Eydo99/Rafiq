@@ -1,6 +1,5 @@
 import type { ChatStringKey } from "../i18n/chat.strings";
 import { intlLocale, useChatT } from "../i18n/chat.strings";
-import { devUserInfo } from "../services/chatAuth";
 import type { LocalMessage } from "../types/chat.types";
 import { ChatIcon } from "./ChatIcons";
 import styles from "./MessageBubble.module.css";
@@ -50,10 +49,8 @@ export function MessageBubble({
     );
   }
 
-  const devInfo = devUserInfo(message.senderId);
-  const displayName =
-    message.senderName ?? devInfo?.name ?? message.senderId.slice(0, 8);
-  const role = message.senderRole ?? devInfo?.role ?? null;
+  const displayName = message.senderName ?? message.senderId.slice(0, 8);
+  const role = message.senderRole ?? null;
 
   const formattedTime = new Date(message.createdAt).toLocaleTimeString(
     intlLocale(locale),
