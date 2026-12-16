@@ -20,4 +20,8 @@ public interface CurrentUserProvider {
    * @return the user's ID if the token is valid, or empty if invalid/expired
    */
   Optional<UUID> resolveUserIdFromToken(String token);
+    default Optional<UUID> resolveUserIdFromPrincipal(java.security.Principal principal) {
+        return Optional.empty();
+    }
+
 }

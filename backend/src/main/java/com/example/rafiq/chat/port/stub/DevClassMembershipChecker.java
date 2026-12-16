@@ -38,7 +38,23 @@ public class DevClassMembershipChecker implements ClassMembershipChecker {
 
   @Override
   public Optional<ClassRole> getRole(UUID classId, UUID userId) {
-    return Optional.ofNullable(CLASS_ROLES.get(classId)).map(roles -> roles.get(userId));
+      if (classId == null || userId == null) {
+          return Optional.empty();
+      }
+
+      Optional<ClassRole> seededRole =
+              Optional.ofNullable(CLASS_ROLES.get(classId)).map(roles -> roles.get(userId));
+
+      if (seededRole.isPresent()) {
+          return seededRole;
+      }
+
+      // Treat any real authenticated user as a MEMBER of the default dev class during M9 testing
+      if (DevSeedData.CLASS_1_ID.equals(classId)) {
+          return Optional.of(ClassRole.MEMBER);
+      }
+
+      return Optional.empty();
   }
 
   @Override

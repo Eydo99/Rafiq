@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSocketClient } from "../services/chatSocket";
-import type { ChatAuth } from "../services/chatAuth";
+import type { ChatUser } from "../services/chatAuth";
 import type {
   ConnectionState,
   WsClassSummaryEvent,
@@ -12,7 +12,7 @@ import type {
 const PROLONGED_DISCONNECT_ATTEMPTS = 4;
 
 export interface UseChatSocketOptions {
-  readonly auth: ChatAuth | null;
+  readonly user: ChatUser | null;
   readonly classId: string;
   readonly activeRoomId: string | null;
   readonly onRoomEvent: (event: WsRoomEvent) => void;
@@ -30,7 +30,7 @@ export interface UseChatSocketResult {
 }
 
 export function useChatSocket({
-  auth,
+  user,
   classId,
   activeRoomId,
   onRoomEvent,
@@ -65,14 +65,14 @@ export function useChatSocket({
   classIdRef.current = classId;
 
   useEffect(() => {
-    if (!auth?.token) {
+    if (!user?.userId) {
       setConnectionState("offline");
       return;
     }
 
     let cancelled = false;
 
-    const socket = new ChatSocketClient(auth.token, {
+    const socket = new ChatSocketClient({
       onConnect: (isReconnect) => {
         if (cancelled) return;
         setConnectionState("connected");
@@ -134,7 +134,7 @@ export function useChatSocket({
         clientRef.current = null;
       }
     };
-  }, [auth?.token]);
+  }, [user?.userId]);
 
   useEffect(() => {
     clientRef.current?.subscribeClass(classId);
