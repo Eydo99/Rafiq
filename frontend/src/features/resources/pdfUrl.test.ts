@@ -21,16 +21,10 @@ describe("pdfUrl", () => {
     expect(isSameOrigin("https://other.example/a.pdf")).toBe(false);
   });
 
-  it("previews same-origin PDFs and Google Drive file links", () => {
+  it("previews only same-origin PDFs directly", () => {
     expect(canPreviewInApp("/files/a.pdf")).toBe(true);
     expect(canPreviewInApp("https://other.example/a.pdf")).toBe(false);
     expect(canPreviewInApp("/files/a.png")).toBe(false);
-    expect(
-      canPreviewInApp("https://drive.google.com/file/d/demo-id/view"),
-    ).toBe(true);
-    expect(
-      canPreviewInApp("https://drive.google.com.example/file/d/demo-id/view"),
-    ).toBe(false);
   });
 
   it("recognises Google Drive and Docs links", () => {

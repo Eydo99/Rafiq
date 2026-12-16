@@ -1,17 +1,16 @@
--- Seed the workspace for the mock student in the Neon development database.
--- Run 01_seed_resource_catalog.sql and 04_seed_mock_student.sql first.
+-- Target the existing test student by UUID in the Neon development database.
+-- Run 01_seed_resource_catalog.sql first. This script does not create an account.
 begin;
 
 create temporary table rafiq_seed_student on commit drop as
 select id, username
 from app_user
-where id = 'a7990795-ade7-403f-9409-7c7db3229b6a'::uuid
-  and username = 'mock_student';
+where id = 'fd175e61-c705-4195-bdce-04d935dbd317'::uuid;
 
 do $$
 begin
     if not exists (select 1 from rafiq_seed_student) then
-        raise exception 'Mock student not found. Run 04_seed_mock_student.sql first';
+        raise exception 'The test student UUID was not found in this database';
     end if;
     if not exists (
         select 1 from resource
