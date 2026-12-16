@@ -24,16 +24,19 @@ public class ChatMessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ClassMembershipChecker classMembershipChecker;
     private final CurrentUserProvider currentUserProvider;
+    private final ChatMuteService chatMuteService;
 
     public ChatMessageService(
             ChatMessageRepository chatMessageRepository,
             ChatRoomRepository chatRoomRepository,
             ClassMembershipChecker classMembershipChecker,
-            CurrentUserProvider currentUserProvider) {
+            CurrentUserProvider currentUserProvider,
+            ChatMuteService chatMuteService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.classMembershipChecker = classMembershipChecker;
         this.currentUserProvider = currentUserProvider;
+        this.chatMuteService = chatMuteService;
     }
 
     @Transactional
@@ -56,6 +59,11 @@ public class ChatMessageService {
         if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "You must be a class member to send messages");
+        }
+
+        if (chatMuteService.isUserMuted(room.getClassId(), userId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "You are muted in this class");
         }
 
         // Only check role when the room is locked (Scenario 12.5; full lock endpoints built in M3)
