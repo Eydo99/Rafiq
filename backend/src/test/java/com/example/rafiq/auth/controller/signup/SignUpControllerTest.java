@@ -1,49 +1,74 @@
 package com.example.rafiq.auth.controller.signup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.rafiq.auth.api.request.SignupRequest;
-import com.example.rafiq.auth.api.response.SignupAck;
-import com.example.rafiq.auth.service.account.SignUpService;
-import org.junit.jupiter.api.BeforeEach;
+import com.example.rafiq.auth.api.request.SignupResendRequest;
+import com.example.rafiq.auth.api.request.SignupVerifyRequest;
+import com.example.rafiq.auth.service.signup.ConfirmSignupService;
+import com.example.rafiq.auth.service.signup.Outcome;
+import com.example.rafiq.auth.service.signup.SignupOtpDeliveryService;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 class SignUpControllerTest {
 
-  private static final String GENERIC_MESSAGE =
-      "If an account can be created with this email, we’ll send you instructions.";
+  private static final String EMAIL = "student@gmail.com";
+  private static final String USERNAME = "student_1";
+  private static final String PASSWORD = "StrongPass1!";
 
-  private SignUpService signUpService;
-  private SignUpController controller;
+  private final SignupOtpDeliveryService delivery = mock(SignupOtpDeliveryService.class);
+  private final ConfirmSignupService confirmation = mock(ConfirmSignupService.class);
+  private final SignUpController controller =
+      new SignUpController(Optional.of(delivery), Optional.of(confirmation));
 
-  @BeforeEach
-  void setUp() {
-    signUpService = mock(SignUpService.class);
-    controller = new SignUpController(signUpService);
+  @Test
+  void startAndResendReturnSameAcknowledgementForAllDeliveryOutcomes() {
+    var request = signupRequest();
+    when(delivery.startAndSend(EMAIL, USERNAME, PASSWORD, Optional.empty()))
+        .thenReturn(Outcome.SENT, Outcome.NO_NEW_CODE, Outcome.DELIVERY_FAILED);
+    when(delivery.resendAndSend(EMAIL))
+        .thenReturn(Outcome.SENT, Outcome.NO_NEW_CODE, Outcome.DELIVERY_FAILED);
+
+    var expected = controller.signup(request, new MockHttpServletRequest());
+    assertEquals(HttpStatus.OK, expected.getStatusCode());
+    assertEquals(expected, controller.signup(request, new MockHttpServletRequest()));
+    assertEquals(expected, controller.signup(request, new MockHttpServletRequest()));
+    for (int attempt = 0; attempt < 3; attempt++) {
+      assertEquals(expected, controller.resend(new SignupResendRequest(EMAIL)));
+    }
   }
 
   @Test
-  void returnsSameGenericAcknowledgmentForSignupAttempts() {
-    SignupRequest request = new SignupRequest();
-    request.setEmail("student@gmail.com");
-    request.setPassword("StrongPass1!");
-    request.setUsername("student_1");
+  void verifiesASixDigitCodeIncludingLeadingZero() {
+    var request = new SignupVerifyRequest(EMAIL, "012345");
+    when(confirmation.confirm(EMAIL, "012345")).thenReturn(true, false);
 
-    ResponseEntity<SignupAck> firstResponse = controller.signup(request);
-    ResponseEntity<SignupAck> secondResponse = controller.signup(request);
+    assertEquals(HttpStatus.NO_CONTENT, controller.verify(request).getStatusCode());
+    assertEquals(HttpStatus.BAD_REQUEST, controller.verify(request).getStatusCode());
+  }
 
-    assertEquals(HttpStatus.OK, firstResponse.getStatusCode());
-    assertEquals(firstResponse.getStatusCode(), secondResponse.getStatusCode());
-    assertNotNull(firstResponse.getBody());
-    assertNotNull(secondResponse.getBody());
-    assertEquals(GENERIC_MESSAGE, firstResponse.getBody().message());
-    assertEquals(firstResponse.getBody().message(), secondResponse.getBody().message());
-    verify(signUpService, org.mockito.Mockito.times(2))
-        .register("student@gmail.com", "StrongPass1!", "student_1");
+  @Test
+  void signupIsUnavailableWithoutEmailDeliveryConfiguration() {
+    var unavailable = new SignUpController(Optional.empty(), Optional.of(confirmation));
+    var error =
+        assertThrows(
+            ResponseStatusException.class,
+            () -> unavailable.signup(signupRequest(), new MockHttpServletRequest()));
+    assertEquals(HttpStatus.SERVICE_UNAVAILABLE, error.getStatusCode());
+  }
+
+  private SignupRequest signupRequest() {
+    var request = new SignupRequest();
+    request.setEmail(EMAIL);
+    request.setPassword(PASSWORD);
+    request.setUsername(USERNAME);
+    return request;
   }
 }

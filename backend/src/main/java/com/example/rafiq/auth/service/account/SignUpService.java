@@ -1,5 +1,6 @@
 package com.example.rafiq.auth.service.account;
 
+import com.example.rafiq.auth.persistence.DatabaseConstraints;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,7 +33,7 @@ public class SignUpService {
       accountWriter.create(originalEmail, canonicalEmail, password, username);
     } catch (DataIntegrityViolationException exception) {
 
-      String constraintName = getConstraintName(exception);
+      String constraintName = DatabaseConstraints.nameOf(exception);
       if ("unique_user_canonical_email".equals(constraintName)) return;
       if ("unique_user_username".equals(constraintName)) throw new UsernameAlreadyTakenException();
       throw exception;
@@ -41,18 +42,5 @@ public class SignUpService {
 
   private String canonicalizeEmail(String email) {
     return email.trim().toLowerCase(Locale.ROOT);
-  }
-
-  private String getConstraintName(Throwable exception) {
-    Throwable cause = exception;
-
-    while (cause != null) {
-      if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
-        return violation.getConstraintName();
-      }
-      cause = cause.getCause();
-    }
-
-    return null;
   }
 }

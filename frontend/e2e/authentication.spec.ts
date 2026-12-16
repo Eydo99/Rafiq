@@ -1,9 +1,88 @@
 import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { Pool } from "pg";
 
 const randomSuffix = () =>
   `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://127.0.0.1:8025";
+
+async function signupCodeFromMailpit(
+  page: Page,
+  email: string,
+): Promise<string> {
+  let messageId: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `${mailpitUrl}/api/v1/messages`,
+        );
+        if (!response.ok()) return false;
+        const inbox = (await response.json()) as {
+          messages:
+            { ID: string; Subject: string; To: { Address: string }[] }[] | null;
+        };
+        messageId = inbox.messages?.find(
+          (message) =>
+            message.Subject === "Your Rafiq verification code" &&
+            message.To.some((recipient) => recipient.Address === email),
+        )?.ID;
+        return Boolean(messageId);
+      },
+      {
+        message: "Wait for the signup verification email in Mailpit",
+        timeout: 10_000,
+      },
+    )
+    .toBe(true);
+
+  const message = await page.request.get(
+    `${mailpitUrl}/api/v1/message/${messageId}`,
+  );
+  expect(message.ok()).toBeTruthy();
+  const { Text } = (await message.json()) as { Text: string };
+  const code = Text.match(/verification code is ([0-9]{6})/)?.[1];
+  if (!code) throw new Error("Signup email did not contain a six-digit code");
+  return code;
+}
+
+async function completeSignup(
+  page: Page,
+  email: string,
+  username: string,
+  password: string,
+  checkInvalidCode = false,
+): Promise<void> {
+  await page.goto("/signup");
+  await page.getByLabel("University email").fill(email);
+  await page.getByLabel("Username").fill(username);
+  const passwords = page.locator('form.rx-form input[type="password"]');
+  await passwords.nth(0).fill(password);
+  await passwords.nth(1).fill(password);
+  await page.locator('form.rx-form button[type="submit"]').click();
+
+  await expect(
+    page.getByRole("heading", { name: "Verify your email" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("check your inbox");
+  await expect(
+    page.getByRole("button", { name: /Resend code/ }),
+  ).toBeDisabled();
+  const code = await signupCodeFromMailpit(page, email);
+  const codeInput = page.getByLabel("Six-digit verification code");
+
+  if (checkInvalidCode) {
+    await codeInput.fill(code === "000000" ? "000001" : "000000");
+    await page.getByRole("button", { name: "Verify email" }).click();
+    await expect(page.getByRole("alert")).toContainText("invalid or expired");
+  }
+
+  await codeInput.fill(code);
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+}
 
 function currentTotp(secret: string, stepOffset = 0): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -74,19 +153,8 @@ test.describe("authentication browser journeys", () => {
     const username = `e2e_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
-    await page.goto("/signup");
-    await page.getByLabel("University email").fill(email);
-    await page.getByLabel("Username").fill(username);
-    const signupPasswords = page.locator('form.rx-form input[type="password"]');
-    await signupPasswords.nth(0).fill(password);
-    await signupPasswords.nth(1).fill(password);
-    await page.locator('form.rx-form button[type="submit"]').click();
+    await completeSignup(page, email, username, password, true);
 
-    await expect(page.getByRole("status")).toContainText(
-      "If this address can be registered, the account is ready to use.",
-    );
-
-    await page.goto("/login");
     await page.getByLabel("Email").fill(email);
     await page.locator('form.rx-form input[type="password"]').fill(password);
     await page.locator('form.rx-form button[type="submit"]').click();
@@ -116,16 +184,9 @@ test.describe("authentication browser journeys", () => {
     page,
   }) => {
     const password = "E2E-only-Strong-Password-2026!";
-    await page.goto("/signup");
     const suffix = randomSuffix();
     const email = `known_${suffix}@gmail.com`;
-    await page.getByLabel("University email").fill(email);
-    await page.getByLabel("Username").fill(`known_${suffix}`);
-    const signupPasswords = page.locator('form.rx-form input[type="password"]');
-    await signupPasswords.nth(0).fill(password);
-    await signupPasswords.nth(1).fill(password);
-    await page.locator('form.rx-form button[type="submit"]').click();
-    await expect(page.getByRole("status")).toBeVisible();
+    await completeSignup(page, email, `known_${suffix}`, password);
 
     const errors: string[] = [];
     for (const candidateEmail of [email, `missing_${suffix}@gmail.com`]) {
@@ -170,16 +231,8 @@ test.describe("authentication browser journeys", () => {
     const username = `mfa_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
-    await page.goto("/signup");
-    await page.getByLabel("University email").fill(email);
-    await page.getByLabel("Username").fill(username);
-    const passwords = page.locator('form.rx-form input[type="password"]');
-    await passwords.nth(0).fill(password);
-    await passwords.nth(1).fill(password);
-    await page.locator('form.rx-form button[type="submit"]').click();
-    await expect(page.getByRole("status")).toBeVisible();
+    await completeSignup(page, email, username, password);
 
-    await page.goto("/login");
     await page.getByLabel("Email").fill(email);
     await page.locator('form.rx-form input[type="password"]').fill(password);
     await page.locator('form.rx-form button[type="submit"]').click();
@@ -293,17 +346,9 @@ test.describe("authentication browser journeys", () => {
     const username = `admin_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
-    await page.goto("/signup");
-    await page.getByLabel("University email").fill(email);
-    await page.getByLabel("Username").fill(username);
-    const passwords = page.locator('form.rx-form input[type="password"]');
-    await passwords.nth(0).fill(password);
-    await passwords.nth(1).fill(password);
-    await page.locator('form.rx-form button[type="submit"]').click();
-    await expect(page.getByRole("status")).toBeVisible();
+    await completeSignup(page, email, username, password);
     await promoteSignupToAdmin(email);
 
-    await page.goto("/login");
     await page.getByLabel("Email").fill(email);
     await page.locator('form.rx-form input[type="password"]').fill(password);
     await page.locator('form.rx-form button[type="submit"]').click();
@@ -371,16 +416,8 @@ test.describe("authentication browser journeys", () => {
     const username = `replace_${suffix}`;
     const password = "E2E-only-Strong-Password-2026!";
 
-    await page.goto("/signup");
-    await page.getByLabel("University email").fill(email);
-    await page.getByLabel("Username").fill(username);
-    const passwords = page.locator('form.rx-form input[type="password"]');
-    await passwords.nth(0).fill(password);
-    await passwords.nth(1).fill(password);
-    await page.locator('form.rx-form button[type="submit"]').click();
-    await expect(page.getByRole("status")).toBeVisible();
+    await completeSignup(page, email, username, password);
 
-    await page.goto("/login");
     await page.getByLabel("Email").fill(email);
     await page.locator('form.rx-form input[type="password"]').fill(password);
     await page.locator('form.rx-form button[type="submit"]').click();

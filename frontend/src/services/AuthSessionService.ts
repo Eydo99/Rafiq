@@ -6,6 +6,11 @@ interface CsrfResponse {
   readonly token: string;
 }
 
+export interface GoogleSignupDetails {
+  readonly authorizationUrl: string | null;
+  readonly email: string | null;
+}
+
 export interface AuthSession {
   readonly userId: string;
   readonly username: string;
@@ -72,6 +77,10 @@ export class AuthSessionService {
     );
   }
 
+  getGoogleSignup(): Promise<GoogleSignupDetails> {
+    return this.http.get<GoogleSignupDetails>("/signup/google");
+  }
+
   async signup(
     email: string,
     username: string,
@@ -80,6 +89,22 @@ export class AuthSessionService {
     await this.http.post<void>(
       "/signup",
       { email, username, password },
+      await this.csrfHeaders(),
+    );
+  }
+
+  async resendSignupCode(email: string): Promise<void> {
+    await this.http.post<void>(
+      "/signup/resend",
+      { email },
+      await this.csrfHeaders(),
+    );
+  }
+
+  async verifySignupCode(email: string, code: string): Promise<void> {
+    await this.http.post<void>(
+      "/signup/verify",
+      { email, code },
       await this.csrfHeaders(),
     );
   }

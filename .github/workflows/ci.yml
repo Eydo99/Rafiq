@@ -102,10 +102,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      mailpit:
+        image: axllent/mailpit
+        ports:
+          - 1025:1025
+          - 8025:8025
     env:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/rafiq_e2e
       SPRING_DATASOURCE_USERNAME: app
       SPRING_DATASOURCE_PASSWORD: app
+      SPRING_PROFILES_ACTIVE: dev,mailpit
       E2E_DATABASE_URL: postgres://app:app@localhost:5432/rafiq_e2e
       MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
     steps:
@@ -123,6 +129,8 @@ jobs:
       - name: Generate test encryption key when repository secret is absent
         if: env.MFA_ENCRYPTION_KEY == ''
         run: echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+      - name: Generate test signup OTP key
+        run: echo "SIGNUP_OTP_KEY=$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
       - name: Start backend
         working-directory: backend
         run: |

@@ -36,7 +36,17 @@ public class SignupAccountWriter {
   @Transactional
   public void create(
       String originalEmail, String canonicalEmail, String password, String username) {
+    writeAccount(originalEmail, canonicalEmail, passwordEncoder.encode(password), username);
+  }
 
+  @Transactional
+  public ApplicationUserEntity createWithPasswordHash(
+      String originalEmail, String canonicalEmail, String passwordHash, String username) {
+    return writeAccount(originalEmail, canonicalEmail, passwordHash, username);
+  }
+
+  private ApplicationUserEntity writeAccount(
+      String originalEmail, String canonicalEmail, String passwordHash, String username) {
     RoleEntity studentRole =
         roleRepo
             .findById("STUDENT")
@@ -46,7 +56,7 @@ public class SignupAccountWriter {
     user.addRole(studentRole);
     userRepo.saveAndFlush(user);
 
-    String passwordHash = passwordEncoder.encode(password);
     passwordRepo.save(new PasswordCredentialEntity(user, passwordHash));
+    return user;
   }
 }
