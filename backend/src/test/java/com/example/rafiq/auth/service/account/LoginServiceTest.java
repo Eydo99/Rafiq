@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
@@ -132,6 +133,27 @@ class LoginServiceTest {
 
     assertEquals(USER_ID, account.userId());
     verify(totpFactorRepository).findById(USER_ID);
+  }
+
+  @Test
+  void verifiedGoogleIdentityUsesTheSameAdminAndActiveFactorPolicyWithoutPasswordLookup() {
+    var admin = mock(ApplicationUserEntity.class);
+    when(admin.getId()).thenReturn(USER_ID);
+    when(admin.getRoles()).thenReturn(Set.of(new RoleEntity("ADMIN")));
+    when(userRepository.findById(USER_ID)).thenReturn(Optional.of(admin));
+
+    assertThrows(
+        MfaEnrollmentRequiredException.class,
+        () -> loginService.loginVerifiedGoogleAccount(USER_ID));
+
+    TotpFactorEntity active = pendingFactor();
+    active.activate(Instant.now());
+    when(totpFactorRepository.findById(USER_ID)).thenReturn(Optional.of(active));
+
+    assertThrows(
+        MfaChallengeRequiredException.class,
+        () -> loginService.loginVerifiedGoogleAccount(USER_ID));
+    verifyNoInteractions(passwordCredentialRepository);
   }
 
   @Test

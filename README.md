@@ -136,6 +136,13 @@ npm run lint      # ESLint
 npm run build     # production build
 ```
 
+### Try Google signup locally
+
+- In your Google OAuth web client, register `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI.
+- Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SIGNUP_OTP_KEY` in the backend environment. Start the backend with `SPRING_PROFILES_ACTIVE=dev,mailpit,google` and Mailpit running.
+- Open `http://localhost:3000/login` and select **Continue with Google**. Use `localhost` for both apps so the callback and signup API share the session cookie. Set `GOOGLE_FRONTEND_ORIGIN` and `GOOGLE_REDIRECT_URI` if you use different origins.
+- Authenticate with a Google account whose email is new to Rafiq, choose a username and password, then enter the Rafiq code from Mailpit at `http://localhost:8025`. A successful verification creates the account and links Google. A linked Google account can sign in through the same Rafiq MFA policy as password login. To link an existing Rafiq account, sign in to that account and confirm the link.
+
 ---
 
 ## 5. Branches

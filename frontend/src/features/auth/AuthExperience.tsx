@@ -7,6 +7,7 @@ import {
   AuthSession,
   AuthSessionService,
   EnrollmentSetup,
+  GoogleSignupDetails,
   RecoveryCodesResponse,
 } from "../../services/AuthSessionService";
 import { ApiNetworkError } from "../../services/HttpClient";
@@ -37,6 +38,11 @@ const SUPPORTED_SIGNUP_EMAIL =
   /^[A-Z0-9.!#$%&'*+/?^_`{|}~-]+@(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|msn\.com|yahoo\.com|icloud\.com|me\.com|protonmail\.com|(?:[A-Z0-9-]+\.)+edu\.eg)$/i;
 const STRONG_SIGNUP_PASSWORD =
   /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,128}$/;
+
+const SIGNUP_CODE = /^[0-9]{6}$/;
+const SIGNUP_RESEND_DELAY_MS = 60_000;
+const SIGNUP_CODE_NOTICE =
+  "If this address can be registered, check your inbox for a verification code.";
 
 function isSupportedSignupEmail(email: string): boolean {
   return SUPPORTED_SIGNUP_EMAIL.test(email.trim());
@@ -283,6 +289,13 @@ export function AuthExperience({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [pendingSignupEmail, setPendingSignupEmail] = useState("");
+  const [googleSignup, setGoogleSignup] = useState<GoogleSignupDetails | null>(
+    null,
+  );
+  const [signupCode, setSignupCode] = useState("");
+  const [resendDeadline, setResendDeadline] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -294,14 +307,63 @@ export function AuthExperience({
   const [savedCodes, setSavedCodes] = useState(false);
   const isAdmin = Boolean(account?.roleCodes.includes("ADMIN"));
   const signedIn = account !== null;
+  const googleResult = new URLSearchParams(location.search).get("google");
+  const googleContinuation = view === "signup" && googleResult === "continue";
+  const googleLinkSignIn =
+    googleResult === "existing" || googleResult === "link-proof";
+  const confirmGoogleLink =
+    view === "signin" && googleResult === "confirm-link";
   const requestedNext = useMemo(() => {
     const state = location.state as { next?: unknown } | null;
     return isWorkspaceHref(state?.next) ? state.next : "/resources";
   }, [location.state]);
+  const afterSignIn = googleLinkSignIn
+    ? "/login?google=confirm-link"
+    : requestedNext;
 
   useEffect(() => {
     setView(viewForPath(location.pathname));
   }, [location.pathname]);
+
+  useEffect(() => {
+    if ((view !== "signin" || confirmGoogleLink) && !googleContinuation) return;
+    let active = true;
+    void auth.getGoogleSignup().then(
+      (details) => {
+        if (!active) return;
+        setGoogleSignup(details);
+        if (
+          (googleContinuation || googleResult === "existing") &&
+          details.email
+        ) {
+          setEmail(details.email);
+        }
+      },
+      () => {
+        if (active) setGoogleSignup({ authorizationUrl: null, email: null });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [view, googleContinuation, googleResult, confirmGoogleLink]);
+
+  useEffect(() => {
+    if (view !== "signup" || !pendingSignupEmail || !resendDeadline) return;
+
+    function updateCountdown() {
+      const seconds = Math.max(
+        0,
+        Math.ceil((resendDeadline - Date.now()) / 1000),
+      );
+      setResendSeconds(seconds);
+      if (seconds === 0) window.clearInterval(timer);
+    }
+
+    const timer = window.setInterval(updateCountdown, 1000);
+    updateCountdown();
+    return () => window.clearInterval(timer);
+  }, [view, pendingSignupEmail, resendDeadline]);
 
   useEffect(() => {
     if (!signedIn || view !== "security") return;
@@ -332,20 +394,21 @@ export function AuthExperience({
     setBusy(true);
     try {
       const result = await auth.login(email.trim(), password);
+      const challengeQuery = googleLinkSignIn ? "?google=link-proof" : "";
       if (result === "mfa-required") {
         setCode("");
-        navigate("/login/mfa", {
+        navigate(`/login/mfa${challengeQuery}`, {
           replace: true,
           state: { next: requestedNext },
         });
       } else if (result === "mfa-enrollment-required") {
-        navigate("/login/mfa/enrollment", {
+        navigate(`/login/mfa/enrollment${challengeQuery}`, {
           replace: true,
           state: { next: requestedNext },
         });
       } else {
         onSessionChange();
-        navigate(requestedNext, { replace: true });
+        navigate(afterSignIn, { replace: true });
       }
     } catch (cause) {
       setError(getApiMessage(cause, "Could not sign in right now."));
@@ -376,14 +439,77 @@ export function AuthExperience({
     clearFeedback();
     setBusy(true);
     try {
-      await auth.signup(email.trim(), username, password);
-      setMessage(
-        "Your request is complete. If this address can be registered, the account is ready to use.",
-      );
+      const signupEmail = email.trim();
+      await auth.signup(signupEmail, username, password);
+      setPendingSignupEmail(signupEmail);
+      setSignupCode("");
+      startResendCountdown();
+      setMessage(SIGNUP_CODE_NOTICE);
       setPassword("");
       setConfirmation("");
     } catch (cause) {
-      setError(getApiMessage(cause, "Could not create the account right now."));
+      setError(
+        cause instanceof ApiNetworkError && cause.statusCode === 409
+          ? "That username is unavailable. Choose another one."
+          : getApiMessage(cause, "Could not start signup right now."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startResendCountdown() {
+    setResendDeadline(Date.now() + SIGNUP_RESEND_DELAY_MS);
+    setResendSeconds(SIGNUP_RESEND_DELAY_MS / 1000);
+  }
+
+  async function resendSignupCode() {
+    if (busy || !pendingSignupEmail || Date.now() < resendDeadline) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await auth.resendSignupCode(pendingSignupEmail);
+      startResendCountdown();
+      setSignupCode("");
+      setMessage(
+        "If another code can be sent, check your inbox for the latest code.",
+      );
+    } catch (cause) {
+      setError(
+        getApiMessage(cause, "Could not request another code. Try again."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifySignupCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !pendingSignupEmail || !SIGNUP_CODE.test(signupCode)) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await auth.verifySignupCode(pendingSignupEmail, signupCode);
+      setPendingSignupEmail("");
+      setSignupCode("");
+      navigate("/login", { replace: true });
+    } catch (cause) {
+      if (cause instanceof ApiNetworkError && cause.statusCode === 400) {
+        setError(
+          "That code is invalid or expired. Try again or request a new code.",
+        );
+      } else if (cause instanceof ApiNetworkError && cause.statusCode === 409) {
+        const body = cause.responseBody as { code?: string } | undefined;
+        setError(
+          body?.code === "GOOGLE_IDENTITY_ALREADY_LINKED"
+            ? "That Google account is already linked. Sign in with your Rafiq password."
+            : "That username is no longer available.",
+        );
+      } else {
+        setError(
+          getApiMessage(cause, "Could not verify your email right now."),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -397,13 +523,34 @@ export function AuthExperience({
     try {
       await auth.verifyMfa(code.trim());
       onSessionChange();
-      navigate(requestedNext, { replace: true });
+      navigate(afterSignIn, { replace: true });
     } catch (cause) {
       setError(
         getApiMessage(
           cause,
           "That code was not accepted. The sign-in challenge may have expired.",
         ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitGoogleLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !signedIn) return;
+    clearFeedback();
+    setBusy(true);
+    try {
+      await auth.linkGoogleAccount();
+      navigate(requestedNext, { replace: true });
+    } catch (cause) {
+      setError(
+        cause instanceof ApiNetworkError && cause.statusCode === 400
+          ? "This linking request expired or belongs to a different account. Start again with Continue with Google."
+          : cause instanceof ApiNetworkError && cause.statusCode === 409
+            ? "That Google account is already linked."
+            : getApiMessage(cause, "Could not link your Google account."),
       );
     } finally {
       setBusy(false);
@@ -471,11 +618,41 @@ export function AuthExperience({
     }
   }
 
+  if (confirmGoogleLink) {
+    return (
+      <PublicShell active="signin" locale={locale}>
+        <div className="rx-form-card">
+          <Heading
+            eyebrow="ACCOUNT SECURITY"
+            title="Link your Google account"
+            text="Link the Google account you just verified so you can use it to sign in to Rafiq."
+          />
+          {error && <Notice error>{error}</Notice>}
+          {sessionStatus === "signed-out" ? (
+            <Link className="rx-switch-link" to="/login?google=existing">
+              Sign in to continue
+            </Link>
+          ) : (
+            <form className="rx-form" onSubmit={submitGoogleLink}>
+              <ActionButton loading={busy} disabled={!signedIn}>
+                Link Google account
+              </ActionButton>
+              <Link className="rx-switch-link" to={requestedNext}>
+                Skip for now
+              </Link>
+            </form>
+          )}
+        </div>
+      </PublicShell>
+    );
+  }
+
   if (view === "admin-enrollment") {
     return (
       <PublicShell active="signin" locale={locale}>
         <AdminMfaEnrollment
-          requestedNext={requestedNext}
+          googleSignIn={googleResult === "continue"}
+          requestedNext={afterSignIn}
           onSessionChange={onSessionChange}
         />
       </PublicShell>
@@ -553,7 +730,60 @@ export function AuthExperience({
       locale={locale}
     >
       <div className={`rx-form-card ${view === "signup" ? "signup" : ""}`}>
-        {view === "signup" ? (
+        {view === "signup" && pendingSignupEmail ? (
+          <>
+            <Heading
+              eyebrow="EMAIL VERIFICATION"
+              title="Verify your email"
+              text={`Enter the six-digit code for ${pendingSignupEmail}.`}
+            />
+            {error && <Notice error>{error}</Notice>}
+            {message && <Notice>{message}</Notice>}
+            <form className="rx-form" onSubmit={verifySignupCode}>
+              <label className="rx-field">
+                <span>Six-digit verification code</span>
+                <span className="rx-input">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                    value={signupCode}
+                    onChange={(event) => setSignupCode(event.target.value)}
+                  />
+                </span>
+              </label>
+              <ActionButton
+                loading={busy}
+                disabled={!SIGNUP_CODE.test(signupCode)}
+              >
+                Verify email
+              </ActionButton>
+              <button
+                className="rx-button secondary wide"
+                type="button"
+                disabled={busy || resendSeconds > 0}
+                onClick={resendSignupCode}
+              >
+                Resend code{resendSeconds > 0 ? ` in ${resendSeconds}s` : ""}
+              </button>
+              <button
+                className="rx-button secondary wide"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setPendingSignupEmail("");
+                  setSignupCode("");
+                  clearFeedback();
+                }}
+              >
+                Change email address
+              </button>
+            </form>
+          </>
+        ) : view === "signup" ? (
           <>
             <Heading
               eyebrow="JOIN YOUR CLASS"
@@ -562,6 +792,20 @@ export function AuthExperience({
             />
             {error && <Notice error>{error}</Notice>}
             {message && <Notice>{message}</Notice>}
+            {googleContinuation &&
+              googleSignup?.email?.toLowerCase() ===
+                email.trim().toLowerCase() && (
+                <Notice>
+                  Google filled in your email. Use the Rafiq verification code
+                  to link it.
+                </Notice>
+              )}
+            {googleContinuation && googleSignup && !googleSignup.email && (
+              <Notice error>
+                Your Google signup has expired. Go back to sign in to try again,
+                or enter your email below.
+              </Notice>
+            )}
             <form className="rx-form" onSubmit={submitSignup}>
               <div className="rx-field">
                 <label htmlFor="signup-email">University email</label>
@@ -573,6 +817,7 @@ export function AuthExperience({
                     maxLength={254}
                     required
                     value={email}
+                    disabled={googleContinuation && googleSignup === null}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="you@gmail.com or you@university.edu.eg"
                     aria-describedby="signup-email-help"
@@ -621,6 +866,7 @@ export function AuthExperience({
               <ActionButton
                 loading={busy}
                 disabled={
+                  (googleContinuation && googleSignup === null) ||
                   !email ||
                   !username ||
                   !isSupportedSignupEmail(email) ||
@@ -686,6 +932,17 @@ export function AuthExperience({
               title="Pick up where you left off."
               text="Your classes, notes, and people are waiting."
             />
+            {googleResult === "existing" && (
+              <Notice>
+                Sign in with your Rafiq password to link your Google account.
+              </Notice>
+            )}
+            {googleResult === "unavailable" && (
+              <Notice error>
+                Google sign-in could not continue. Try again or use your Rafiq
+                password.
+              </Notice>
+            )}
             {error && <Notice error>{error}</Notice>}
             <form className="rx-form" onSubmit={submitLogin}>
               <label className="rx-field">
@@ -707,14 +964,19 @@ export function AuthExperience({
                 Sign in <span aria-hidden="true">→</span>
               </ActionButton>
             </form>
-            <div
-              className="rx-providers"
-              aria-label="More sign-in options coming soon"
-            >
-              <button disabled type="button">
+            <div className="rx-providers" aria-label="More sign-in options">
+              <button
+                type="button"
+                disabled={!googleSignup?.authorizationUrl}
+                onClick={() => {
+                  if (googleSignup?.authorizationUrl) {
+                    window.location.assign(googleSignup.authorizationUrl);
+                  }
+                }}
+              >
                 <b>G</b>
                 <span>Continue with Google</span>
-                <small>Coming soon</small>
+                {!googleSignup?.authorizationUrl && <small>Unavailable</small>}
               </button>
               <button disabled type="button">
                 <b className="ms">
@@ -750,14 +1012,16 @@ export function AuthExperience({
 }
 
 function AdminMfaEnrollment({
+  googleSignIn,
   requestedNext,
   onSessionChange,
 }: {
+  googleSignIn: boolean;
   requestedNext: string;
   onSessionChange: () => void;
 }) {
   const navigate = useNavigate();
-  const [step, setStep] = useState<"password" | "setup" | "codes">("password");
+  const [step, setStep] = useState<"start" | "setup" | "codes">("start");
   const [currentPassword, setCurrentPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<EnrollmentSetup | null>(null);
@@ -772,7 +1036,9 @@ function AdminMfaEnrollment({
     setBusy(true);
     setError("");
     try {
-      const enrollment = await auth.startRequiredMfaEnrollment(currentPassword);
+      const enrollment = googleSignIn
+        ? await auth.startGoogleRequiredMfaEnrollment()
+        : await auth.startRequiredMfaEnrollment(currentPassword);
       setSetup(enrollment);
       setCurrentPassword("");
       setStep("setup");
@@ -812,21 +1078,30 @@ function AdminMfaEnrollment({
 
   return (
     <div className="rx-form-card">
-      {step === "password" && (
+      {step === "start" && (
         <>
           <Heading
             eyebrow="ADMINISTRATOR SECURITY"
             title="Set up your authenticator."
-            text="Administrator accounts must enable two-step verification before entering Rafiq. Confirm your password to continue."
+            text={
+              googleSignIn
+                ? "Administrator accounts must enable two-step verification before entering Rafiq."
+                : "Administrator accounts must enable two-step verification before entering Rafiq. Confirm your password to continue."
+            }
           />
           {error && <Notice error>{error}</Notice>}
           <form className="rx-form" onSubmit={(event) => void start(event)}>
-            <Password
-              label="Confirm your password"
-              value={currentPassword}
-              onChange={setCurrentPassword}
-            />
-            <ActionButton loading={busy} disabled={!currentPassword}>
+            {!googleSignIn && (
+              <Password
+                label="Confirm your password"
+                value={currentPassword}
+                onChange={setCurrentPassword}
+              />
+            )}
+            <ActionButton
+              loading={busy}
+              disabled={!googleSignIn && !currentPassword}
+            >
               Continue to setup →
             </ActionButton>
           </form>
@@ -857,7 +1132,7 @@ function AdminMfaEnrollment({
                 setSetup(null);
                 setCode("");
                 setError("");
-                setStep("password");
+                setStep("start");
               }}
             />
           )}

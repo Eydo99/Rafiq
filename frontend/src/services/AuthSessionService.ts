@@ -6,6 +6,11 @@ interface CsrfResponse {
   readonly token: string;
 }
 
+export interface GoogleSignupDetails {
+  readonly authorizationUrl: string | null;
+  readonly email: string | null;
+}
+
 export interface AuthSession {
   readonly userId: string;
   readonly username: string;
@@ -54,6 +59,14 @@ export class AuthSessionService {
     );
   }
 
+  async startGoogleRequiredMfaEnrollment(): Promise<EnrollmentSetup> {
+    return this.http.post<EnrollmentSetup>(
+      "/login/mfa/enrollment/start/google",
+      {},
+      await this.csrfHeaders(),
+    );
+  }
+
   async confirmRequiredMfaEnrollment(
     code: string,
   ): Promise<RecoveryCodesResponse> {
@@ -72,6 +85,14 @@ export class AuthSessionService {
     );
   }
 
+  getGoogleSignup(): Promise<GoogleSignupDetails> {
+    return this.http.get<GoogleSignupDetails>("/signup/google");
+  }
+
+  async linkGoogleAccount(): Promise<void> {
+    await this.http.post<void>("/google/link", {}, await this.csrfHeaders());
+  }
+
   async signup(
     email: string,
     username: string,
@@ -80,6 +101,22 @@ export class AuthSessionService {
     await this.http.post<void>(
       "/signup",
       { email, username, password },
+      await this.csrfHeaders(),
+    );
+  }
+
+  async resendSignupCode(email: string): Promise<void> {
+    await this.http.post<void>(
+      "/signup/resend",
+      { email },
+      await this.csrfHeaders(),
+    );
+  }
+
+  async verifySignupCode(email: string, code: string): Promise<void> {
+    await this.http.post<void>(
+      "/signup/verify",
+      { email, code },
       await this.csrfHeaders(),
     );
   }

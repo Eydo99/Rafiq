@@ -54,14 +54,17 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             authorize ->
                 authorize
-                    .requestMatchers(HttpMethod.GET, "/api/auth/csrf")
+                    .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/signup/google")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.POST,
                         "/api/auth/signup",
+                        "/api/auth/signup/resend",
+                        "/api/auth/signup/verify",
                         "/api/auth/login",
                         "/api/auth/login/mfa/verify",
                         "/api/auth/login/mfa/enrollment/start",
+                        "/api/auth/login/mfa/enrollment/start/google",
                         "/api/auth/login/mfa/enrollment/confirm")
                     .permitAll()
                     .anyRequest()

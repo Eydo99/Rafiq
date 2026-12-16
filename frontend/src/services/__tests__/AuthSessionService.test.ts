@@ -101,6 +101,8 @@ describe("AuthSessionService", () => {
 
     await service.verifyMfa("123456");
     await service.signup("person@example.test", "person_1", "password-value");
+    await service.resendSignupCode("person@example.test");
+    await service.verifySignupCode("person@example.test", "012345");
 
     expect(http.post).toHaveBeenNthCalledWith(
       1,
@@ -116,6 +118,18 @@ describe("AuthSessionService", () => {
         username: "person_1",
         password: "password-value",
       },
+      { "X-CSRF-TOKEN": "csrf-value" },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      3,
+      "/signup/resend",
+      { email: "person@example.test" },
+      { "X-CSRF-TOKEN": "csrf-value" },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      4,
+      "/signup/verify",
+      { email: "person@example.test", code: "012345" },
       { "X-CSRF-TOKEN": "csrf-value" },
     );
   });

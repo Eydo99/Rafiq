@@ -4,28 +4,19 @@ import com.example.rafiq.auth.api.request.ConfirmTotpEnrollmentRequest;
 import com.example.rafiq.auth.api.request.StartTotpEnrollmentRequest;
 import com.example.rafiq.auth.api.response.EnrollmentSetup;
 import com.example.rafiq.auth.api.response.RecoveryCodesAck;
-import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.auth.service.mfa.challenge.PendingMfaEnrollmentChallenge;
 import com.example.rafiq.auth.service.mfa.enrollment.MfaEnrollmentConfirmation;
 import com.example.rafiq.auth.service.mfa.enrollment.TotpEnrollmentService;
+import com.example.rafiq.auth.service.session.BrowserLoginSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.time.Instant;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,16 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminMfaEnrollmentController {
 
   private final TotpEnrollmentService enrollmentService;
-  private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
-  private final SecurityContextRepository securityContextRepository;
+  private final BrowserLoginSession browserLoginSession;
 
   public AdminMfaEnrollmentController(
-      TotpEnrollmentService enrollmentService,
-      SessionAuthenticationStrategy sessionAuthenticationStrategy,
-      SecurityContextRepository securityContextRepository) {
+      TotpEnrollmentService enrollmentService, BrowserLoginSession browserLoginSession) {
     this.enrollmentService = enrollmentService;
-    this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
-    this.securityContextRepository = securityContextRepository;
+    this.browserLoginSession = browserLoginSession;
   }
 
   @PostMapping("/start")
@@ -71,6 +58,23 @@ public class AdminMfaEnrollmentController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(setup);
   }
 
+  @PostMapping("/start/google")
+  public ResponseEntity<EnrollmentSetup> startGoogle(HttpServletRequest request) {
+    var challenge = getValidChallenge(request);
+
+    // the server only accepts it if the session’s challenge proves Google completed the first
+    // sign-in step
+    if (challenge == null || !challenge.isGoogleVerified()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    // The response carries the authenticator setup details and uses no-store because those details
+    // contain the setup secret.
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(enrollmentService.startGoogleAdminEnrollment(challenge.getUserId()));
+  }
+
   @PostMapping("/confirm")
   public ResponseEntity<RecoveryCodesAck> confirm(
       HttpServletRequest request,
@@ -88,43 +92,14 @@ public class AdminMfaEnrollmentController {
         enrollmentService.confirmEnrollmentAndAuthenticate(
             challenge.getUserId(), enrollmentRequest.code());
 
+    // otates the session ID, clears the challenge, and saves the full Rafiq session
     // remove the enrollment challenge so it can’t be reused.
-    request.getSession(false).removeAttribute(PendingMfaEnrollmentChallenge.SESSION_ATTRIBUTE);
-
-    establishAuthenticatedSession(confirmation.account(), request, response);
+    browserLoginSession.establish(confirmation.account(), request, response);
 
     // return the recovery codes with Cache-Control: no-store.
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(new RecoveryCodesAck(confirmation.recoveryCodes()));
-  }
-
-  private void establishAuthenticatedSession(
-      AuthenticatedAccount account, HttpServletRequest request, HttpServletResponse response) {
-
-    // Build Spring authorities from the account’s role codes:ADMIN becomes ROLE_ADMIN
-    Set<SimpleGrantedAuthority> authorities =
-        account.roleCodes().stream()
-            .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-            .collect(Collectors.toUnmodifiableSet());
-
-    // Creates an authenticated token containing the account and its authorities.The credentials are
-    // null
-    // because the password was already checked; this method doesn’t keep it.
-    Authentication authentication =
-        UsernamePasswordAuthenticationToken.authenticated(account, null, authorities);
-
-    // Rotate the temporary enrollment session ID before saving full authentication.
-    sessionAuthenticationStrategy.onAuthentication(authentication, request, response);
-
-    // Creates a SecurityContext,places the authenticated token in it, and sets it as the current
-    // request’s security context.
-    SecurityContext context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(authentication);
-    SecurityContextHolder.setContext(context);
-
-    // Save the context,so Spring can recognize the user on later requests using the session cookie.
-    securityContextRepository.saveContext(context, request, response);
   }
 
   private PendingMfaEnrollmentChallenge getValidChallenge(HttpServletRequest request) {

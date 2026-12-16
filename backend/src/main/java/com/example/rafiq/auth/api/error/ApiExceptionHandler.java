@@ -2,6 +2,7 @@ package com.example.rafiq.auth.api.error;
 
 import com.example.rafiq.auth.service.account.InvalidCredentialException;
 import com.example.rafiq.auth.service.account.UsernameAlreadyTakenException;
+import com.example.rafiq.auth.service.google.GoogleIdentityAlreadyLinkedException;
 import com.example.rafiq.auth.service.mfa.enrollment.TotpAlreadyEnabledException;
 import com.example.rafiq.auth.service.mfa.enrollment.TotpEnrollmentAlreadyPendingException;
 import com.example.rafiq.auth.service.mfa.enrollment.TotpEnrollmentExpiredException;
@@ -47,6 +48,12 @@ public class ApiExceptionHandler {
     response.setFieldErrors(Map.of("username", "This username is already in use"));
 
     return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+  }
+
+  @ExceptionHandler(GoogleIdentityAlreadyLinkedException.class)
+  public ResponseEntity<ApiValidationError> handleGoogleIdentityAlreadyLinked(
+      GoogleIdentityAlreadyLinkedException exception) {
+    return conflict("GOOGLE_IDENTITY_ALREADY_LINKED", "This Google account is already linked");
   }
 
   @ExceptionHandler(InvalidCredentialException.class)

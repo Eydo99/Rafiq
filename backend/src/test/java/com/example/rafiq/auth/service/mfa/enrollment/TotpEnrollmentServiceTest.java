@@ -81,6 +81,7 @@ class TotpEnrollmentServiceTest {
             mfaLoginService);
 
     user = mock(ApplicationUserEntity.class);
+    when(user.getId()).thenReturn(USER_ID);
     credential = mock(PasswordCredentialEntity.class);
     when(user.getCanonicalEmail()).thenReturn("student@example.edu");
     when(passwordRepository.findByUserId(USER_ID)).thenReturn(Optional.of(credential));

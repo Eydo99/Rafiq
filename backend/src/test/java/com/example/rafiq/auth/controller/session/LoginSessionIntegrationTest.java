@@ -23,6 +23,7 @@ import com.example.rafiq.auth.service.mfa.challenge.MfaLoginService;
 import com.example.rafiq.auth.service.mfa.challenge.PendingMfaChallenge;
 import com.example.rafiq.auth.service.mfa.challenge.PendingMfaEnrollmentChallenge;
 import com.example.rafiq.auth.service.mfa.totp.InvalidTotpCodeException;
+import com.example.rafiq.auth.service.session.BrowserLoginSession;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
 @WebMvcTest(LoginController.class)
 @Import({
   SecurityConfig.class,
+  BrowserLoginSession.class,
   ApiExceptionHandler.class,
   LoginSessionIntegrationTest.TestLoginConfiguration.class,
   LoginSessionIntegrationTest.ProtectedRouteProbe.class
