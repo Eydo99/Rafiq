@@ -67,7 +67,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
 
     @Query(value = """
             SELECT room.id AS "roomId",
-                   CAST(LEAST(COUNT(unread_message.id), 100) AS INTEGER) AS "unreadCount"
+                   CAST(LEAST(COUNT(unread_message.id), 100) AS INTEGER) AS "unreadCount",
+                   COALESCE(read_state.is_muted, FALSE) AS "muted"
             FROM chat_rooms room
             LEFT JOIN chat_read_state read_state
                    ON read_state.room_id = room.id
@@ -88,7 +89,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
                        AND unread_message.created_at > read_state.last_read_at)
                   )
             WHERE room.class_id = :classId
-            GROUP BY room.id
+            GROUP BY room.id, read_state.is_muted
             """, nativeQuery = true)
     List<ChatRoomUnreadCountProjection> findUnreadCountsByClassIdAndUserId(
             @Param("classId") UUID classId,

@@ -8,4 +8,6 @@ public interface ChatRoomUnreadCountProjection {
     UUID getRoomId();
 
     Integer getUnreadCount();
+
+    boolean getMuted();
 }

@@ -85,15 +85,18 @@ public class ChatRoomService {
   public List<ChatRoomWithUnreadCount> listRoomsWithUnreadCounts(UUID classId) {
     List<ChatRoomEntity> rooms = listRooms(classId);
     UUID userId = currentUserProvider.getCurrentUserId();
-    Map<UUID, Integer> unreadCounts =
+    Map<UUID, ChatRoomUnreadCountProjection> roomReadStates =
         chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId).stream()
-            .collect(
-                Collectors.toMap(
-                    ChatRoomUnreadCountProjection::getRoomId,
-                    ChatRoomUnreadCountProjection::getUnreadCount));
+            .collect(Collectors.toMap(ChatRoomUnreadCountProjection::getRoomId, state -> state));
 
     return rooms.stream()
-        .map(room -> new ChatRoomWithUnreadCount(room, unreadCounts.getOrDefault(room.getId(), 0)))
+        .map(
+            room -> {
+              ChatRoomUnreadCountProjection state = roomReadStates.get(room.getId());
+              int unreadCount = state == null ? 0 : state.getUnreadCount();
+              boolean muted = state != null && state.getMuted();
+              return new ChatRoomWithUnreadCount(room, unreadCount, muted);
+            })
         .toList();
   }
 
@@ -134,6 +137,35 @@ public class ChatRoomService {
     chatReadStateRepository.save(readState);
 
     return new ChatRoomReadResult(previousReadMessageId, latestVisibleMessageId);
+  }
+
+  /** Saves the signed-in member's mute preference without changing their read cursor. */
+  @Transactional
+  public void setRoomMuted(UUID roomId, boolean muted) {
+    if (roomId == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
+    }
+
+    ChatRoomEntity room =
+        chatRoomRepository
+            .findById(roomId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat room was not found"));
+
+    UUID userId = currentUserProvider.getCurrentUserId();
+    if (!classMembershipChecker.isMember(room.getClassId(), userId)) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You must be a class member to mute this room");
+    }
+
+    chatReadStateRepository.initializeIfAbsent(roomId, userId);
+    ChatReadStateEntity readState =
+        chatReadStateRepository
+            .findByRoomIdAndUserId(roomId, userId)
+            .orElseThrow(
+                () -> new IllegalStateException("Chat read state could not be initialized"));
+    readState.setMuted(muted);
+    chatReadStateRepository.save(readState);
   }
 
   @Transactional

@@ -17,7 +17,7 @@ public record ChatRoomResponse(
         boolean isMuted,
         Instant createdAt) {
 
-    public static ChatRoomResponse from(ChatRoomEntity room, int unreadCount) {
+    public static ChatRoomResponse from(ChatRoomEntity room, int unreadCount, boolean muted) {
         return new ChatRoomResponse(
                 room.getId(),
                 room.getClassId(),
@@ -25,7 +25,7 @@ public record ChatRoomResponse(
                 room.getRoomType(),
                 room.isLocked(),
                 unreadCount,
-                false,
+                muted,
                 room.getCreatedAt());
     }
 }

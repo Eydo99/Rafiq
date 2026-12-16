@@ -22,7 +22,7 @@ public class ChatRoomController {
     @GetMapping
     public List<ChatRoomResponse> listRooms(@PathVariable UUID classId) {
         return chatRoomService.listRoomsWithUnreadCounts(classId).stream()
-                .map(room -> ChatRoomResponse.from(room.room(), room.unreadCount()))
+                .map(room -> ChatRoomResponse.from(room.room(), room.unreadCount(), room.muted()))
                 .toList();
     }
 }
