@@ -10,8 +10,6 @@ import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { drivePreviewUrl } from "./pdfUrl";
-import { DrawingBoard } from "./DrawingBoard";
 import styles from "./PdfViewerModal.module.css";
 
 // Worker file is copied into /public by the "copy-pdf-worker" npm script.
@@ -105,7 +103,6 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
   const [width, setWidth] = useState(800);
   const [aspect, setAspect] = useState(1.414);
   const [expanded, setExpanded] = useState(false);
-  const [showBoard, setShowBoard] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -248,14 +245,11 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
     if (event.key === "Tab") {
       // Keep focus inside the dialog.
       const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        "button:not(:disabled), a[href], input, iframe, [tabindex='0']",
+        "button:not(:disabled), a[href], input",
       );
       if (!focusable?.length) return;
-      const visible = Array.from(focusable).filter(
-        (element) => !element.closest("[hidden]"),
-      );
-      const first = visible[0];
-      const last = visible[visible.length - 1];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -281,7 +275,6 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
       <div
         ref={dialogRef}
         className={styles.dialog}
-        data-split={showBoard}
         data-expanded={expanded}
         role="dialog"
         aria-modal="true"
@@ -292,63 +285,60 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
           <h2 className={styles.title}>{title}</h2>
 
           <div className={styles.controls}>
-            {!drivePreview && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => goTo(page - 1)}
-                  disabled={page <= 1}
-                  aria-label="Previous page"
-                >
-                  ‹
-                </button>
-                <span className={styles.pageInfo} aria-live="polite">
-                  Page{" "}
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.max(numPages, 1)}
-                    value={draft ?? String(page)}
-                    aria-label="Page number"
-                    onChange={(event) => setDraft(event.target.value)}
-                    onBlur={commitDraft}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        commitDraft();
-                      }
-                    }}
-                  />{" "}
-                  of {numPages || "—"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => goTo(page + 1)}
-                  disabled={page >= numPages}
-                  aria-label="Next page"
-                >
-                  ›
-                </button>
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page <= 1}
+              aria-label="Previous page"
+            >
+              ‹
+            </button>
+            <span className={styles.pageInfo} aria-live="polite">
+              Page{" "}
+              <input
+                type="number"
+                min={1}
+                max={Math.max(numPages, 1)}
+                value={draft ?? String(page)}
+                aria-label="Page number"
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={commitDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitDraft();
+                  }
+                }}
+              />{" "}
+              of {numPages || "—"}
+            </span>
+            <button
+              type="button"
+              onClick={() => goTo(page + 1)}
+              disabled={page >= numPages}
+              aria-label="Next page"
+            >
+              ›
+            </button>
 
-                <button
-                  type="button"
-                  onClick={() => zoomBy(-ZOOM_STEP)}
-                  disabled={zoom <= MIN_ZOOM}
-                  aria-label="Zoom out"
-                >
-                  −
-                </button>
-                <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
-                <button
-                  type="button"
-                  onClick={() => zoomBy(ZOOM_STEP)}
-                  disabled={zoom >= MAX_ZOOM}
-                  aria-label="Zoom in"
-                >
-                  +
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => zoomBy(-ZOOM_STEP)}
+              disabled={zoom <= MIN_ZOOM}
+              aria-label="Zoom out"
+            >
+              −
+            </button>
+            <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              onClick={() => zoomBy(ZOOM_STEP)}
+              disabled={zoom >= MAX_ZOOM}
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+
             <button
               type="button"
               onClick={toggleFullscreen}
@@ -374,13 +364,6 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
               </svg>
             </button>
 
-            <button
-              type="button"
-              aria-pressed={showBoard}
-              onClick={() => setShowBoard((visible) => !visible)}
-            >
-              Drawing board
-            </button>
             <a
               className={styles.link}
               href={openHref ?? url}
@@ -420,56 +403,35 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
               .
             </p>
           ) : (
-            <div
-              ref={bodyRef}
-              className={`${styles.body} themed-scrollbar`}
-              tabIndex={0}
-              aria-label="Document pages"
-              onScroll={handleScroll}
-            >
-              {failed ? (
-                <p role="alert" className={styles.message}>
-                  This file couldn’t be shown here.{" "}
-                  <a href={url} target="_blank" rel="noopener noreferrer">
-                    Open it in a new tab
-                  </a>
-                  .
+            <Document
+              file={url}
+              options={DOCUMENT_OPTIONS}
+              className={styles.pages}
+              loading={
+                <p role="status" className={styles.message}>
+                  Loading document…
                 </p>
-              ) : (
-                <Document
-                  file={url}
-                  options={DOCUMENT_OPTIONS}
-                  className={styles.pages}
-                  loading={
-                    <p role="status" className={styles.message}>
-                      Loading document…
-                    </p>
-                  }
-                  error={null}
-                  onLoadSuccess={({ numPages: total }) => {
-                    setNumPages(total);
-                    setPage(1);
-                  }}
-                  onLoadError={() => setFailed(true)}
-                >
-                  {Array.from({ length: numPages }, (_, index) => (
-                    <PageSlot
-                      key={index + 1}
-                      pageNumber={index + 1}
-                      width={pageWidth}
-                      aspect={aspect}
-                      root={bodyRef}
-                      register={register}
-                      onAspect={setAspect}
-                    />
-                  ))}
-                </Document>
-              )}
-            </div>
+              }
+              error={null}
+              onLoadSuccess={({ numPages: total }) => {
+                setNumPages(total);
+                setPage(1);
+              }}
+              onLoadError={() => setFailed(true)}
+            >
+              {Array.from({ length: numPages }, (_, index) => (
+                <PageSlot
+                  key={index + 1}
+                  pageNumber={index + 1}
+                  width={pageWidth}
+                  aspect={aspect}
+                  root={bodyRef}
+                  register={register}
+                  onAspect={setAspect}
+                />
+              ))}
+            </Document>
           )}
-          <div className={styles.boardPane} hidden={!showBoard}>
-            <DrawingBoard />
-          </div>
         </div>
       </div>
     </div>,
