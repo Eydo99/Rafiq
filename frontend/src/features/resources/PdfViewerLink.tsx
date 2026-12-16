@@ -19,10 +19,13 @@ type Props = ComponentPropsWithoutRef<"a"> & {
   readonly documentTitle?: string;
   /** Needed to open Google Drive / Docs links through the backend. */
   readonly resourceId?: string;
+  /** Open with the solving board beside the document (sheets and labs). */
+  readonly solve?: boolean;
 };
 
 /**
- * Drop-in replacement for AppLink. For same-origin PDFs a plain left-click
+ * Drop-in replacement for AppLink. For same-origin PDFs and Google Drive /
+ * Docs links (with a resource id) a plain left-click
  * opens the in-app viewer; everything else (other URLs, ctrl/cmd/middle
  * click, "open in new tab") behaves exactly like AppLink.
  */
@@ -30,6 +33,7 @@ export function PdfViewerLink({
   href,
   documentTitle,
   resourceId,
+  solve = false,
   children,
   onClick,
   ...props
@@ -65,6 +69,8 @@ export function PdfViewerLink({
             openHref={href}
             title={documentTitle ?? "Document"}
             onClose={() => setOpen(false)}
+            startWithBoard={solve}
+            boardId={resourceId}
           />
         </Suspense>
       )}

@@ -3,13 +3,16 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
+import { DrawingBoard } from "./DrawingBoard";
 import styles from "./PdfViewerModal.module.css";
 
 // Worker file is copied into /public by the "copy-pdf-worker" npm script.
@@ -23,12 +26,24 @@ const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.25;
 const PAGE_GAP_TOP = 8;
 
+/** Share of the width the document takes in split view. */
+const SPLIT_DEFAULT = 0.5;
+const SPLIT_MIN = 0.25;
+const SPLIT_MAX = 0.75;
+const SPLIT_STEP = 0.05;
+const clampSplit = (value: number) =>
+  Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, value));
+
 interface Props {
   readonly url: string;
   /** Link for "Open in new tab" and the error fallback; defaults to url. */
   readonly openHref?: string;
   readonly title: string;
   readonly onClose: () => void;
+  /** Open with the solving board beside the document (sheets and labs). */
+  readonly startWithBoard?: boolean;
+  /** Keeps the board's drawing per document; usually the resource id. */
+  readonly boardId?: string;
 }
 
 interface SlotProps {
@@ -94,7 +109,14 @@ function PageSlot({
   );
 }
 
-export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
+export function PdfViewerModal({
+  url,
+  openHref,
+  title,
+  onClose,
+  startWithBoard = false,
+  boardId,
+}: Props) {
   const [numPages, setNumPages] = useState(0);
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<string | null>(null);
@@ -103,6 +125,11 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
   const [width, setWidth] = useState(800);
   const [aspect, setAspect] = useState(1.414);
   const [expanded, setExpanded] = useState(false);
+  const [showBoard, setShowBoard] = useState(startWithBoard);
+  const [split, setSplit] = useState(SPLIT_DEFAULT);
+  const [boardOpened, setBoardOpened] = useState(startWithBoard);
+  if (showBoard && !boardOpened) setBoardOpened(true);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -244,10 +271,12 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
     }
     if (event.key === "Tab") {
       // Keep focus inside the dialog.
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        "button:not(:disabled), a[href], input",
-      );
-      if (!focusable?.length) return;
+      const focusable = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), a[href], input, [tabindex='0']",
+        ) ?? [],
+      ).filter((element) => !element.closest("[hidden]"));
+      if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
@@ -260,8 +289,45 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
       return;
     }
     if (event.target instanceof HTMLInputElement) return;
+    // Arrow keys turn document pages, but not while using the board or divider.
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-pane='board'], [role='separator']")
+    ) {
+      return;
+    }
     if (event.key === "ArrowLeft") goTo(page - 1);
     if (event.key === "ArrowRight") goTo(page + 1);
+  }
+
+  /* ---- Divider between the document and the board ---- */
+
+  const isRtl = () =>
+    !!workspaceRef.current &&
+    getComputedStyle(workspaceRef.current).direction === "rtl";
+
+  function dragDivider(event: PointerEvent<HTMLDivElement>) {
+    if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return;
+    const bounds = workspaceRef.current?.getBoundingClientRect();
+    if (!bounds?.width) return;
+    const fromStart = isRtl()
+      ? bounds.right - event.clientX
+      : event.clientX - bounds.left;
+    setSplit(clampSplit(fromStart / bounds.width));
+  }
+
+  function dividerKeys(event: KeyboardEvent<HTMLDivElement>) {
+    const towardsEnd = isRtl() ? "ArrowLeft" : "ArrowRight";
+    const towardsStart = isRtl() ? "ArrowRight" : "ArrowLeft";
+    let next: number | null = null;
+    if (event.key === towardsEnd) next = split + SPLIT_STEP;
+    else if (event.key === towardsStart) next = split - SPLIT_STEP;
+    else if (event.key === "Home") next = SPLIT_MIN;
+    else if (event.key === "End") next = SPLIT_MAX;
+    else if (event.key === "Enter") next = SPLIT_DEFAULT;
+    if (next === null) return;
+    event.preventDefault();
+    setSplit(clampSplit(next));
   }
 
   return createPortal(
@@ -276,6 +342,7 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
         ref={dialogRef}
         className={styles.dialog}
         data-expanded={expanded}
+        data-split={showBoard}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -364,6 +431,29 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
               </svg>
             </button>
 
+            <button
+              type="button"
+              className={styles.solveToggle}
+              onClick={() => setShowBoard((visible) => !visible)}
+              aria-pressed={showBoard}
+              title="Work on a drawing board beside the document"
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 4h18v16H3z M12 4v16 M15 15l3-3 M15.5 11.5l1 1" />
+              </svg>
+              Solve beside
+            </button>
+
             <a
               className={styles.link}
               href={openHref ?? url}
@@ -384,53 +474,93 @@ export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
         </header>
 
         <div
-          ref={bodyRef}
-          className={`${styles.body} themed-scrollbar`}
-          tabIndex={0}
-          aria-label="Document pages"
-          onScroll={handleScroll}
+          ref={workspaceRef}
+          className={styles.workspace}
+          data-split={showBoard}
+          style={{ "--split": split } as CSSProperties}
         >
-          {failed ? (
-            <p role="alert" className={styles.message}>
-              This file couldn’t be shown here.{" "}
-              <a
-                href={openHref ?? url}
-                target="_blank"
-                rel="noopener noreferrer"
+          <div
+            ref={bodyRef}
+            className={`${styles.body} themed-scrollbar`}
+            tabIndex={0}
+            aria-label="Document pages"
+            onScroll={handleScroll}
+          >
+            {failed ? (
+              <p role="alert" className={styles.message}>
+                This file couldn’t be shown here.{" "}
+                <a
+                  href={openHref ?? url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open it in a new tab
+                </a>
+                .
+              </p>
+            ) : (
+              <Document
+                file={url}
+                options={DOCUMENT_OPTIONS}
+                className={styles.pages}
+                loading={
+                  <p role="status" className={styles.message}>
+                    Loading document…
+                  </p>
+                }
+                error={null}
+                onLoadSuccess={({ numPages: total }) => {
+                  setNumPages(total);
+                  setPage(1);
+                }}
+                onLoadError={() => setFailed(true)}
               >
-                Open it in a new tab
-              </a>
-              .
-            </p>
-          ) : (
-            <Document
-              file={url}
-              options={DOCUMENT_OPTIONS}
-              className={styles.pages}
-              loading={
-                <p role="status" className={styles.message}>
-                  Loading document…
-                </p>
-              }
-              error={null}
-              onLoadSuccess={({ numPages: total }) => {
-                setNumPages(total);
-                setPage(1);
-              }}
-              onLoadError={() => setFailed(true)}
-            >
-              {Array.from({ length: numPages }, (_, index) => (
-                <PageSlot
-                  key={index + 1}
-                  pageNumber={index + 1}
-                  width={pageWidth}
-                  aspect={aspect}
-                  root={bodyRef}
-                  register={register}
-                  onAspect={setAspect}
-                />
-              ))}
-            </Document>
+                {Array.from({ length: numPages }, (_, index) => (
+                  <PageSlot
+                    key={index + 1}
+                    pageNumber={index + 1}
+                    width={pageWidth}
+                    aspect={aspect}
+                    root={bodyRef}
+                    register={register}
+                    onAspect={setAspect}
+                  />
+                ))}
+              </Document>
+            )}
+          </div>
+
+          {/* Hidden rather than removed, so undo history survives toggling. */}
+          {(showBoard || boardOpened) && (
+            <>
+              <div
+                hidden={!showBoard}
+                className={styles.divider}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize document and board"
+                aria-valuemin={SPLIT_MIN * 100}
+                aria-valuemax={SPLIT_MAX * 100}
+                aria-valuenow={Math.round(split * 100)}
+                aria-valuetext={`Document ${Math.round(split * 100)}% of the width`}
+                tabIndex={0}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                }}
+                onPointerMove={dragDivider}
+                onDoubleClick={() => setSplit(SPLIT_DEFAULT)}
+                onKeyDown={dividerKeys}
+              />
+              <div
+                hidden={!showBoard}
+                className={styles.boardPane}
+                data-pane="board"
+              >
+                <DrawingBoard boardId={boardId ?? url} />
+              </div>
+            </>
           )}
         </div>
       </div>

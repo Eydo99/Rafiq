@@ -126,6 +126,94 @@
   text-align: center;
 }
 
+.controls .solveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.controls .solveToggle[aria-pressed="true"] {
+  border-color: var(--color-primary-teal);
+  background: color-mix(in srgb, var(--color-primary-teal) 14%, transparent);
+}
+
+/* Split view: the document and the solving board side by side */
+.dialog[data-split="true"] {
+  inline-size: min(1600px, 100%);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-block-size: 0;
+}
+
+.workspace > .body {
+  min-block-size: 0;
+}
+
+.workspace[data-split="true"] {
+  grid-template-columns:
+    minmax(0, calc(var(--split, 0.5) * 100%))
+    10px
+    minmax(0, 1fr);
+}
+
+.divider {
+  position: relative;
+  cursor: col-resize;
+  background: var(--color-panel);
+  border-inline: 1px solid var(--color-divider);
+  touch-action: none;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(50% - 18px);
+  inset-inline: 3px;
+  border-radius: 2px;
+  background: var(--color-divider);
+}
+
+.divider:hover::after,
+.divider:focus-visible::after {
+  background: var(--color-primary-teal);
+}
+
+.divider:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: -2px;
+}
+
+.boardPane {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.divider[hidden],
+.boardPane[hidden] {
+  display: none;
+}
+
+/* Narrow screens: document on top, board underneath */
+@media (max-width: 760px) {
+  .workspace[data-split="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .divider {
+    display: none;
+  }
+
+  .boardPane {
+    border-block-start: 1px solid var(--color-divider);
+  }
+}
+
 /* Full screen / expanded window */
 .backdrop[data-expanded="true"] {
   padding: 0;

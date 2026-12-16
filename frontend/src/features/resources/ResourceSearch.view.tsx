@@ -1,10 +1,10 @@
 import { useCallback } from "react";
 import { useLocation } from "react-router-dom";
-import { AppLink } from "../../routing/AppLink";
 import { sanitizeHref } from "../../config/security.util";
 import type { ResourceSearchFilters } from "../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
-import { resourceDetailHref } from "./resourceNavigation";
+import { PdfViewerLink } from "./PdfViewerLink";
+import { isSolvable, resourceDetailHref } from "./resourceNavigation";
 import { useResourceQuery } from "./useResourceQuery";
 import styles from "./ResourcesPage.module.css";
 
@@ -51,14 +51,17 @@ export function ResourceSearch({ filters, service, onClear }: Props) {
               const url = sanitizeHref(resource.resourceUrl ?? "");
               return (
                 <li key={resource.id}>
-                  <AppLink
+                  <PdfViewerLink
                     href={url === "#" ? resourceDetailHref(resource) : url}
+                    documentTitle={resource.title}
+                    resourceId={resource.id}
+                    solve={isSolvable(resource.kind)}
                   >
                     <strong>{resource.title}</strong>
                     <small>
                       {resource.courseName} · {resource.kind.replace("-", " ")}
                     </small>
-                  </AppLink>
+                  </PdfViewerLink>
                 </li>
               );
             })}

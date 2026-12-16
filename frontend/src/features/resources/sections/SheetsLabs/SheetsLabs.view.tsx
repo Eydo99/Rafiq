@@ -76,6 +76,7 @@ function AssignmentLink({
         href={href}
         documentTitle={documentTitle}
         resourceId={resourceId}
+        solve
       >
         {content}
       </PdfViewerLink>
