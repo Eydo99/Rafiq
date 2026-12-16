@@ -45,9 +45,14 @@ class StompAuthChannelInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new StompAuthChannelInterceptor(
+        var authService = new StompAuthorizationService(
                 currentUserProvider, classMembershipChecker, chatRoomRepository);
+        interceptor = new StompAuthChannelInterceptor(
+                authService,
+                new StompDestinationParser(),
+                new StompSessionSubscriptionTracker());
     }
+
 
     // --- Scenario 1: Valid token connects ---
     @Test
@@ -66,7 +71,7 @@ class StompAuthChannelInterceptorTest {
         assertThat(result).isNotNull();
         assertThat(accessor.getUser()).isInstanceOf(StompPrincipal.class);
         assertThat(((StompPrincipal) accessor.getUser()).userId()).isEqualTo(userId);
-        assertThat(sessionAttrs).containsEntry(StompAuthChannelInterceptor.SESSION_TOKEN_KEY, "Bearer valid-token");
+        assertThat(sessionAttrs).containsEntry(StompAuthorizationService.SESSION_TOKEN_KEY, "Bearer valid-token");
     }
 
     // --- Scenario 2: Invalid or missing token refused ---
@@ -237,7 +242,7 @@ class StompAuthChannelInterceptorTest {
         accessor.setDestination(destination);
         accessor.setUser(new StompPrincipal(userId));
         Map<String, Object> sessionAttrs = new HashMap<>();
-        sessionAttrs.put(StompAuthChannelInterceptor.SESSION_TOKEN_KEY, "Bearer valid-token");
+        sessionAttrs.put(StompAuthorizationService.SESSION_TOKEN_KEY, "Bearer valid-token");
         sessionAttrs.put("rafiq.ws.subscriptions", new ConcurrentHashMap<String, String>());
         accessor.setSessionAttributes(sessionAttrs);
         return accessor;

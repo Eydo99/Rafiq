@@ -63,7 +63,9 @@ const en = {
   errGeneric: "Could not send right now.",
   roomsError: "Could not load the rooms.",
   notMember: "You are not a member of this class.",
-  noAuth: "Chat is not available until you are signed in.",
+  noAuth: "Please sign in to access Class Chat.",
+  signIn: "Sign in",
+  checkingSession: "Checking your session…",
   historyError: "Could not load messages.",
   conversation: "{room} conversation",
 };
@@ -126,7 +128,9 @@ const ar: Record<ChatStringKey, string> = {
   errGeneric: "مقدرناش نبعت دلوقتي.",
   roomsError: "مقدرناش نحمّل الغرف.",
   notMember: "إنت مش عضو في الدفعة دي.",
-  noAuth: "الشات مش متاح غير بعد ما تسجّل دخول.",
+  noAuth: "سجّل دخولك عشان تقدر تدخل شات الدفعة.",
+  signIn: "تسجيل الدخول",
+  checkingSession: "بنتأكد من الجلسة…",
   historyError: "مقدرناش نحمّل الرسائل.",
   conversation: "محادثة {room}",
 };

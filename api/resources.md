@@ -107,3 +107,17 @@ Accept `{ name }` and return the created folder with `201`. Trim the name and re
 ## PATCH /resources/saved/{bookmarkId}
 
 Accept `{ folderId }` and return the updated saved item with `200`. Use null to move an item to Unfiled. Repeating the same move is safe. Validate both the bookmark and destination folder against the current student, and return `404` if either record is outside their library or absent.
+
+## GET /resources/{resourceId}/file
+
+Streams the PDF behind a resource whose `resourceUrl` is a Google Drive or Google Docs/Slides/Sheets link. Authenticated; the student must be enrolled in the resource's course.
+
+The server downloads the file from Google the first time anyone opens it, stores it on disk, and serves that copy to every later request. The copy is refreshed only if the resource's link changes or the stored file is missing. Only `https` links on Google hosts are fetched, files must start with `%PDF-`, and the size is capped (default 50 MB).
+
+| Status | Meaning |
+| ------ | ------- |
+| `200`  | `application/pdf` body. Range requests are supported. |
+| `401`  | No valid session. |
+| `404`  | Unknown resource, no link, or the student is not enrolled in its course. |
+| `422`  | The resource's link is not a supported Google link. |
+| `502`  | Google refused the file, it was not a PDF (for example not shared with "Anyone with the link"), it was too large, or it could not be fetched. |

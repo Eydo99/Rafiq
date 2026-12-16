@@ -1,5 +1,4 @@
 import { useChatT } from "../i18n/chat.strings";
-import { DevUserSwitcher } from "../services/chatAuth";
 import { ChatIcon } from "./ChatIcons";
 import styles from "./ChatRow.module.css";
 
@@ -43,8 +42,6 @@ export function ChatRow({
       </div>
 
       <div className={styles.actions}>
-        <DevUserSwitcher className={styles.devSwitcher} />
-
         <button
           type="button"
           className={`${styles.iconBtn} ${isMuted ? styles.iconBtnActive : ""}`}

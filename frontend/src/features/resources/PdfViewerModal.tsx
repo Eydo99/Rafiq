@@ -27,6 +27,8 @@ const PAGE_GAP_TOP = 8;
 
 interface Props {
   readonly url: string;
+  /** Link for "Open in new tab" and the error fallback; defaults to url. */
+  readonly openHref?: string;
   readonly title: string;
   readonly onClose: () => void;
 }
@@ -94,8 +96,7 @@ function PageSlot({
   );
 }
 
-export function PdfViewerModal({ url, title, onClose }: Props) {
-  const drivePreview = drivePreviewUrl(url);
+export function PdfViewerModal({ url, openHref, title, onClose }: Props) {
   const [numPages, setNumPages] = useState(0);
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<string | null>(null);
@@ -382,7 +383,7 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
             </button>
             <a
               className={styles.link}
-              href={url}
+              href={openHref ?? url}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -399,14 +400,25 @@ export function PdfViewerModal({ url, title, onClose }: Props) {
           </div>
         </header>
 
-        <div className={styles.workspace} data-split={showBoard}>
-          {drivePreview ? (
-            <iframe
-              className={styles.drivePreview}
-              src={drivePreview}
-              title={title}
-              allowFullScreen
-            />
+        <div
+          ref={bodyRef}
+          className={`${styles.body} themed-scrollbar`}
+          tabIndex={0}
+          aria-label="Document pages"
+          onScroll={handleScroll}
+        >
+          {failed ? (
+            <p role="alert" className={styles.message}>
+              This file couldn’t be shown here.{" "}
+              <a
+                href={openHref ?? url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open it in a new tab
+              </a>
+              .
+            </p>
           ) : (
             <div
               ref={bodyRef}
