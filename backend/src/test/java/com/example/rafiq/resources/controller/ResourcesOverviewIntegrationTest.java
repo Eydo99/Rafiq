@@ -52,8 +52,12 @@ class ResourcesOverviewIntegrationTest {
     UUID netLec3 = createResource(networks, "lecture", "Lecture 3", true, null);
     UUID netLecDraft = createResource(networks, "lecture", "Lecture 4 Draft", false, null);
 
-    jdbc.sql("insert into user_resource_progress (user_id, resource_id, current_page, total_pages) values (?, ?, 6, 20)")
-        .param(student).param(netLec1).update();
+    jdbc.sql(
+            "insert into user_resource_progress (user_id, resource_id, current_page, total_pages, updated_at) "
+                + "values (?, ?, 6, 20, now() - interval '1 hour')")
+        .param(student)
+        .param(netLec1)
+        .update();
     jdbc.sql("insert into user_resource_progress (user_id, resource_id, current_page, is_finished) values (?, ?, 15, true)")
         .param(student).param(netLec2).update();
     jdbc.sql("insert into user_resource_progress (user_id, resource_id, current_page) values (?, ?, 3)")

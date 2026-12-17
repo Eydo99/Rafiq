@@ -379,7 +379,7 @@ public class WorkspaceResourceQueries {
             insert into user_resource_progress (
                 user_id, resource_id, current_page, total_pages, current_problem, total_problems, is_finished, updated_at
             ) values (
-                :student, :resourceId, :currentPage, :totalPages, :currentProblem, :totalProblems, coalesce(:finished, false), now()
+                :student, :resourceId, :currentPage, :totalPages, :currentProblem, :totalProblems, coalesce(:finished, false), clock_timestamp()
             )
             on conflict (user_id, resource_id) do update set
                 current_page = coalesce(:currentPage, user_resource_progress.current_page),
@@ -387,7 +387,7 @@ public class WorkspaceResourceQueries {
                 current_problem = coalesce(:currentProblem, user_resource_progress.current_problem),
                 total_problems = coalesce(:totalProblems, user_resource_progress.total_problems),
                 is_finished = coalesce(:finished, user_resource_progress.is_finished),
-                updated_at = now()
+                updated_at = clock_timestamp()
             """)
         .param("student", student)
         .param("resourceId", resourceId)

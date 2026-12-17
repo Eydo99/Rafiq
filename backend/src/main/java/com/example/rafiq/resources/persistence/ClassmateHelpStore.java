@@ -250,9 +250,9 @@ public class ClassmateHelpStore {
     jdbc.sql(
             """
             insert into classmate_help (
-                id, resource_id, author_id, title, category, body, resource_url, status
+                id, resource_id, author_id, title, category, body, resource_url, status, created_at
             ) values (
-                :id, :resourceId, :authorId, :title, :category, :body, :resourceUrl, 'pending'
+                :id, :resourceId, :authorId, :title, :category, :body, :resourceUrl, 'pending', clock_timestamp()
             )
             """)
         .param("id", id)
@@ -274,7 +274,7 @@ public class ClassmateHelpStore {
                 update classmate_help
                 set status = :status,
                     reviewed_by = :reviewerId,
-                    reviewed_at = now(),
+                    reviewed_at = clock_timestamp(),
                     rejection_reason = :reason
                 where id = :helpId
                 """)
