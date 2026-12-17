@@ -42,6 +42,10 @@ class ChatMessageServiceTest {
 
   @Mock private CurrentUserProvider currentUserProvider;
 
+  @Mock private ChatMuteService chatMuteService;
+
+  @Mock private ChatRateLimitService chatRateLimitService;
+
   @InjectMocks private ChatMessageService chatMessageService;
 
   @Test
