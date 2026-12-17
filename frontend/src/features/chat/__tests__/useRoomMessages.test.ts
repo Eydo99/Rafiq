@@ -36,6 +36,14 @@ function makeMockApi(overrides: Partial<ChatApiClient> = {}): ChatApiClient {
       nextCursor: null,
       hasMore: false,
     } as MessagePageResponse),
+    deleteMessage: jest.fn().mockResolvedValue(undefined),
+    restoreMessage: jest.fn().mockResolvedValue(undefined),
+    muteUser: jest.fn().mockResolvedValue({
+      userId: "user-2",
+      expiresAt: null,
+      reason: null,
+    }),
+    unmuteUser: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }

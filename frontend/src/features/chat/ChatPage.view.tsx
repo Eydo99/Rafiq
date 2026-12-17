@@ -5,20 +5,28 @@ import { ChatRow } from "./components/ChatRow.view";
 import { ConnectionBanner } from "./components/ConnectionBanner.view";
 import { MessageComposer } from "./components/MessageComposer.view";
 import { MessageList } from "./components/MessageList.view";
+import { MuteUserModal } from "./components/MuteUserModal.view";
 import type { RoomDisplayItem } from "./components/RoomSidebar.view";
 import { RoomSidebar } from "./components/RoomSidebar.view";
+import { UndoToast } from "./components/UndoToast.view";
 import { useChatSocket } from "./hooks/useChatSocket";
 import { setChatUnreadTotal } from "./hooks/useChatUnreadTotal";
 import { useRoomMessages } from "./hooks/useRoomMessages";
 import { intlLocale, useChatT } from "./i18n/chat.strings";
-import { chatApi, ChatUnauthorizedError } from "./services/chatApi";
+import {
+  chatApi,
+  ChatConflictError,
+  ChatUnauthorizedError,
+} from "./services/chatApi";
 import {
   DEFAULT_CLASS_ID,
   SUBJECT_NAMES,
   useChatSession,
 } from "./services/chatAuth";
 import type {
+  ChatRole,
   ChatRoom,
+  MuteDuration,
   WsClassSummaryEvent,
   WsErrorEvent,
   WsRoomEvent,
@@ -54,6 +62,31 @@ export function ChatPage({
     {},
   );
   const [focusMode, setFocusMode] = useState(false);
+  const [undoTarget, setUndoTarget] = useState<{
+    roomId: string;
+    messageId: string;
+  } | null>(null);
+  const [muteTarget, setMuteTarget] = useState<{
+    userId: string;
+    displayName: string;
+  } | null>(null);
+  const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+
+  const currentUserRole: ChatRole | "MEMBER" = useMemo(() => {
+    const roles = user?.roleCodes ?? [];
+    if (roles.some((r) => r.toUpperCase().includes("LEADER"))) return "LEADER";
+    if (roles.some((r) => r.toUpperCase().includes("MODERATOR"))) {
+      return "MODERATOR";
+    }
+    return "MEMBER";
+  }, [user]);
+
+  const showFeedback = useCallback((text: string) => {
+    setFeedbackNotice(text);
+    window.setTimeout(() => {
+      setFeedbackNotice((curr) => (curr === text ? null : curr));
+    }, 4000);
+  }, []);
 
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
   selectedRoomIdRef.current = selectedRoomId;
@@ -182,6 +215,64 @@ export function ChatPage({
     );
   }, [selectedRoomId]);
 
+  const handleDeleteMessage = useCallback(
+    async (messageId: string) => {
+      if (!selectedRoomId) return;
+      try {
+        await chatApi.deleteMessage(classId, selectedRoomId, messageId);
+        const msg = roomMessages.messages.find((m) => m.id === messageId);
+        const isOwnMsg = msg && userId && msg.senderId === userId;
+        roomMessages.markMessageDeleted(
+          messageId,
+          isOwnMsg ? "DELETED_BY_AUTHOR" : "REMOVED_BY_MODERATOR",
+        );
+        setUndoTarget({ roomId: selectedRoomId, messageId });
+      } catch {
+        /* ignore failed delete */
+      }
+    },
+    [classId, selectedRoomId, roomMessages, userId],
+  );
+
+  const handleUndoDelete = useCallback(async () => {
+    if (!undoTarget) return;
+    const { roomId: targetRoomId, messageId } = undoTarget;
+    setUndoTarget(null);
+    try {
+      await chatApi.restoreMessage(classId, targetRoomId, messageId);
+      roomMessages.markMessageRestored(messageId);
+    } catch {
+      /* ignore expired undo */
+    }
+  }, [classId, undoTarget, roomMessages]);
+
+  const handleMuteSubmit = useCallback(
+    async (duration: MuteDuration, reason?: string) => {
+      if (!muteTarget) return;
+      await chatApi.muteUser(classId, {
+        userId: muteTarget.userId,
+        duration,
+        reason,
+      });
+      showFeedback(t("userMutedSuccess"));
+    },
+    [classId, muteTarget, showFeedback, t],
+  );
+
+  const handleUnmuteUser = useCallback(
+    async (targetUserId: string) => {
+      try {
+        await chatApi.unmuteUser(classId, targetUserId);
+        showFeedback(t("userUnmutedSuccess"));
+      } catch (err: unknown) {
+        if (err instanceof ChatConflictError) {
+          showFeedback(t("userNotMuted"));
+        }
+      }
+    },
+    [classId, showFeedback, t],
+  );
+
   const getRoomName = useCallback(
     (room: ChatRoom): string => {
       if (room.roomType === "ANNOUNCEMENTS") return t("announcements");
@@ -289,22 +380,70 @@ export function ChatPage({
             roomId={selectedRoomId}
             messages={roomMessages.messages}
             currentUserId={user.userId}
+            currentUserRole={currentUserRole}
             isLoadingInitial={roomMessages.isLoadingInitial}
             isLoadingEarlier={roomMessages.isLoadingEarlier}
             hasMore={roomMessages.hasMore}
             error={roomMessages.error}
             onLoadEarlier={() => void roomMessages.loadEarlier()}
             onRetry={roomMessages.retryMessage}
+            onDeleteMessage={(id) => void handleDeleteMessage(id)}
+            onMuteUser={(uid, name) =>
+              setMuteTarget({ userId: uid, displayName: name })
+            }
+            onUnmuteUser={(uid) => void handleUnmuteUser(uid)}
           />
 
           <MessageComposer
             placeholder={composerPlaceholder}
             disabled={connectionState === "offline" || !selectedRoom}
             isLocked={selectedRoom?.isLocked ?? false}
+            sendError={roomMessages.sendError}
+            onClearSendError={roomMessages.clearSendError}
             onSend={roomMessages.sendMessage}
           />
         </section>
       </div>
+
+      {undoTarget ? (
+        <UndoToast
+          messageId={undoTarget.messageId}
+          onUndo={() => void handleUndoDelete()}
+          onExpire={() => setUndoTarget(null)}
+        />
+      ) : null}
+
+      {muteTarget ? (
+        <MuteUserModal
+          targetUserName={muteTarget.displayName}
+          onMute={handleMuteSubmit}
+          onUnmute={() => handleUnmuteUser(muteTarget.userId)}
+          onClose={() => setMuteTarget(null)}
+        />
+      ) : null}
+
+      {feedbackNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            insetBlockEnd: "24px",
+            insetInlineEnd: "24px",
+            zIndex: 65,
+            padding: "10px 16px",
+            borderRadius: "10px",
+            border: "2px solid var(--stitch)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            boxShadow: "3px 3px 0 var(--stitch)",
+            fontSize: "0.875rem",
+            fontWeight: 600,
+          }}
+        >
+          {feedbackNotice}
+        </div>
+      ) : null}
     </main>
   );
 }

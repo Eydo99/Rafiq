@@ -55,6 +55,12 @@ public class ChatMessageEntity {
     @Column(name = "pinned_by")
     private UUID pinnedBy;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -118,12 +124,32 @@ public class ChatMessageEntity {
         return status;
     }
 
+    public void setStatus(ChatMessageStatus status) {
+        this.status = status;
+    }
+
     public Instant getPinnedAt() {
         return pinnedAt;
     }
 
     public UUID getPinnedBy() {
         return pinnedBy;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
+    }
+
+    public UUID getDeletedBy() {
+        return deletedBy;
+    }
+
+    public void setDeletedBy(UUID deletedBy) {
+        this.deletedBy = deletedBy;
     }
 
     public Instant getCreatedAt() {

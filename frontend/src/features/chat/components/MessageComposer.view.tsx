@@ -1,5 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatStringKey } from "../i18n/chat.strings";
 import { useChatT } from "../i18n/chat.strings";
+import type { SendErrorBanner } from "../types/chat.types";
 import { ChatIcon } from "./ChatIcons";
 import styles from "./MessageComposer.module.css";
 
@@ -10,6 +12,8 @@ export interface MessageComposerProps {
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly isLocked?: boolean;
+  readonly sendError?: SendErrorBanner | null;
+  readonly onClearSendError?: () => void;
   readonly onSend: (text: string) => void;
 }
 
@@ -17,11 +21,30 @@ export function MessageComposer({
   placeholder,
   disabled = false,
   isLocked = false,
+  sendError = null,
+  onClearSendError,
   onSend,
 }: MessageComposerProps) {
   const { t } = useChatT();
   const [draft, setDraft] = useState("");
+  const lastSubmittedRef = useRef("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-dismiss transient (429 / 400) error banners after 5s and restore draft text
+  useEffect(() => {
+    if (!sendError) return;
+    if (
+      (sendError.kind === "rate_limit" || sendError.kind === "blocked_link") &&
+      lastSubmittedRef.current
+    ) {
+      setDraft((curr) => (curr ? curr : lastSubmittedRef.current));
+    }
+    if (sendError.persistent || !onClearSendError) return;
+    const timer = window.setTimeout(() => {
+      onClearSendError();
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [sendError, onClearSendError]);
 
   const trimmed = draft.trim();
   const overLimit = draft.length > MAX_MESSAGE_LENGTH;
@@ -29,6 +52,7 @@ export function MessageComposer({
 
   const submit = useCallback(() => {
     if (!canSend) return;
+    lastSubmittedRef.current = trimmed;
     onSend(trimmed);
     setDraft("");
     if (textareaRef.current) {
@@ -61,8 +85,37 @@ export function MessageComposer({
     );
   }
 
+  const errorText = sendError
+    ? sendError.kind === "rate_limit"
+      ? t("slowDown")
+      : sendError.kind === "muted"
+        ? t("youAreMuted")
+        : sendError.message === "blockedLink"
+          ? t("blockedLink")
+          : sendError.message || t("blockedLink" as ChatStringKey)
+    : null;
+
   return (
     <div className={styles.composer}>
+      {sendError && errorText ? (
+        <div className={styles.errorBanner} role="alert">
+          <span className={styles.errorContent}>
+            <ChatIcon name="warn" size={15} />
+            <span>{errorText}</span>
+          </span>
+          {!sendError.persistent && onClearSendError ? (
+            <button
+              type="button"
+              className={styles.errorCloseBtn}
+              aria-label={t("close")}
+              onClick={onClearSendError}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className={styles.row}>
         <button
           type="button"

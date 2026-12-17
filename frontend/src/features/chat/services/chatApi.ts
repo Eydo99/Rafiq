@@ -1,13 +1,18 @@
 import { ENV_CONFIG } from "../../../config/env.config";
+import { AuthSessionService } from "../../../services/AuthSessionService";
 import { ApiNetworkError, HttpClient } from "../../../services/HttpClient";
 import type {
   ChatMessage,
+  ChatMuteRequest,
+  ChatMuteResponse,
   ChatRoom,
   MessagePageResponse,
 } from "../types/chat.types";
 import { normalizeMessage } from "../types/chat.types";
 
 const httpClient = new HttpClient(ENV_CONFIG.apiBaseUrl);
+const authSessionService = new AuthSessionService();
+const apiBase = ENV_CONFIG.apiBaseUrl.replace(/\/+$/, "");
 
 export class ChatUnauthorizedError extends Error {
   public readonly statusCode: 401 | 403;
@@ -20,6 +25,16 @@ export class ChatUnauthorizedError extends Error {
   }
 }
 
+export class ChatConflictError extends Error {
+  public readonly statusCode = 409;
+
+  constructor(message = "Conflict") {
+    super(message);
+    this.name = "ChatConflictError";
+    Object.setPrototypeOf(this, ChatConflictError.prototype);
+  }
+}
+
 function rethrowAuthError(err: unknown): never {
   if (
     err instanceof ApiNetworkError &&
@@ -28,6 +43,49 @@ function rethrowAuthError(err: unknown): never {
     throw new ChatUnauthorizedError(err.statusCode, err.message);
   }
   throw err;
+}
+
+async function requestWithCsrf<T>(
+  method: "POST" | "DELETE",
+  path: string,
+  body?: object,
+): Promise<T> {
+  const csrf = await authSessionService.csrfHeaders().catch(() => ({}));
+  const response = await fetch(`${apiBase}${path}`, {
+    method,
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...csrf,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (response.status === 401 || response.status === 403) {
+    throw new ChatUnauthorizedError(response.status);
+  }
+  if (response.status === 409) {
+    let msg = "Conflict";
+    try {
+      const data = (await response.json()) as { message?: string };
+      if (data?.message) msg = data.message;
+    } catch {
+      /* ignore non-JSON body */
+    }
+    throw new ChatConflictError(msg);
+  }
+  if (!response.ok) {
+    throw new ApiNetworkError(
+      `HTTP request failed with status ${response.status}`,
+      response.status,
+      path,
+    );
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
 }
 
 export interface ChatApiClient {
@@ -42,6 +100,22 @@ export interface ChatApiClient {
     afterMessageId: string,
     limit?: number,
   ): Promise<MessagePageResponse>;
+  deleteMessage(
+    classId: string,
+    roomId: string,
+    messageId: string,
+    reason?: string,
+  ): Promise<void>;
+  restoreMessage(
+    classId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<void>;
+  muteUser(
+    classId: string,
+    request: ChatMuteRequest,
+  ): Promise<ChatMuteResponse>;
+  unmuteUser(classId: string, userId: string): Promise<void>;
 }
 
 interface RawMessagePageResponse {
@@ -107,5 +181,47 @@ export const chatApi: ChatApiClient = {
     } catch (err: unknown) {
       rethrowAuthError(err);
     }
+  },
+
+  async deleteMessage(
+    classId: string,
+    roomId: string,
+    messageId: string,
+    reason?: string,
+  ): Promise<void> {
+    const query = reason ? `?reason=${encodeURIComponent(reason)}` : "";
+    await requestWithCsrf<void>(
+      "DELETE",
+      `/classes/${encodeURIComponent(classId)}/chat/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}${query}`,
+    );
+  },
+
+  async restoreMessage(
+    classId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<void> {
+    await requestWithCsrf<void>(
+      "POST",
+      `/classes/${encodeURIComponent(classId)}/chat/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/undo`,
+    );
+  },
+
+  async muteUser(
+    classId: string,
+    request: ChatMuteRequest,
+  ): Promise<ChatMuteResponse> {
+    return requestWithCsrf<ChatMuteResponse>(
+      "POST",
+      `/classes/${encodeURIComponent(classId)}/chat/mutes`,
+      request,
+    );
+  },
+
+  async unmuteUser(classId: string, userId: string): Promise<void> {
+    await requestWithCsrf<void>(
+      "DELETE",
+      `/classes/${encodeURIComponent(classId)}/chat/mutes/${encodeURIComponent(userId)}`,
+    );
   },
 };

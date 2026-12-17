@@ -1,6 +1,8 @@
+import type { CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChatStringKey } from "../i18n/chat.strings";
 import { intlLocale, useChatT } from "../i18n/chat.strings";
-import type { LocalMessage } from "../types/chat.types";
+import type { ChatRole, LocalMessage } from "../types/chat.types";
 import { ChatIcon } from "./ChatIcons";
 import styles from "./MessageBubble.module.css";
 import { ReplyQuote } from "./ReplyQuote.view";
@@ -12,7 +14,11 @@ export interface MessageBubbleProps {
   readonly isOwn: boolean;
   readonly showHeader: boolean;
   readonly isLatestOwn: boolean;
+  readonly currentUserRole?: ChatRole | "MEMBER";
   readonly onRetry?: (clientMessageId: string) => void;
+  readonly onDelete?: (messageId: string) => void;
+  readonly onMuteUser?: (userId: string, displayName: string) => void;
+  readonly onUnmuteUser?: (userId: string) => void;
 }
 
 function getInitials(name: string): string {
@@ -28,9 +34,72 @@ export function MessageBubble({
   isOwn,
   showHeader,
   isLatestOwn,
+  currentUserRole = "MEMBER",
   onRetry,
+  onDelete,
+  onMuteUser,
+  onUnmuteUser,
 }: MessageBubbleProps) {
   const { t, locale } = useChatT();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (
+        menuRef.current?.contains(target) ||
+        triggerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setMenuOpen(false);
+    };
+    const handleScroll = () => setMenuOpen(false);
+
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [menuOpen]);
+
+  const toggleMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const trigger = triggerRef.current;
+    if (trigger) {
+      const rect = trigger.getBoundingClientRect();
+      const estimatedMenuHeight = 160;
+      const estimatedMenuWidth = 156;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUpward =
+        spaceBelow < estimatedMenuHeight && rect.top > estimatedMenuHeight;
+      const rawLeft = isOwn ? rect.left : rect.right - estimatedMenuWidth;
+      const clampedLeft = Math.max(
+        8,
+        Math.min(rawLeft, window.innerWidth - estimatedMenuWidth - 8),
+      );
+      setMenuStyle(
+        openUpward
+          ? {
+              bottom: `${window.innerHeight - rect.top + 6}px`,
+              left: `${clampedLeft}px`,
+            }
+          : {
+              top: `${rect.bottom + 6}px`,
+              left: `${clampedLeft}px`,
+            },
+      );
+    }
+    setMenuOpen(true);
+  };
 
   if (message.kind === "SYSTEM") {
     return <SystemMessage text={message.body} />;
@@ -41,11 +110,14 @@ export function MessageBubble({
     message.status === "REMOVED_BY_MODERATOR"
   ) {
     return (
-      <p
-        className={`${styles.deletedMessage} ${isOwn ? styles.deletedOwn : ""}`}
+      <div
+        className={`${styles.deletedRow} ${isOwn ? styles.deletedRowOwn : ""}`}
       >
-        {t("messageRemoved")}
-      </p>
+        <p className={styles.deletedMessage}>
+          <ChatIcon name="ban" size={14} />
+          <span>{t("messageRemoved")}</span>
+        </p>
+      </div>
     );
   }
 
@@ -65,6 +137,20 @@ export function MessageBubble({
   const reasonText = message.failReason
     ? t(message.failReason as ChatStringKey)
     : undefined;
+
+  const canDelete =
+    Boolean(onDelete) &&
+    !message.id.startsWith("optimistic:") &&
+    (isOwn || currentUserRole === "LEADER" || currentUserRole === "MODERATOR");
+
+  const targetRole = role ?? "MEMBER";
+  const canMuteOrUnmute =
+    !isOwn &&
+    (Boolean(onMuteUser) || Boolean(onUnmuteUser)) &&
+    ((currentUserRole === "LEADER" && targetRole !== "LEADER") ||
+      (currentUserRole === "MODERATOR" && targetRole === "MEMBER"));
+
+  const hasActions = canDelete || canMuteOrUnmute;
 
   return (
     <article
@@ -106,30 +192,98 @@ export function MessageBubble({
           </header>
         ) : null}
 
-        <div
-          className={[
-            styles.bubble,
-            isOwn ? styles.bubbleOwn : "",
-            isAnnouncement ? styles.bubbleAnnouncement : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {isAnnouncement ? (
-            <span className={styles.announcementBadge}>
-              <ChatIcon name="megaphone" size={13} />
-              <span>{t("announcement")}</span>
-            </span>
-          ) : null}
+        <div className={styles.bubbleWrap}>
+          <div
+            className={[
+              styles.bubble,
+              isOwn ? styles.bubbleOwn : "",
+              isAnnouncement ? styles.bubbleAnnouncement : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {isAnnouncement ? (
+              <span className={styles.announcementBadge}>
+                <ChatIcon name="megaphone" size={13} />
+                <span>{t("announcement")}</span>
+              </span>
+            ) : null}
 
-          {message.replyTo ? <ReplyQuote replyTo={message.replyTo} /> : null}
+            {message.replyTo ? <ReplyQuote replyTo={message.replyTo} /> : null}
 
-          <p className={styles.text} dir="auto">
-            {message.body}
-          </p>
+            <p className={styles.text} dir="auto">
+              {message.body}
+            </p>
 
-          {message.attachedItem ? (
-            <VaultCard item={message.attachedItem} />
+            {message.attachedItem ? (
+              <VaultCard item={message.attachedItem} />
+            ) : null}
+          </div>
+
+          {hasActions ? (
+            <>
+              <button
+                ref={triggerRef}
+                type="button"
+                className={`${styles.menuTrigger} ${
+                  menuOpen ? styles.menuTriggerOpen : ""
+                }`}
+                aria-label={t("messageActions")}
+                aria-expanded={menuOpen}
+                onClick={toggleMenu}
+              >
+                <ChatIcon name="more" size={16} />
+              </button>
+
+              {menuOpen ? (
+                <div
+                  ref={menuRef}
+                  className={styles.actionMenu}
+                  style={menuStyle}
+                  role="menu"
+                >
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`${styles.actionItem} ${styles.actionDanger}`}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDelete?.(message.id);
+                      }}
+                    >
+                      {t("delete")}
+                    </button>
+                  ) : null}
+                  {canMuteOrUnmute && onMuteUser ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.actionItem}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onMuteUser(message.senderId, displayName);
+                      }}
+                    >
+                      {t("muteUser")}
+                    </button>
+                  ) : null}
+                  {canMuteOrUnmute && onUnmuteUser ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.actionItem}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onUnmuteUser(message.senderId);
+                      }}
+                    >
+                      {t("unmuteUser")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
           ) : null}
         </div>
 
