@@ -14,16 +14,19 @@ import {
   commit,
   createHistory,
   ERASER_WIDTH,
+  exportFileName,
   INK_COLORS,
   loadBoard,
   MAX_PAGES,
   PAGE_HEIGHT,
   paintBoard,
   paintStroke,
+  parseBoardFile,
   PEN_WIDTH,
   redo,
   roundPoint,
   saveBoard,
+  serializeBoardFile,
   storageKeyFor,
   undo,
   type Stroke,
@@ -41,6 +44,18 @@ function browserStorage(): Storage | undefined {
   }
 }
 
+function readFileText(file: File): Promise<string> {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("Could not read file"));
+    reader.readAsText(file);
+  });
+}
+
 interface ActiveStroke {
   readonly pointerId: number;
   readonly tool: Tool;
@@ -51,7 +66,7 @@ interface ActiveStroke {
 
 export type SaveState = "saved" | "not-saved" | "session-only";
 
-export function useDrawingBoard(boardId?: string) {
+export function useDrawingBoard(boardId?: string, boardTitle?: string) {
   const key = boardId ? storageKeyFor(boardId) : null;
   const [history, setHistory] = useState(() =>
     createHistory(key ? loadBoard(browserStorage(), key) : undefined),
@@ -62,6 +77,7 @@ export function useDrawingBoard(boardId?: string) {
     key ? "saved" : "session-only",
   );
   const [announcement, setAnnouncement] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const active = useRef<ActiveStroke | null>(null);
   const sawPen = useRef(false);
@@ -115,6 +131,7 @@ export function useDrawingBoard(boardId?: string) {
     const point = toBoardPoint(event);
     const context = event.currentTarget.getContext("2d");
     if (!point || !context) return;
+    setImportError(null);
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -164,24 +181,70 @@ export function useDrawingBoard(boardId?: string) {
 
   function undoLast() {
     if (active.current) return;
+    setImportError(null);
     setHistory(undo);
     setAnnouncement("Undid the last change");
   }
 
   function redoLast() {
     if (active.current) return;
+    setImportError(null);
     setHistory(redo);
     setAnnouncement("Redid the change");
   }
 
   function newPage() {
+    setImportError(null);
     setHistory((h) => commit(h, addPage(h.present)));
     setAnnouncement(`Added page ${Math.min(board.pages + 1, MAX_PAGES)}`);
   }
 
   function clear() {
+    setImportError(null);
     setHistory((h) => commit(h, clearBoard(h.present)));
     setAnnouncement("Cleared the board. Undo brings it back.");
+  }
+
+  function exportNotes() {
+    setImportError(null);
+    const filename = exportFileName(boardTitle ?? boardId);
+    try {
+      const blob = new Blob([serializeBoardFile(board)], {
+        type: "application/json",
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      setAnnouncement(`Exported notes to ${filename}`);
+    } catch {
+      const message = "Couldn’t export notes to your device.";
+      setImportError(message);
+      setAnnouncement(message);
+    }
+  }
+
+  async function importNotes(file: File) {
+    setImportError(null);
+    try {
+      const raw = await readFileText(file);
+      const result = parseBoardFile(raw);
+      if (!result.ok) {
+        setImportError(result.error);
+        setAnnouncement(result.error);
+        return;
+      }
+      setHistory((h) => commit(h, result.board));
+      setAnnouncement("Imported notes. Undo brings back the previous board.");
+    } catch {
+      const message = "Couldn’t read the selected file.";
+      setImportError(message);
+      setAnnouncement(message);
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -212,10 +275,14 @@ export function useDrawingBoard(boardId?: string) {
     isEmpty: !board.strokes.length && board.pages === 1,
     saveState,
     announcement,
+    importError,
+    clearImportError: () => setImportError(null),
     undo: undoLast,
     redo: redoLast,
     addPage: newPage,
     clear,
+    exportNotes,
+    importNotes,
     onKeyDown,
     canvasHandlers: {
       onPointerDown,

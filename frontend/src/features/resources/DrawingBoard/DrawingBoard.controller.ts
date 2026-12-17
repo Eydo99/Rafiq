@@ -162,6 +162,69 @@ export function saveBoard(
 }
 
 /* ------------------------------------------------------------------ */
+/* Local file export & import                                          */
+/* ------------------------------------------------------------------ */
+
+export const BOARD_FILE_VERSION = 1;
+
+export type ImportBoardResult =
+  | { readonly ok: true; readonly board: Board }
+  | { readonly ok: false; readonly error: string };
+
+/** Builds a safe local filename for an exported board. */
+export function exportFileName(title?: string): string {
+  const slug = (title ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug ? `${slug}-notes.json` : "rafiq-notes.json";
+}
+
+export function serializeBoardFile(board: Board): string {
+  return JSON.stringify({
+    version: BOARD_FILE_VERSION,
+    pages: board.pages,
+    strokes: board.strokes,
+  });
+}
+
+/** Validates and parses a user-imported note file without silently discarding errors. */
+export function parseBoardFile(raw: string): ImportBoardResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: "Couldn’t import: file is not valid JSON." };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "Couldn’t import: invalid note file." };
+  }
+  const data = parsed as Record<string, unknown>;
+  if (data.version !== undefined && data.version !== BOARD_FILE_VERSION) {
+    return {
+      ok: false,
+      error: "Couldn’t import: unsupported note file version.",
+    };
+  }
+  if (
+    typeof data.pages !== "number" ||
+    !Number.isInteger(data.pages) ||
+    data.pages < 1 ||
+    !Array.isArray(data.strokes) ||
+    !data.strokes.every(isStroke)
+  ) {
+    return { ok: false, error: "Couldn’t import: invalid note file." };
+  }
+  return {
+    ok: true,
+    board: {
+      pages: Math.min(data.pages, MAX_PAGES),
+      strokes: data.strokes,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Painting                                                            */
 /* ------------------------------------------------------------------ */
 

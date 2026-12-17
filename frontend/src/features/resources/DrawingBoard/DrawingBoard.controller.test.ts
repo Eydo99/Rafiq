@@ -1,16 +1,20 @@
 import {
   addPage,
   addStroke,
+  BOARD_FILE_VERSION,
   clearBoard,
   commit,
   createHistory,
   EMPTY_BOARD,
+  exportFileName,
   loadBoard,
   MAX_PAGES,
   parseBoard,
+  parseBoardFile,
   redo,
   saveBoard,
   serializeBoard,
+  serializeBoardFile,
   undo,
   type Stroke,
 } from "./DrawingBoard.controller";
@@ -107,5 +111,51 @@ describe("saving the board", () => {
       pages: 2,
       strokes: [],
     });
+  });
+});
+
+describe("exporting and importing board files", () => {
+  it("builds safe filenames from document titles", () => {
+    expect(exportFileName("Lecture 3: Calculus!")).toBe(
+      "lecture-3-calculus-notes.json",
+    );
+    expect(exportFileName("   ")).toBe("rafiq-notes.json");
+    expect(exportFileName()).toBe("rafiq-notes.json");
+  });
+
+  it("round-trips a board through file serialization", () => {
+    const board = { pages: 2, strokes: [stroke] };
+    const raw = serializeBoardFile(board);
+    expect(JSON.parse(raw)).toMatchObject({
+      version: BOARD_FILE_VERSION,
+      pages: 2,
+      strokes: [stroke],
+    });
+    expect(parseBoardFile(raw)).toEqual({ ok: true, board });
+  });
+
+  it("accepts plain board JSON without a version field and clamps pages", () => {
+    expect(
+      parseBoardFile(JSON.stringify({ pages: 999, strokes: [stroke] })),
+    ).toEqual({
+      ok: true,
+      board: { pages: MAX_PAGES, strokes: [stroke] },
+    });
+  });
+
+  it("rejects invalid or corrupted note files with a clear error", () => {
+    expect(parseBoardFile("not json").ok).toBe(false);
+    expect(parseBoardFile("[]").ok).toBe(false);
+    expect(
+      parseBoardFile(JSON.stringify({ version: 99, pages: 1, strokes: [] })).ok,
+    ).toBe(false);
+    expect(parseBoardFile(JSON.stringify({ pages: 0, strokes: [] })).ok).toBe(
+      false,
+    );
+    expect(
+      parseBoardFile(
+        JSON.stringify({ pages: 1, strokes: [{ tool: "laser", points: [1] }] }),
+      ).ok,
+    ).toBe(false);
   });
 });

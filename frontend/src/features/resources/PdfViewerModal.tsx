@@ -574,7 +574,7 @@ export function PdfViewerModal({
                 className={styles.boardPane}
                 data-pane="board"
               >
-                <DrawingBoard boardId={boardId ?? url} />
+                <DrawingBoard boardId={boardId ?? url} boardTitle={title} />
               </div>
             </>
           )}

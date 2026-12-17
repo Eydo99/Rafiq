@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import {
   BOARD_WIDTH,
   INK_COLORS,
@@ -13,6 +13,8 @@ interface Props {
    * saved in this browser and comes back the next time the document opens.
    */
   readonly boardId?: string;
+  /** Optional document title used to name exported note files. */
+  readonly boardTitle?: string;
 }
 
 const saveLabels = {
@@ -40,8 +42,9 @@ function Icon({ path }: { readonly path: string }) {
 }
 
 /** A freehand notebook for working through a sheet beside the document. */
-export function DrawingBoard({ boardId }: Props) {
-  const board = useDrawingBoard(boardId);
+export function DrawingBoard({ boardId, boardTitle }: Props) {
+  const board = useDrawingBoard(boardId, boardTitle);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { pages } = board.board;
 
   return (
@@ -119,8 +122,53 @@ export function DrawingBoard({ boardId }: Props) {
           </button>
         </div>
 
+        <div className={styles.group}>
+          <button
+            type="button"
+            onClick={board.exportNotes}
+            disabled={board.isEmpty}
+            title="Save a copy to your device"
+          >
+            <Icon path="M12 3v12 M7 10l5 5 5-5 M5 20h14" />
+            Export
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="Load notes from your device"
+          >
+            <Icon path="M12 15V3 M7 8l5-5 5 5 M5 20h14" />
+            Import
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className={styles.srOnly}
+            aria-label="Import notes file"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void board.importNotes(file);
+            }}
+          />
+        </div>
+
         <span className={styles.status}>{saveLabels[board.saveState]}</span>
       </div>
+
+      {board.importError && (
+        <div className={styles.errorBanner} role="alert">
+          <span>{board.importError}</span>
+          <button
+            type="button"
+            onClick={board.clearImportError}
+            aria-label="Dismiss import error"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className={`${styles.body} themed-scrollbar`}>
         <canvas
