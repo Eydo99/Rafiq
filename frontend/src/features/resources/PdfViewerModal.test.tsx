@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PdfViewerModal } from "./PdfViewerModal";
 import { storageKeyFor } from "./DrawingBoard/DrawingBoard.controller";
@@ -63,7 +69,8 @@ beforeEach(() => {
   window.localStorage.clear();
   mockDocumentCalls.length = 0;
   mockPageCalls.length = 0;
-  delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  delete (globalThis as { IntersectionObserver?: unknown })
+    .IntersectionObserver;
 });
 
 const solveToggle = () => screen.getByRole("button", { name: /solve beside/i });
@@ -175,11 +182,7 @@ it("closes on Escape from the board", () => {
 
 it("disables react-pdf suspense so loading pages never hide the viewer", () => {
   render(
-    <PdfViewerModal
-      url="/files/sheet.pdf"
-      title="Sheet"
-      onClose={jest.fn()}
-    />,
+    <PdfViewerModal url="/files/sheet.pdf" title="Sheet" onClose={jest.fn()} />,
   );
 
   expect(mockDocumentCalls[0]?.suspense).toBe(false);

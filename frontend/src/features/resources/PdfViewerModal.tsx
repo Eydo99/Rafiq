@@ -208,9 +208,7 @@ export function PdfViewerModal({
         setNearPages((prev) => {
           let next: Set<number> | null = null;
           for (const entry of entries) {
-            const pageNum = Number(
-              (entry.target as HTMLElement).dataset.page,
-            );
+            const pageNum = Number((entry.target as HTMLElement).dataset.page);
             if (!pageNum) continue;
             const wasNear = prev.has(pageNum);
             if (entry.isIntersecting && !wasNear) {
