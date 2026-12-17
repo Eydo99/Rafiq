@@ -1,6 +1,8 @@
 package com.example.rafiq.classes.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -85,6 +87,182 @@ class ClassesIntegrationTest {
     mvc.perform(get(BASE).session(session))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].isPinned").value(true));
+  }
+
+  @Test
+  void studentCanRequestToJoinClassAndAwaitAdminApprovalWithoutDuplicateRows() throws Exception {
+    UUID student = user("join-student");
+    UUID admin = user("join-admin");
+
+    UUID networks = course("Computer Networks", "CSE334", "active", "Dr. Karim", "Eng. Huda");
+    UUID archived = course("Old Course", "CSE100", "archived", "Dr. Old", null);
+    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, ?)")
+        .param(networks).param(admin).param("Class Admin").update();
+
+    MockHttpSession studentSession = login("join-student");
+    String studentCsrf = csrf(studentSession);
+
+    mvc.perform(get(BASE + "/catalog").session(studentSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(networks.toString()))
+        .andExpect(jsonPath("$.items[0].enrollmentStatus").value("none"));
+
+    mvc.perform(
+            post(BASE + "/" + archived + "/enrollment-requests")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isBadRequest());
+
+    var requestResult =
+        mvc.perform(
+                post(BASE + "/" + networks + "/enrollment-requests")
+                    .session(studentSession)
+                    .header("X-CSRF-TOKEN", studentCsrf)
+                    .contentType("application/json")
+                    .content("{\"note\":\"Group 1\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("pending"))
+            .andExpect(jsonPath("$.courseId").value(networks.toString()))
+            .andReturn();
+
+    String requestId = JsonPath.read(requestResult.getResponse().getContentAsString(), "$.id");
+
+    // Duplicate pending request is rejected and does not create a second row.
+    mvc.perform(
+            post(BASE + "/" + networks + "/enrollment-requests")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isConflict());
+
+    // Pending student does not yet have workspace access.
+    mvc.perform(get(BASE + "/" + networks).session(studentSession))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(BASE + "/catalog").session(studentSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].enrollmentStatus").value("pending"))
+        .andExpect(jsonPath("$.items[0].requestId").value(requestId));
+
+    // Regular student cannot list or approve requests.
+    mvc.perform(get(BASE + "/enrollment-requests/pending").session(studentSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.canManage").value(false))
+        .andExpect(jsonPath("$.items.length()").value(0));
+    mvc.perform(
+            patch(BASE + "/enrollment-requests/" + requestId)
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{\"decision\":\"approved\"}"))
+        .andExpect(status().isForbidden());
+
+    // Course admin sees and approves the pending request.
+    MockHttpSession adminSession = login("join-admin");
+    String adminCsrf = csrf(adminSession);
+    mvc.perform(get(BASE + "/enrollment-requests/pending").session(adminSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.canManage").value(true))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].username").value("join-student"));
+
+    mvc.perform(
+            patch(BASE + "/enrollment-requests/" + requestId)
+                .session(adminSession)
+                .header("X-CSRF-TOKEN", adminCsrf)
+                .contentType("application/json")
+                .content("{\"decision\":\"approved\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("approved"));
+
+    // Student is now enrolled once and can access the class workspace.
+    Integer enrollmentCount =
+        jdbc.sql("select count(*) from student_course where user_id = ? and course_id = ?")
+            .param(student).param(networks).query(Integer.class).single();
+    assertEquals(1, enrollmentCount);
+
+    mvc.perform(get(BASE).session(studentSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].name").value("Computer Networks"));
+    mvc.perform(get(BASE + "/" + networks).session(studentSession)).andExpect(status().isOk());
+
+    // Cannot request enrollment again after approval.
+    mvc.perform(
+            post(BASE + "/" + networks + "/enrollment-requests")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void studentCanCancelPendingRequestAndReRequestAfterRejection() throws Exception {
+    UUID student = user("cancel-student");
+    UUID admin = user("cancel-admin");
+    UUID compilers = course("Compilers", "CSE421", "active", "Dr. Omar", null);
+    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, ?)")
+        .param(compilers).param(admin).param("Class Admin").update();
+
+    MockHttpSession studentSession = login("cancel-student");
+    String studentCsrf = csrf(studentSession);
+
+    var first =
+        mvc.perform(
+                post(BASE + "/" + compilers + "/enrollment-requests")
+                    .session(studentSession)
+                    .header("X-CSRF-TOKEN", studentCsrf)
+                    .contentType("application/json")
+                    .content("{}"))
+            .andExpect(status().isCreated())
+            .andReturn();
+    String firstId = JsonPath.read(first.getResponse().getContentAsString(), "$.id");
+
+    mvc.perform(
+            delete(BASE + "/enrollment-requests/" + firstId)
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf))
+        .andExpect(status().isNoContent());
+
+    var second =
+        mvc.perform(
+                post(BASE + "/" + compilers + "/enrollment-requests")
+                    .session(studentSession)
+                    .header("X-CSRF-TOKEN", studentCsrf)
+                    .contentType("application/json")
+                    .content("{}"))
+            .andExpect(status().isCreated())
+            .andReturn();
+    String secondId = JsonPath.read(second.getResponse().getContentAsString(), "$.id");
+
+    MockHttpSession adminSession = login("cancel-admin");
+    String adminCsrf = csrf(adminSession);
+    mvc.perform(
+            patch(BASE + "/enrollment-requests/" + secondId)
+                .session(adminSession)
+                .header("X-CSRF-TOKEN", adminCsrf)
+                .contentType("application/json")
+                .content("{\"decision\":\"rejected\",\"rejectionReason\":\"Wrong section\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("rejected"));
+
+    Integer enrolledCount =
+        jdbc.sql("select count(*) from student_course where user_id = ? and course_id = ?")
+            .param(student).param(compilers).query(Integer.class).single();
+    assertEquals(0, enrolledCount);
+
+    mvc.perform(
+            post(BASE + "/" + compilers + "/enrollment-requests")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("pending"));
   }
 
   private MockHttpSession login(String username) throws Exception {

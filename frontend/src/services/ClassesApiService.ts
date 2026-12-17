@@ -1,6 +1,10 @@
 import type {
   ClassDetailDto,
   ClassesListResponseDto,
+  CourseCatalogResponseDto,
+  EnrollmentRequestDto,
+  PendingEnrollmentRequestDto,
+  PendingEnrollmentRequestsResponseDto,
   PinClassResponseDto,
 } from "../models/interfaces/classes.dto";
 import { AuthSessionService } from "./AuthSessionService";
@@ -14,6 +18,51 @@ export class ClassesApiService {
 
   listClasses(): Promise<ClassesListResponseDto> {
     return this.http.get<ClassesListResponseDto>("/classes");
+  }
+
+  listCatalog(): Promise<CourseCatalogResponseDto> {
+    return this.http.get<CourseCatalogResponseDto>("/classes/catalog");
+  }
+
+  requestEnrollment(
+    courseId: string,
+    note?: string,
+  ): Promise<EnrollmentRequestDto> {
+    return this.writer.post<EnrollmentRequestDto>(
+      `/classes/${encodeURIComponent(courseId)}/enrollment-requests`,
+      note?.trim() ? { note: note.trim() } : {},
+    );
+  }
+
+  cancelEnrollmentRequest(requestId: string): Promise<void> {
+    return this.writer.delete<void>(
+      `/classes/enrollment-requests/${encodeURIComponent(requestId)}`,
+    );
+  }
+
+  listPendingEnrollmentRequests(
+    courseId?: string,
+  ): Promise<PendingEnrollmentRequestsResponseDto> {
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
+    return this.http.get<PendingEnrollmentRequestsResponseDto>(
+      `/classes/enrollment-requests/pending${query}`,
+    );
+  }
+
+  reviewEnrollmentRequest(
+    requestId: string,
+    decision: "approved" | "rejected",
+    rejectionReason?: string,
+  ): Promise<PendingEnrollmentRequestDto> {
+    return this.writer.patch<PendingEnrollmentRequestDto>(
+      `/classes/enrollment-requests/${encodeURIComponent(requestId)}`,
+      {
+        decision,
+        ...(rejectionReason?.trim()
+          ? { rejectionReason: rejectionReason.trim() }
+          : {}),
+      },
+    );
   }
 
   getClassDetail(courseId: string): Promise<ClassDetailDto> {
@@ -33,7 +82,15 @@ export class ClassesApiService {
 class SessionClassWriter extends HttpClient {
   private readonly auth = new AuthSessionService();
 
+  override async post<T>(path: string, body: object): Promise<T> {
+    return super.post<T>(path, body, await this.auth.csrfHeaders());
+  }
+
   override async patch<T>(path: string, body: object): Promise<T> {
     return super.patch<T>(path, body, await this.auth.csrfHeaders());
+  }
+
+  override async delete<T>(path: string): Promise<T> {
+    return super.delete<T>(path, await this.auth.csrfHeaders());
   }
 }

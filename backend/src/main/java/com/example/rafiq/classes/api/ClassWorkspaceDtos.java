@@ -74,4 +74,50 @@ public final class ClassWorkspaceDtos {
   public record PinClassRequest(Boolean pinned) {}
 
   public record PinClassResponse(UUID courseId, boolean isPinned) {}
+
+  public record CourseCatalogItem(
+      UUID id,
+      String name,
+      String code,
+      Short academicLevel,
+      Short bylawsYear,
+      String semester,
+      String academicYear,
+      String status,
+      String description,
+      String lecturerName,
+      List<String> teachingAssistants,
+      int resourceCount,
+      String enrollmentStatus,
+      UUID requestId,
+      OffsetDateTime requestedAt,
+      String rejectionReason) {}
+
+  public record CreateEnrollmentRequest(String note) {}
+
+  public record EnrollmentRequestItem(
+      UUID id,
+      UUID courseId,
+      String courseName,
+      String courseCode,
+      String status,
+      String note,
+      String rejectionReason,
+      OffsetDateTime createdAt) {}
+
+  public record PendingEnrollmentRequest(
+      UUID id,
+      UUID courseId,
+      String courseName,
+      String courseCode,
+      UUID userId,
+      String username,
+      String status,
+      String note,
+      OffsetDateTime createdAt) {}
+
+  public record PendingEnrollmentRequestsResponse(
+      boolean canManage, List<PendingEnrollmentRequest> items) {}
+
+  public record ReviewEnrollmentRequest(String decision, String rejectionReason) {}
 }

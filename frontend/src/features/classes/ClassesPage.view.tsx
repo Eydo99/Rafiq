@@ -3,7 +3,9 @@ import { Link, useLocation } from "react-router-dom";
 import { useAppConfig } from "../../controllers/AppConfigContext";
 import type {
   ClassCardDto,
+  CourseCatalogItemDto,
   CourseStatus,
+  PendingEnrollmentRequestDto,
 } from "../../models/interfaces/classes.dto";
 import { ClassesApiService } from "../../services/ClassesApiService";
 import {
@@ -56,11 +58,63 @@ export function ClassesPage({ service = defaultService }: Props) {
     () => new Set(),
   );
 
+  const [catalog, setCatalog] = useState<ReadonlyArray<CourseCatalogItemDto>>(
+    [],
+  );
+  const [catalogStatus, setCatalogStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [enrollQuery, setEnrollQuery] = useState("");
+  const [enrollActionId, setEnrollActionId] = useState<string | null>(null);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
+
+  const [canManageApprovals, setCanManageApprovals] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState<
+    ReadonlyArray<PendingEnrollmentRequestDto>
+  >([]);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<CourseStatus | "">("");
   const [semesterFilter, setSemesterFilter] = useState("");
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [sort, setSort] = useState<ClassSortKey>("pinned");
+
+  const loadAuxData = useCallback(async () => {
+    if (preview) {
+      const mod = await import("./classesPreview");
+      setCatalog((prev) => (prev.length > 0 ? prev : mod.previewCatalog));
+      setCatalogStatus("ready");
+      return;
+    }
+    try {
+      const [catRes, pendingRes] = await Promise.allSettled([
+        service.listCatalog(),
+        service.listPendingEnrollmentRequests(),
+      ]);
+      if (
+        catRes.status === "fulfilled" &&
+        catRes.value &&
+        Array.isArray(catRes.value.items)
+      ) {
+        setCatalog(catRes.value.items);
+        setCatalogStatus("ready");
+      }
+      if (
+        pendingRes.status === "fulfilled" &&
+        pendingRes.value &&
+        pendingRes.value.canManage === true &&
+        Array.isArray(pendingRes.value.items)
+      ) {
+        setCanManageApprovals(true);
+        setPendingApprovals(pendingRes.value.items);
+      }
+    } catch {
+      // Optional background hydration should not fail the primary classes view.
+    }
+  }, [preview, service]);
 
   const loadClasses = useCallback(async () => {
     setStatus("loading");
@@ -74,14 +128,147 @@ export function ClassesPage({ service = defaultService }: Props) {
         setCourses(response.items);
       }
       setStatus("ready");
+      void loadAuxData();
     } catch {
       setStatus("error");
     }
-  }, [preview, service]);
+  }, [loadAuxData, preview, service]);
 
   useEffect(() => {
     void loadClasses();
   }, [loadClasses]);
+
+  const loadCatalogForDialog = useCallback(async () => {
+    setCatalogStatus("loading");
+    setEnrollError(null);
+    try {
+      if (preview) {
+        const mod = await import("./classesPreview");
+        setCatalog((prev) => (prev.length > 0 ? prev : mod.previewCatalog));
+      } else {
+        const response = await service.listCatalog();
+        setCatalog(response.items);
+      }
+      setCatalogStatus("ready");
+    } catch {
+      setCatalogStatus("error");
+    }
+  }, [preview, service]);
+
+  function openEnrollModal() {
+    setEnrollOpen(true);
+    setEnrollError(null);
+    void loadCatalogForDialog();
+  }
+
+  function closeEnrollModal() {
+    setEnrollOpen(false);
+    setEnrollQuery("");
+    setEnrollError(null);
+  }
+
+  useEffect(() => {
+    if (!enrollOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closeEnrollModal();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enrollOpen]);
+
+  async function requestToJoin(course: CourseCatalogItemDto) {
+    if (enrollActionId) return;
+    setEnrollActionId(course.id);
+    setEnrollError(null);
+    try {
+      if (preview) {
+        const fakeId = `preview-req-${course.id}`;
+        setCatalog((prev) =>
+          prev.map((item) =>
+            item.id === course.id
+              ? {
+                  ...item,
+                  enrollmentStatus: "pending",
+                  requestId: fakeId,
+                  requestedAt: new Date().toISOString(),
+                  rejectionReason: null,
+                }
+              : item,
+          ),
+        );
+      } else {
+        const created = await service.requestEnrollment(course.id);
+        setCatalog((prev) =>
+          prev.map((item) =>
+            item.id === course.id
+              ? {
+                  ...item,
+                  enrollmentStatus: "pending",
+                  requestId: created.id,
+                  requestedAt: created.createdAt,
+                  rejectionReason: null,
+                }
+              : item,
+          ),
+        );
+      }
+    } catch {
+      setEnrollError(s.enroll.requestError);
+    } finally {
+      setEnrollActionId(null);
+    }
+  }
+
+  async function cancelJoinRequest(course: CourseCatalogItemDto) {
+    if (!course.requestId || enrollActionId) return;
+    setEnrollActionId(course.id);
+    setEnrollError(null);
+    try {
+      if (!preview) {
+        await service.cancelEnrollmentRequest(course.requestId);
+      }
+      setCatalog((prev) =>
+        prev.map((item) =>
+          item.id === course.id
+            ? {
+                ...item,
+                enrollmentStatus: "none",
+                requestId: null,
+                requestedAt: null,
+              }
+            : item,
+        ),
+      );
+    } catch {
+      setEnrollError(s.enroll.requestError);
+    } finally {
+      setEnrollActionId(null);
+    }
+  }
+
+  async function handleReviewRequest(
+    request: PendingEnrollmentRequestDto,
+    decision: "approved" | "rejected",
+  ) {
+    if (reviewingId) return;
+    setReviewingId(request.id);
+    setReviewError(null);
+    try {
+      await service.reviewEnrollmentRequest(request.id, decision);
+      setPendingApprovals((prev) =>
+        prev.filter((item) => item.id !== request.id),
+      );
+      if (decision === "approved") {
+        void loadClasses();
+      }
+    } catch {
+      setReviewError(s.enroll.reviewError);
+    } finally {
+      setReviewingId(null);
+    }
+  }
 
   async function togglePin(course: ClassCardDto) {
     if (pendingPinIds.has(course.id)) return;
@@ -131,6 +318,21 @@ export function ClassesPage({ service = defaultService }: Props) {
     query.trim() || statusFilter || semesterFilter || pinnedOnly,
   );
 
+  const pendingStudentRequests = useMemo(
+    () => catalog.filter((item) => item && item.enrollmentStatus === "pending"),
+    [catalog],
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const needle = enrollQuery.trim().toLocaleLowerCase();
+    if (!needle) return catalog;
+    return catalog.filter((item) =>
+      [item.name, item.code ?? "", item.lecturerName ?? ""].some((value) =>
+        value.toLocaleLowerCase().includes(needle),
+      ),
+    );
+  }, [catalog, enrollQuery]);
+
   function clearAllFilters() {
     setQuery("");
     setStatusFilter("");
@@ -149,6 +351,13 @@ export function ClassesPage({ service = defaultService }: Props) {
           <h1 id="classes-page-title">{s.pageTitle}</h1>
           <p className={styles.subtitle}>{s.pageSubtitle}</p>
         </div>
+        <button
+          type="button"
+          className={styles.enrollBtn}
+          onClick={openEnrollModal}
+        >
+          {s.enroll.openButton}
+        </button>
       </header>
 
       <section className={styles.controls} aria-label={s.searchLabel}>
@@ -248,6 +457,109 @@ export function ClassesPage({ service = defaultService }: Props) {
         </div>
       )}
 
+      {pendingStudentRequests.length > 0 && (
+        <section
+          className={styles.pendingSection}
+          aria-labelledby="pending-requests-heading"
+        >
+          <h2 id="pending-requests-heading">{s.enroll.pendingSectionTitle}</h2>
+          <ul className={styles.pendingList}>
+            {pendingStudentRequests.map((item) => (
+              <li key={item.id} className={styles.pendingRow}>
+                <div className={styles.pendingMeta}>
+                  {item.code && (
+                    <span className={styles.codeBadge}>{item.code}</span>
+                  )}
+                  <strong>{item.name}</strong>
+                  <span className={styles.pendingBadge}>
+                    {s.enroll.pendingBadge}
+                  </span>
+                </div>
+                {item.requestId && (
+                  <button
+                    type="button"
+                    className={styles.clearBtn}
+                    disabled={enrollActionId === item.id}
+                    onClick={() => void cancelJoinRequest(item)}
+                  >
+                    {enrollActionId === item.id
+                      ? s.enroll.cancelling
+                      : s.enroll.cancelRequest}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {canManageApprovals && pendingApprovals.length > 0 && (
+        <section
+          className={styles.adminSection}
+          aria-labelledby="admin-approvals-heading"
+        >
+          <div className={styles.adminSectionHead}>
+            <div>
+              <h2 id="admin-approvals-heading">{s.enroll.adminSectionTitle}</h2>
+              <p className={styles.adminSubtitle}>
+                {s.enroll.adminSectionSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {reviewError && (
+            <div className={styles.errorBanner} role="alert">
+              <span>{reviewError}</span>
+              <button
+                type="button"
+                className={styles.clearBtn}
+                onClick={() => setReviewError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          <ul className={styles.pendingList}>
+            {pendingApprovals.map((req) => (
+              <li key={req.id} className={styles.pendingRow}>
+                <div className={styles.pendingMeta}>
+                  {req.courseCode && (
+                    <span className={styles.codeBadge}>{req.courseCode}</span>
+                  )}
+                  <strong>{req.courseName}</strong>
+                  <span className={styles.requestAuthor}>
+                    {s.enroll.requestedBy(req.username)}
+                  </span>
+                </div>
+                <div className={styles.reviewActions}>
+                  <button
+                    type="button"
+                    className={styles.approveBtn}
+                    disabled={reviewingId === req.id}
+                    onClick={() => void handleReviewRequest(req, "approved")}
+                  >
+                    {reviewingId === req.id
+                      ? s.enroll.approving
+                      : s.enroll.approve}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.rejectBtn}
+                    disabled={reviewingId === req.id}
+                    onClick={() => void handleReviewRequest(req, "rejected")}
+                  >
+                    {reviewingId === req.id
+                      ? s.enroll.rejecting
+                      : s.enroll.reject}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {status === "loading" && (
         <div className={styles.stateCard} role="status">
           <p>{s.loadingClasses}</p>
@@ -270,6 +582,13 @@ export function ClassesPage({ service = defaultService }: Props) {
       {status === "ready" && courses.length === 0 && (
         <div className={styles.stateCard} role="status">
           <p>{s.emptyEnrolled}</p>
+          <button
+            type="button"
+            className={styles.enrollBtn}
+            onClick={openEnrollModal}
+          >
+            {s.enroll.openButton}
+          </button>
         </div>
       )}
 
@@ -406,6 +725,192 @@ export function ClassesPage({ service = defaultService }: Props) {
               </article>
             );
           })}
+        </div>
+      )}
+      {enrollOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeEnrollModal();
+            }
+          }}
+        >
+          <div
+            className={styles.modalDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="enroll-dialog-title"
+            dir={direction}
+          >
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 id="enroll-dialog-title">{s.enroll.dialogTitle}</h2>
+                <p className={styles.modalSubtitle}>
+                  {s.enroll.dialogSubtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.clearBtn}
+                onClick={closeEnrollModal}
+              >
+                {s.enroll.close}
+              </button>
+            </div>
+
+            <label className={styles.modalSearch}>
+              <span>{s.enroll.searchLabel}</span>
+              <input
+                type="search"
+                value={enrollQuery}
+                placeholder={s.enroll.searchPlaceholder}
+                onChange={(event) => setEnrollQuery(event.target.value)}
+              />
+            </label>
+
+            {enrollError && (
+              <div className={styles.errorBanner} role="alert">
+                <span>{enrollError}</span>
+                <button
+                  type="button"
+                  className={styles.clearBtn}
+                  onClick={() => setEnrollError(null)}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {catalogStatus === "loading" && (
+              <p className={styles.modalMessage} role="status">
+                {s.enroll.loadingCatalog}
+              </p>
+            )}
+
+            {catalogStatus === "error" && (
+              <div className={styles.modalMessage} role="alert">
+                <p>{s.enroll.catalogError}</p>
+                <button
+                  type="button"
+                  className={styles.retryBtn}
+                  onClick={() => void loadCatalogForDialog()}
+                >
+                  {s.retry}
+                </button>
+              </div>
+            )}
+
+            {catalogStatus === "ready" && catalog.length === 0 && (
+              <p className={styles.modalMessage} role="status">
+                {s.enroll.emptyCatalog}
+              </p>
+            )}
+
+            {catalogStatus === "ready" &&
+              catalog.length > 0 &&
+              filteredCatalog.length === 0 && (
+                <p className={styles.modalMessage} role="status">
+                  {s.enroll.emptyCatalogFiltered}
+                </p>
+              )}
+
+            {catalogStatus === "ready" && filteredCatalog.length > 0 && (
+              <ul className={`${styles.catalogList} themed-scrollbar`}>
+                {filteredCatalog.map((item) => {
+                  const busy = enrollActionId === item.id;
+                  const termInfo = [
+                    item.semester,
+                    item.academicYear,
+                    item.lecturerName,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <li key={item.id} className={styles.catalogRow}>
+                      <div className={styles.catalogInfo}>
+                        <div className={styles.badges}>
+                          {item.code && (
+                            <span className={styles.codeBadge}>
+                              {item.code}
+                            </span>
+                          )}
+                          <span
+                            className={styles.statusBadge}
+                            data-status={item.status}
+                          >
+                            {s.statuses[item.status] ?? item.status}
+                          </span>
+                        </div>
+                        <strong>{item.name}</strong>
+                        {termInfo && (
+                          <small className={styles.catalogMeta}>
+                            {termInfo}
+                          </small>
+                        )}
+                        {item.enrollmentStatus === "rejected" &&
+                          item.rejectionReason && (
+                            <small className={styles.rejectionReason}>
+                              {item.rejectionReason}
+                            </small>
+                          )}
+                      </div>
+
+                      <div className={styles.catalogAction}>
+                        {item.enrollmentStatus === "enrolled" && (
+                          <span className={styles.enrolledBadge}>
+                            {s.enroll.enrolledBadge}
+                          </span>
+                        )}
+                        {item.enrollmentStatus === "pending" && (
+                          <div className={styles.pendingActions}>
+                            <span className={styles.pendingBadge}>
+                              {s.enroll.pendingBadge}
+                            </span>
+                            {item.requestId && (
+                              <button
+                                type="button"
+                                className={styles.clearBtn}
+                                disabled={busy}
+                                onClick={() => void cancelJoinRequest(item)}
+                              >
+                                {busy
+                                  ? s.enroll.cancelling
+                                  : s.enroll.cancelRequest}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {(item.enrollmentStatus === "none" ||
+                          item.enrollmentStatus === "rejected") && (
+                          <div className={styles.pendingActions}>
+                            {item.enrollmentStatus === "rejected" && (
+                              <span className={styles.rejectedBadge}>
+                                {s.enroll.rejectedBadge}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className={styles.requestJoinBtn}
+                              disabled={busy}
+                              onClick={() => void requestToJoin(item)}
+                            >
+                              {busy
+                                ? s.enroll.requesting
+                                : item.enrollmentStatus === "rejected"
+                                  ? s.enroll.requestAgain
+                                  : s.enroll.requestJoin}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       )}
     </main>

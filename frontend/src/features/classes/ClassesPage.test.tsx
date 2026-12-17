@@ -109,8 +109,10 @@ it("toggles pinned courses via the API and rolls back on error", async () => {
     .mockResolvedValueOnce({ courseId: "course-2", isPinned: true })
     .mockRejectedValueOnce(new Error("Network error"));
   const post = jest.fn();
+  const put = jest.fn();
+  const del = jest.fn();
 
-  renderPage(new ClassesApiService({ get }, { post, patch }));
+  renderPage(new ClassesApiService({ get }, { post, put, patch, delete: del }));
 
   const pinButton = await screen.findByRole("button", {
     name: "Pin course: Operating Systems",
@@ -155,4 +157,149 @@ it("renders empty and error states cleanly and supports Arabic RTL", async () =>
 
   fireEvent.click(screen.getByRole("button", { name: "إعادة المحاولة" }));
   expect(await screen.findByText("لست مسجلاً في أي مقررات بعد.")).toBeVisible();
+});
+
+it("lets a student request to join a class from the top-right Enroll in classes button", async () => {
+  const get = jest.fn().mockImplementation((path: string) => {
+    if (path === "/classes") {
+      return Promise.resolve({ items: [algoCourse] });
+    }
+    if (path === "/classes/catalog") {
+      return Promise.resolve({
+        items: [
+          {
+            ...algoCourse,
+            enrollmentStatus: "enrolled",
+            requestId: null,
+            requestedAt: null,
+            rejectionReason: null,
+          },
+          {
+            ...osCourse,
+            enrollmentStatus: "none",
+            requestId: null,
+            requestedAt: null,
+            rejectionReason: null,
+          },
+        ],
+      });
+    }
+    if (path === "/classes/enrollment-requests/pending") {
+      return Promise.resolve({ canManage: false, items: [] });
+    }
+    return Promise.reject(new Error(`Unexpected GET ${path}`));
+  });
+  const post = jest.fn().mockResolvedValue({
+    id: "req-1",
+    courseId: "course-2",
+    courseName: "Operating Systems",
+    courseCode: "CSE312",
+    status: "pending",
+    note: null,
+    rejectionReason: null,
+    createdAt: "2026-12-17T20:00:00Z",
+  });
+  const del = jest.fn().mockResolvedValue(undefined);
+
+  renderPage(
+    new ClassesApiService(
+      { get },
+      { post, put: jest.fn(), patch: jest.fn(), delete: del },
+    ),
+  );
+
+  await screen.findByText("Algorithms");
+
+  const enrollButton = screen.getByRole("button", {
+    name: "Enroll in classes",
+  });
+  fireEvent.click(enrollButton);
+
+  expect(
+    await screen.findByRole("dialog", { name: "Enroll in classes" }),
+  ).toBeVisible();
+  expect(screen.getByText("Enrolled")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Request to join" }));
+
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledWith(
+      "/classes/course-2/enrollment-requests",
+      {},
+    );
+  });
+  expect(
+    screen.getAllByText("Awaiting admin approval").length,
+  ).toBeGreaterThanOrEqual(1);
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Cancel request" })[0]);
+  await waitFor(() => {
+    expect(del).toHaveBeenCalledWith("/classes/enrollment-requests/req-1");
+  });
+});
+
+it("lets a class admin approve a pending enrollment request", async () => {
+  let approved = false;
+  const get = jest.fn().mockImplementation((path: string) => {
+    if (path === "/classes") {
+      return Promise.resolve({
+        items: approved ? [algoCourse, osCourse] : [algoCourse],
+      });
+    }
+    if (path === "/classes/catalog") {
+      return Promise.resolve({ items: [] });
+    }
+    if (path === "/classes/enrollment-requests/pending") {
+      return Promise.resolve({
+        canManage: true,
+        items: approved
+          ? []
+          : [
+              {
+                id: "req-99",
+                courseId: "course-2",
+                courseName: "Operating Systems",
+                courseCode: "CSE312",
+                userId: "u-5",
+                username: "sara_student",
+                status: "pending",
+                note: null,
+                createdAt: "2026-12-17T20:00:00Z",
+              },
+            ],
+      });
+    }
+    return Promise.reject(new Error(`Unexpected GET ${path}`));
+  });
+  const patch = jest.fn().mockImplementation(() => {
+    approved = true;
+    return Promise.resolve({
+      id: "req-99",
+      courseId: "course-2",
+      courseName: "Operating Systems",
+      courseCode: "CSE312",
+      userId: "u-5",
+      username: "sara_student",
+      status: "approved",
+      note: null,
+      createdAt: "2026-12-17T20:00:00Z",
+    });
+  });
+
+  renderPage(
+    new ClassesApiService(
+      { get },
+      { post: jest.fn(), put: jest.fn(), patch, delete: jest.fn() },
+    ),
+  );
+
+  expect(await screen.findByText("Requested by sara_student")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+  await waitFor(() => {
+    expect(patch).toHaveBeenCalledWith("/classes/enrollment-requests/req-99", {
+      decision: "approved",
+    });
+  });
+  expect(await screen.findByText("Operating Systems")).toBeVisible();
 });
