@@ -19,38 +19,35 @@ jest.mock("react-pdf", () => {
     pdfjs: { GlobalWorkerOptions: {} },
     Document: (props: Record<string, unknown>) => {
       mockDocumentCalls.push(props);
+      const { file, onLoadSuccess, children } = props;
       React.useEffect(() => {
         if (
-          props.file === "/multi/slides.pdf" &&
-          typeof props.onLoadSuccess === "function"
+          file === "/multi/slides.pdf" &&
+          typeof onLoadSuccess === "function"
         ) {
-          props.onLoadSuccess({
+          onLoadSuccess({
             numPages: 5,
             getPage: async () => ({
               getViewport: () => ({ width: 1600, height: 900 }),
             }),
           });
         }
-      }, [props.file, props.onLoadSuccess]);
-      return React.createElement(
-        "div",
-        null,
-        `PDF ${String(props.file)}`,
-        props.children,
-      );
+      }, [file, onLoadSuccess]);
+      return React.createElement("div", null, `PDF ${String(file)}`, children);
     },
     Page: (props: Record<string, unknown>) => {
       mockPageCalls.push(props);
+      const { pageNumber, onLoadSuccess } = props;
       React.useEffect(() => {
-        if (typeof props.onLoadSuccess !== "function") return;
-        if (props.pageNumber === 4) {
-          props.onLoadSuccess({ originalWidth: 800, originalHeight: 1200 });
+        if (typeof onLoadSuccess !== "function") return;
+        if (pageNumber === 4) {
+          onLoadSuccess({ originalWidth: 800, originalHeight: 1200 });
         } else {
-          props.onLoadSuccess({ originalWidth: 1600, originalHeight: 900 });
+          onLoadSuccess({ originalWidth: 1600, originalHeight: 900 });
         }
-      }, [props.pageNumber, props.onLoadSuccess]);
+      }, [pageNumber, onLoadSuccess]);
       return React.createElement("div", {
-        "data-testid": `page-${String(props.pageNumber)}`,
+        "data-testid": `page-${String(pageNumber)}`,
       });
     },
   };
@@ -236,8 +233,8 @@ it("uses one shared IntersectionObserver and keeps page aspect changes local to 
   ).toBe(true);
 
   // Page 1 calibrated all slots to 16:9 (900 / 1600 = 0.5625) before pages loaded.
-  const slot1 = document.querySelector('[data-page="1"]') as HTMLElement;
-  const slot4 = document.querySelector('[data-page="4"]') as HTMLElement;
+  const slot1 = observed[0] as HTMLElement;
+  const slot4 = observed[3] as HTMLElement;
   const initialSlot1Height = slot1.style.minHeight;
   expect(slot4.style.minHeight).toBe(initialSlot1Height);
 
