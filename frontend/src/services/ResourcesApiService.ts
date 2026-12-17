@@ -47,18 +47,14 @@ export class ResourcesApiService {
   }
 
   getLectures(courseId?: string): Promise<readonly ResourceSummaryDto[]> {
-    const query = courseId
-      ? `?courseId=${encodeURIComponent(courseId)}`
-      : "";
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
     return this.http
       .get<ResourceListDto>(`/resources/lectures${query}`)
       .then((res) => res.items);
   }
 
   getMaterials(courseId?: string): Promise<readonly ResourceSummaryDto[]> {
-    const query = courseId
-      ? `?courseId=${encodeURIComponent(courseId)}`
-      : "";
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
     return this.http
       .get<ResourceListDto>(`/resources/materials${query}`)
       .then((res) => res.items);

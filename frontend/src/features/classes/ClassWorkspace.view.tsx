@@ -32,11 +32,7 @@ interface Props {
 }
 
 type ClassResourceCategory =
-  | "lectures"
-  | "sheets"
-  | "assignments"
-  | "exams"
-  | "references";
+  "lectures" | "sheets" | "assignments" | "exams" | "references";
 
 const RESOURCE_CATEGORIES: ReadonlyArray<{
   readonly id: ClassResourceCategory;
@@ -543,9 +539,7 @@ function ClassResourcesTab({
           onClear={clearFilters}
           showClear={hasSubmissionFilter}
           heading={
-            category === "sheets"
-              ? s.resources.sheets
-              : s.resources.assignments
+            category === "sheets" ? s.resources.sheets : s.resources.assignments
           }
           emptyMessage={
             hasSubmissionFilter
@@ -557,9 +551,7 @@ function ClassResourcesTab({
           errorMessage={s.resources.loadError}
           loadingMessage={s.resources.loading}
           listAriaLabel={
-            category === "sheets"
-              ? s.resources.sheets
-              : s.resources.assignments
+            category === "sheets" ? s.resources.sheets : s.resources.assignments
           }
         />
       ) : (
@@ -618,12 +610,8 @@ function ClassResourceList({
         </h1>
       </div>
 
-      {state.status === "loading" && (
-        <p role="status">{s.resources.loading}</p>
-      )}
-      {state.status === "error" && (
-        <p role="status">{s.resources.loadError}</p>
-      )}
+      {state.status === "loading" && <p role="status">{s.resources.loading}</p>}
+      {state.status === "error" && <p role="status">{s.resources.loadError}</p>}
       {state.status === "ready" &&
         (state.data.length ? (
           <ul className={resourceStyles.searchResults}>

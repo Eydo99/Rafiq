@@ -196,9 +196,7 @@ export function SheetsLabs({
           </button>
         )}
       </div>
-      {state.status === "loading" && (
-        <p role="status">{loadingMessage}</p>
-      )}
+      {state.status === "loading" && <p role="status">{loadingMessage}</p>}
       {state.status === "error" && (
         <p className={styles.message} role="status">
           {errorMessage}
