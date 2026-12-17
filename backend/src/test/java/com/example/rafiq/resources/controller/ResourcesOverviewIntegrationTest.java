@@ -184,7 +184,7 @@ class ResourcesOverviewIntegrationTest {
 
     enroll(author, courseA, "STUDENT");
     enroll(voter, courseA, "STUDENT");
-    enroll(courseALeader, courseA, "CLASS_LEADER");
+    enroll(courseALeader, courseA, "LEADER");
     enroll(courseBMod, courseB, "MODERATOR");
 
     UUID sheetDueSooner = createResource(courseA, "sheet", "Sheet 4", true, null);
@@ -439,11 +439,11 @@ class ResourcesOverviewIntegrationTest {
     return id;
   }
 
-  private void enroll(UUID userId, UUID courseId, String memberRole) {
-    jdbc.sql("insert into student_course (user_id, course_id, member_role) values (?, ?, ?)")
+  private void enroll(UUID userId, UUID courseId, String classRole) {
+    jdbc.sql("insert into student_course (user_id, course_id, class_role) values (?, ?, ?)")
         .param(userId)
         .param(courseId)
-        .param(memberRole)
+        .param(classRole)
         .update();
   }
 

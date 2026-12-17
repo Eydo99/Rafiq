@@ -18,7 +18,7 @@ public class ClassmateHelpStore {
       UUID resourceId, UUID courseId, String kind, boolean released, boolean enrolled) {}
 
   public record ModerationTarget(
-      UUID helpId, UUID courseId, boolean enrolled, String memberRole) {}
+      UUID helpId, UUID courseId, boolean enrolled, String classRole) {}
 
   public record VoteTarget(UUID helpId, UUID courseId, String status, boolean enrolled) {}
 
@@ -96,7 +96,7 @@ public class ClassmateHelpStore {
                 h.id as help_id,
                 r.course_id,
                 (sc.user_id is not null) as enrolled,
-                sc.member_role
+                sc.class_role
             from classmate_help h
             join resource r on r.id = h.resource_id
             left join student_course sc on sc.course_id = r.course_id and sc.user_id = :actor
@@ -110,7 +110,7 @@ public class ClassmateHelpStore {
                     rs.getObject("help_id", UUID.class),
                     rs.getObject("course_id", UUID.class),
                     rs.getBoolean("enrolled"),
-                    rs.getString("member_role")))
+                    rs.getString("class_role")))
         .optional();
   }
 
@@ -139,12 +139,10 @@ public class ClassmateHelpStore {
         .optional();
   }
 
-  public boolean canModerateAnyCourse(UUID userId, Set<String> roleCodes, UUID courseId) {
-    if (roleCodes.contains("ADMIN")) {
+  public boolean canModerateAnyCourse(UUID userId, Set<String> appRoles, UUID courseId) {
+    if (appRoles.contains("ADMIN")) {
       return true;
     }
-    boolean hasGlobalModRole =
-        roleCodes.contains("CLASS_LEADER") || roleCodes.contains("MODERATOR");
     return Boolean.TRUE.equals(
         jdbc.sql(
                 """
@@ -153,15 +151,11 @@ public class ClassmateHelpStore {
                     from student_course sc
                     where sc.user_id = :userId
                       and (cast(:courseId as uuid) is null or sc.course_id = :courseId)
-                      and (
-                        sc.member_role in ('CLASS_LEADER', 'MODERATOR')
-                        or :hasGlobalModRole
-                      )
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
                 )
                 """)
             .param("userId", userId)
             .param("courseId", courseId)
-            .param("hasGlobalModRole", hasGlobalModRole)
             .query(Boolean.class)
             .single());
   }
@@ -206,10 +200,8 @@ public class ClassmateHelpStore {
   }
 
   public List<ClassmateHelpItem> listPendingForModerator(
-      UUID actorId, Set<String> roleCodes, UUID courseId) {
-    boolean isAdmin = roleCodes.contains("ADMIN");
-    boolean hasGlobalModRole =
-        roleCodes.contains("CLASS_LEADER") || roleCodes.contains("MODERATOR");
+      UUID actorId, Set<String> appRoles, UUID courseId) {
+    boolean isAdmin = appRoles.contains("ADMIN");
     String sql =
         SELECT_ITEMS
             + """
@@ -221,10 +213,7 @@ public class ClassmateHelpStore {
                 :isAdmin
                 or (
                   sc.user_id is not null
-                  and (
-                    sc.member_role in ('CLASS_LEADER', 'MODERATOR')
-                    or :hasGlobalModRole
-                  )
+                  and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
                 )
               )
             order by h.created_at asc, h.id asc
@@ -234,7 +223,6 @@ public class ClassmateHelpStore {
         .param("viewer", actorId)
         .param("courseId", courseId)
         .param("isAdmin", isAdmin)
-        .param("hasGlobalModRole", hasGlobalModRole)
         .query((rs, row) -> mapItem(rs))
         .list();
   }

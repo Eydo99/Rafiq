@@ -64,6 +64,22 @@ class ResourcesOverviewServiceTest {
   }
 
   @Test
+  void enrolledClassLeaderCanApproveUsingClassRole() {
+    AuthenticatedAccount leader =
+        new AuthenticatedAccount(STUDENT_ID, "class-leader", Set.of("STUDENT"));
+    when(helpStore.findModerationTarget(HELP_ID, STUDENT_ID))
+        .thenReturn(Optional.of(new ModerationTarget(HELP_ID, COURSE_ID, true, "LEADER")));
+    when(helpStore.updateModeration(HELP_ID, STUDENT_ID, "approved", null))
+        .thenReturn(Optional.of(sampleHelpItem("approved")));
+
+    ClassmateHelpItem result =
+        service.moderateClassmateHelp(
+            leader, HELP_ID, new ModerateClassmateHelpRequest("approved", null));
+
+    assertEquals("approved", result.status());
+  }
+
+  @Test
   void rejectsModerationFromStudentWithoutLeaderModeratorOrAdminRole() {
     AuthenticatedAccount student =
         new AuthenticatedAccount(STUDENT_ID, "student1", Set.of("STUDENT"));
