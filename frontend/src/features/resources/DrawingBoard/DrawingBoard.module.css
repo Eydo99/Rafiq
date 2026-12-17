@@ -73,6 +73,30 @@
   color: var(--color-ink-muted);
 }
 
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  color: #8c2219;
+  background: color-mix(in srgb, #b03a2e 10%, var(--color-panel));
+  border-block-end: 1px solid color-mix(in srgb, #b03a2e 30%, transparent);
+}
+
+.errorBanner button {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
 .body {
   flex: 1;
   min-block-size: 0;
