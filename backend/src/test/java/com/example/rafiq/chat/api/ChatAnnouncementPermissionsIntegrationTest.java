@@ -210,6 +210,28 @@ class ChatAnnouncementPermissionsIntegrationTest {
     mvc.perform(delete(PIN, announcementId)).andExpect(status().isForbidden());
   }
 
+  @Test
+  void pinnedListShowsNewestPinFirstEvenWhenAnOlderPinIsRetried() throws Exception {
+    UUID newerAnnouncementId =
+        messages
+            .save(
+                new ChatMessageEntity(
+                    roomId, leaderId, ChatMessageKind.ANNOUNCEMENT, "New exam room", null, null))
+            .getId();
+
+    actAs(ClassRole.LEADER);
+    mvc.perform(post(PIN, announcementId)).andExpect(status().isOk());
+    mvc.perform(post(PIN, newerAnnouncementId)).andExpect(status().isOk());
+    mvc.perform(post(PIN, announcementId)).andExpect(status().isOk());
+
+    actAs(ClassRole.MEMBER);
+    mvc.perform(get(PINNED, roomId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].id").value(newerAnnouncementId.toString()))
+        .andExpect(jsonPath("$[1].id").value(announcementId.toString()));
+  }
+
   private UUID actAs(ClassRole role) {
     UUID userId = role == ClassRole.LEADER ? leaderId : UUID.randomUUID();
     when(currentUser.getCurrentUserId()).thenReturn(userId);

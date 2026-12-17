@@ -106,7 +106,7 @@ paths:
 
   /chat/rooms/{roomId}/pinned:
     get:
-      summary: List all pinned messages in a room
+      summary: List visible pinned announcements in a room (class members)
       tags: [Announcements]
       parameters:
         - name: roomId
@@ -156,7 +156,7 @@ paths:
 
   /chat/messages/{messageId}/pin:
     post:
-      summary: Pin a message (leader/co-leader only)
+      summary: Pin a visible announcement (class leader only)
       tags: [Announcements]
       parameters:
         - name: messageId
@@ -174,8 +174,10 @@ paths:
                 $ref: '#/components/schemas/ChatMessageResponse'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The message is not a visible announcement
     delete:
-      summary: Unpin a message (leader/co-leader only)
+      summary: Unpin an announcement (class leader only)
       tags: [Announcements]
       parameters:
         - name: messageId
