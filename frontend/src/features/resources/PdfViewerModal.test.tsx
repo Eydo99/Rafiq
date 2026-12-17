@@ -1,14 +1,57 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PdfViewerModal } from "./PdfViewerModal";
 import { storageKeyFor } from "./DrawingBoard/DrawingBoard.controller";
 
-jest.mock("react-pdf", () => ({
-  pdfjs: { GlobalWorkerOptions: {} },
-  Document: ({ file }: { file: string }) => <div>PDF {file}</div>,
-  Page: () => null,
-}));
+const mockDocumentCalls: Array<Record<string, unknown>> = [];
+const mockPageCalls: Array<Record<string, unknown>> = [];
+
+jest.mock("react-pdf", () => {
+  const React = require("react");
+  return {
+    pdfjs: { GlobalWorkerOptions: {} },
+    Document: (props: Record<string, unknown>) => {
+      mockDocumentCalls.push(props);
+      const { file, onLoadSuccess, children } = props;
+      React.useEffect(() => {
+        if (
+          file === "/multi/slides.pdf" &&
+          typeof onLoadSuccess === "function"
+        ) {
+          onLoadSuccess({
+            numPages: 5,
+            getPage: async () => ({
+              getViewport: () => ({ width: 1600, height: 900 }),
+            }),
+          });
+        }
+      }, [file, onLoadSuccess]);
+      return React.createElement("div", null, `PDF ${String(file)}`, children);
+    },
+    Page: (props: Record<string, unknown>) => {
+      mockPageCalls.push(props);
+      const { pageNumber, onLoadSuccess } = props;
+      React.useEffect(() => {
+        if (typeof onLoadSuccess !== "function") return;
+        if (pageNumber === 4) {
+          onLoadSuccess({ originalWidth: 800, originalHeight: 1200 });
+        } else {
+          onLoadSuccess({ originalWidth: 1600, originalHeight: 900 });
+        }
+      }, [pageNumber, onLoadSuccess]);
+      return React.createElement("div", {
+        "data-testid": `page-${String(pageNumber)}`,
+      });
+    },
+  };
+});
 jest.mock("react-pdf/dist/Page/AnnotationLayer.css", () => ({}));
 jest.mock("react-pdf/dist/Page/TextLayer.css", () => ({}));
 
@@ -19,7 +62,13 @@ beforeAll(() => {
     .mockImplementation(() => null);
 });
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  mockDocumentCalls.length = 0;
+  mockPageCalls.length = 0;
+  delete (globalThis as { IntersectionObserver?: unknown })
+    .IntersectionObserver;
+});
 
 const solveToggle = () => screen.getByRole("button", { name: /solve beside/i });
 
@@ -126,4 +175,78 @@ it("closes on Escape from the board", () => {
     key: "Escape",
   });
   expect(onClose).toHaveBeenCalled();
+});
+
+it("disables react-pdf suspense so loading pages never hide the viewer", () => {
+  render(
+    <PdfViewerModal url="/files/sheet.pdf" title="Sheet" onClose={jest.fn()} />,
+  );
+
+  expect(mockDocumentCalls[0]?.suspense).toBe(false);
+});
+
+it("uses one shared IntersectionObserver and keeps page aspect changes local to that slot", async () => {
+  const observed: Element[] = [];
+  let observerCount = 0;
+  let observerCallback:
+    | ((entries: Array<{ target: Element; isIntersecting: boolean }>) => void)
+    | null = null;
+
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver =
+    class {
+      constructor(
+        cb: (
+          entries: Array<{ target: Element; isIntersecting: boolean }>,
+        ) => void,
+      ) {
+        observerCount += 1;
+        observerCallback = cb;
+      }
+      observe(el: Element) {
+        observed.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+
+  const { unmount } = render(
+    <PdfViewerModal
+      url="/multi/slides.pdf"
+      title="Slides"
+      onClose={jest.fn()}
+    />,
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId("page-1")).toBeInTheDocument();
+  });
+
+  // One observer serves all 5 slots instead of creating one per page.
+  expect(observerCount).toBe(1);
+  expect(observed).toHaveLength(5);
+
+  // Pages 1 and 2 mount initially; far pages wait until they enter view.
+  expect(screen.getByTestId("page-2")).toBeInTheDocument();
+  expect(screen.queryByTestId("page-4")).toBeNull();
+  expect(
+    mockPageCalls.every((p) => p.loading === null && p.error === null),
+  ).toBe(true);
+
+  // Page 1 calibrated all slots to 16:9 (900 / 1600 = 0.5625) before pages loaded.
+  const slot1 = observed[0] as HTMLElement;
+  const slot4 = observed[3] as HTMLElement;
+  const initialSlot1Height = slot1.style.minHeight;
+  expect(slot4.style.minHeight).toBe(initialSlot1Height);
+
+  // Scroll page 4 (portrait 800x1200) into view; only slot 4's height changes.
+  act(() => {
+    observerCallback?.([{ target: slot4, isIntersecting: true }]);
+  });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("page-4")).toBeInTheDocument();
+  });
+  expect(slot4.style.minHeight).not.toBe(initialSlot1Height);
+  expect(slot1.style.minHeight).toBe(initialSlot1Height);
+  unmount();
 });

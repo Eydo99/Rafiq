@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -6,7 +7,6 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
@@ -23,8 +23,16 @@ const progressWriter = new ResourcesApiService();
 // Worker file is copied into /public by the "copy-pdf-worker" npm script.
 pdfjs.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL}/pdf.worker.min.js`;
 
-// Defined once: react-pdf reloads the document if this object changes.
+// Defined once: react-pdf reloads the document if these change.
 const DOCUMENT_OPTIONS = { withCredentials: true } as const;
+const LOADING_DOCUMENT = (
+  <p role="status" className={styles.message}>
+    Loading document…
+  </p>
+);
+const DEFAULT_ASPECT = 1.414;
+const OBSERVER_ROOT_MARGIN = "600px 0px";
+const MAX_DPR = 2;
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
@@ -54,10 +62,10 @@ interface Props {
 interface SlotProps {
   readonly pageNumber: number;
   readonly width: number;
-  readonly aspect: number;
-  readonly root: RefObject<HTMLDivElement | null>;
+  readonly defaultAspect: number;
+  readonly near: boolean;
+  readonly devicePixelRatio: number | undefined;
   readonly register: (page: number, element: HTMLDivElement | null) => void;
-  readonly onAspect: (aspect: number) => void;
 }
 
 /**
@@ -65,36 +73,36 @@ interface SlotProps {
  * visible area; far-away pages are empty boxes of the right size, so large
  * PDFs stay light on memory.
  */
-function PageSlot({
+const PageSlot = memo(function PageSlot({
   pageNumber,
   width,
-  aspect,
-  root,
+  defaultAspect,
+  near,
+  devicePixelRatio,
   register,
-  onAspect,
 }: SlotProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(pageNumber <= 2);
+  const [ownAspect, setOwnAspect] = useState<number | null>(null);
+  const aspect = ownAspect ?? defaultAspect;
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     register(pageNumber, element);
-    let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-    } else {
-      observer = new IntersectionObserver(
-        ([entry]) => setNear(entry.isIntersecting),
-        { root: root.current, rootMargin: "900px 0px" },
-      );
-      observer.observe(element);
-    }
-    return () => {
-      observer?.disconnect();
-      register(pageNumber, null);
-    };
-  }, [pageNumber, register, root]);
+    return () => register(pageNumber, null);
+  }, [pageNumber, register]);
+
+  const handleLoadSuccess = useCallback(
+    (p: { originalHeight: number; originalWidth: number }) => {
+      if (!p.originalWidth || !p.originalHeight) return;
+      const nextAspect = p.originalHeight / p.originalWidth;
+      setOwnAspect((prev) => {
+        const baseline = prev ?? defaultAspect;
+        return Math.abs(nextAspect - baseline) > 0.005 ? nextAspect : prev;
+      });
+    },
+    [defaultAspect],
+  );
 
   return (
     <div
@@ -107,12 +115,15 @@ function PageSlot({
         <Page
           pageNumber={pageNumber}
           width={width}
-          onLoadSuccess={(p) => onAspect(p.originalHeight / p.originalWidth)}
+          devicePixelRatio={devicePixelRatio}
+          loading={null}
+          error={null}
+          onLoadSuccess={handleLoadSuccess}
         />
       )}
     </div>
   );
-}
+});
 
 export function PdfViewerModal({
   url,
@@ -128,7 +139,10 @@ export function PdfViewerModal({
   const [zoom, setZoom] = useState(1);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(800);
-  const [aspect, setAspect] = useState(1.414);
+  const [defaultAspect, setDefaultAspect] = useState(DEFAULT_ASPECT);
+  const [nearPages, setNearPages] = useState<Set<number>>(
+    () => new Set([1, 2]),
+  );
   const [expanded, setExpanded] = useState(false);
   const [showBoard, setShowBoard] = useState(startWithBoard);
   const [split, setSplit] = useState(SPLIT_DEFAULT);
@@ -139,8 +153,15 @@ export function PdfViewerModal({
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const slots = useRef(new Map<number, HTMLDivElement>());
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const activeUrlRef = useRef(url);
   const keepPage = useRef<number | null>(null);
   const frame = useRef(0);
+  const canObserve = typeof IntersectionObserver !== "undefined";
+  const devicePixelRatio =
+    typeof window !== "undefined" && window.devicePixelRatio
+      ? Math.min(window.devicePixelRatio, MAX_DPR)
+      : undefined;
 
   // Focus management + scroll lock; leave fullscreen when the viewer closes.
   useEffect(() => {
@@ -164,6 +185,58 @@ export function PdfViewerModal({
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  // Reset state if url changes while mounted; invalidate async loads on unmount.
+  useEffect(() => {
+    const changed = activeUrlRef.current !== url;
+    activeUrlRef.current = url;
+    if (!changed) return;
+    setNumPages(0);
+    setPage(1);
+    setFailed(false);
+    setDefaultAspect(DEFAULT_ASPECT);
+    setNearPages(new Set([1, 2]));
+  }, [url]);
+
+  useEffect(
+    () => () => {
+      activeUrlRef.current = "";
+    },
+    [],
+  );
+
+  // One shared IntersectionObserver tracks which page slots are near the viewport.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !canObserve) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setNearPages((prev) => {
+          let next: Set<number> | null = null;
+          for (const entry of entries) {
+            const pageNum = Number((entry.target as HTMLElement).dataset.page);
+            if (!pageNum) continue;
+            const wasNear = prev.has(pageNum);
+            if (entry.isIntersecting && !wasNear) {
+              next ??= new Set(prev);
+              next.add(pageNum);
+            } else if (!entry.isIntersecting && wasNear) {
+              next ??= new Set(prev);
+              next.delete(pageNum);
+            }
+          }
+          return next ?? prev;
+        });
+      },
+      { root, rootMargin: OBSERVER_ROOT_MARGIN },
+    );
+    observerRef.current = observer;
+    slots.current.forEach((element) => observer.observe(element));
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, [canObserve]);
+
   // Fit pages to the available width.
   useEffect(() => {
     const el = bodyRef.current;
@@ -179,9 +252,48 @@ export function PdfViewerModal({
   const pageWidth = Math.round(width * zoom);
 
   const register = useCallback((n: number, element: HTMLDivElement | null) => {
-    if (element) slots.current.set(n, element);
-    else slots.current.delete(n);
+    if (element) {
+      slots.current.set(n, element);
+      observerRef.current?.observe(element);
+    } else {
+      const prev = slots.current.get(n);
+      if (prev) observerRef.current?.unobserve(prev);
+      slots.current.delete(n);
+    }
   }, []);
+
+  const handleDocumentLoad = useCallback(
+    async (pdf: {
+      numPages: number;
+      getPage?: (pageNumber: number) => Promise<{
+        getViewport: (params: { scale: number }) => {
+          width: number;
+          height: number;
+        };
+      }>;
+    }) => {
+      const loadUrl = url;
+      if (typeof pdf.getPage === "function" && pdf.numPages >= 1) {
+        try {
+          const firstPage = await pdf.getPage(1);
+          if (activeUrlRef.current !== loadUrl) return;
+          const viewport = firstPage.getViewport({ scale: 1 });
+          if (viewport.width > 0 && viewport.height > 0) {
+            setDefaultAspect(viewport.height / viewport.width);
+          }
+        } catch {
+          // Keep the default aspect ratio if page 1 metadata cannot be read.
+        }
+      }
+      if (activeUrlRef.current !== loadUrl) return;
+      setFailed(false);
+      setNumPages(pdf.numPages);
+      setPage(1);
+    },
+    [url],
+  );
+
+  const handleDocumentError = useCallback(() => setFailed(true), []);
 
   const scrollToPage = useCallback(
     (n: number, behavior: ScrollBehavior = "smooth") => {
@@ -205,7 +317,10 @@ export function PdfViewerModal({
     const body = bodyRef.current;
     if (!body) return;
     let current = 1;
-    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+    if (
+      body.scrollTop > 0 &&
+      body.scrollTop + body.clientHeight >= body.scrollHeight - 2
+    ) {
       current = Math.max(slots.current.size ? numPages : 1, 1);
     } else {
       const probe = body.scrollTop + body.clientHeight * 0.35;
@@ -518,30 +633,27 @@ export function PdfViewerModal({
               <Document
                 file={url}
                 options={DOCUMENT_OPTIONS}
+                suspense={false}
                 className={styles.pages}
-                loading={
-                  <p role="status" className={styles.message}>
-                    Loading document…
-                  </p>
-                }
+                loading={LOADING_DOCUMENT}
                 error={null}
-                onLoadSuccess={({ numPages: total }) => {
-                  setNumPages(total);
-                  setPage(1);
-                }}
-                onLoadError={() => setFailed(true)}
+                onLoadSuccess={handleDocumentLoad}
+                onLoadError={handleDocumentError}
               >
-                {Array.from({ length: numPages }, (_, index) => (
-                  <PageSlot
-                    key={index + 1}
-                    pageNumber={index + 1}
-                    width={pageWidth}
-                    aspect={aspect}
-                    root={bodyRef}
-                    register={register}
-                    onAspect={setAspect}
-                  />
-                ))}
+                {Array.from({ length: numPages }, (_, index) => {
+                  const pageNumber = index + 1;
+                  return (
+                    <PageSlot
+                      key={pageNumber}
+                      pageNumber={pageNumber}
+                      width={pageWidth}
+                      defaultAspect={defaultAspect}
+                      near={!canObserve || nearPages.has(pageNumber)}
+                      devicePixelRatio={devicePixelRatio}
+                      register={register}
+                    />
+                  );
+                })}
               </Document>
             )}
           </div>
