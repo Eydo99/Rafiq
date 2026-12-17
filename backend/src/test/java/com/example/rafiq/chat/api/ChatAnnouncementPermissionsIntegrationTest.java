@@ -93,6 +93,7 @@ class ChatAnnouncementPermissionsIntegrationTest {
                     {"body":"Check the updated timetable"}
                     """))
         .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.kind").value("ANNOUNCEMENT"))
         .andExpect(jsonPath("$.body").value("Check the updated timetable"));
   }
 
@@ -147,6 +148,34 @@ class ChatAnnouncementPermissionsIntegrationTest {
                         .formatted(announcementId)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.replyToId").value(announcementId.toString()));
+  }
+
+  @Test
+  void memberCannotUseAnotherRoomsMessageAsAReplyTarget() throws Exception {
+    actAs(ClassRole.MEMBER);
+    UUID generalRoomId =
+        rooms.save(new ChatRoomEntity(classId, null, ChatRoomType.GENERAL)).getId();
+    UUID generalMessageId =
+        messages
+            .save(
+                new ChatMessageEntity(
+                    generalRoomId,
+                    leaderId,
+                    ChatMessageKind.TEXT,
+                    "General discussion",
+                    null,
+                    null))
+            .getId();
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"body":"Unauthorized announcement","replyToId":"%s"}
+                    """
+                        .formatted(generalMessageId)))
+        .andExpect(status().isNotFound());
   }
 
   @Test
