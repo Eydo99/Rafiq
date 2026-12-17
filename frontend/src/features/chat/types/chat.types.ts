@@ -96,10 +96,7 @@ export interface WsSendMessageRequest {
 
 export interface WsRoomEvent {
   readonly eventType:
-    | "MESSAGE_CREATED"
-    | "MESSAGE_DELETED"
-    | "MESSAGE_RESTORED"
-    | string;
+    "MESSAGE_CREATED" | "MESSAGE_DELETED" | "MESSAGE_RESTORED" | string;
   readonly roomId: string;
   readonly timestamp?: string;
   readonly payload?: ChatMessage & { clientMessageId?: string };

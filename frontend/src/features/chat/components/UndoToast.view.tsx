@@ -44,10 +44,7 @@ export function UndoToast({ messageId, onUndo, onExpire }: UndoToastProps) {
         </button>
       </div>
       <div className={styles.progressTrack} aria-hidden="true">
-        <div
-          className={styles.progressBar}
-          style={{ width: `${percent}%` }}
-        />
+        <div className={styles.progressBar} style={{ width: `${percent}%` }} />
       </div>
     </div>
   );
