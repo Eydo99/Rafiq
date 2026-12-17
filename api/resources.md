@@ -1,25 +1,61 @@
 # Resource workspace API
 
-Session-authenticated Resource workspace endpoints and response shapes. Paths are relative to the configured API base, which defaults to `/api/v1` on the backend. Responses are JSON.
+Session-authenticated Resource workspace endpoints and response shapes. Paths are relative to the configured API base, which defaults to `/api/v1` on the backend (and are also served at `/api/resources/...`). Responses are JSON.
 
 ## Authorization
 
-Resolve the student from the authenticated request. Return only resources in the student’s enrolled courses. Resource progress and bookmarks belong to the authenticated student. Never accept a student identifier from the client to scope these reads. Enforce membership again on future detail requests. Progress and display name are viewer-specific.
+Resolve the student from the authenticated request. Return only released resources in the student’s enrolled courses. Resource progress and bookmarks belong to the authenticated student. Never accept a student identifier from the client to scope these reads. Enforce membership again on detail and mutation requests. Progress, votes, and display name are viewer-specific.
 
 Use `401` for a missing or expired session, `403` when the session lacks access, and `5xx` for service failures. Send `Cache-Control: private, no-store` for personalized responses. Send the session cookie with reads and the CSRF header with writes. See [Browser session API](session.md).
 
 ## GET /resources/overview
 
-Fetch all three Overview sections together. Return `200` for a valid account without data. Use empty arrays for empty sections.
+Fetch all five Overview sections together (`continuing`, `dueSoon`, `courses`, `classUpdates`/`classActivity`, and `classmateHelp`). Return `200` for a valid account without data. Use empty arrays for empty sections.
 
-| Field           | Type and semantics                                                                                                                                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `displayName`   | String or null. The current student’s username.                                                                                                                                                                                 |
-| `continuing`    | Up to 2 entries, most recently opened first, from the current student’s unfinished lectures. Each contains `resource`, `position`, and `progressPercent`.                                                                       |
-| `dueSoon`       | Up to 4 entries with `resource` and `dueAt`, nearest deadline first. Include unfinished sheets and labs due in the next 7 days.                                                                                                 |
-| `classActivity` | Up to 5 recent resource additions or updates from enrolled courses, newest first. Each contains `id`, `resource`, `change` (`new` or `updated`), and `occurredAt`. The event ID is the resource ID followed by its change type. |
+### Query parameters
 
-For implemented resume entries, `position` is `{ kind: "page", current, total }`. Pages are one-based. The database stores current page and completion status, so `total` and `progressPercent` can be null. Timestamps are ISO 8601 with an explicit offset or UTC `Z`.
+| Parameter  | Semantics                                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `courseId` | Optional enrolled course UUID. Filters all sections to that course; an un-enrolled course returns empty sections.           |
+| `scope`    | Optional `class` (default) or `mine`. `class` scopes to class-published resources and approved classmate help; `mine` scopes to items owned, started, bookmarked, authored, or voted helpful by the current student. Returns `400` for any other value. |
+
+### Response fields
+
+| Field                  | Type and semantics                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `displayName`          | String or null. The current student’s username.                                                                                                                                                                                 |
+| `canModerateHelp`      | Boolean. True when the current user is an `ADMIN` or holds `CLASS_LEADER` / `MODERATOR` for at least one enrolled (or filtered) course.                                                                                         |
+| `lastClassUpdateAt`    | ISO 8601 timestamp or null. Most recent `updated_at` among released class resources in scope.                                                                                                                                   |
+| `continuing`           | Up to 2 entries, most recently updated first, from the current student’s unfinished released lectures, sheets, and labs. Each contains `resource`, `position` (`{ kind: "page" \| "problem", current, total }`), and `progressPercent`. |
+| `dueSoon`              | Up to 5 entries with `resource`, `dueAt`, and `overdue` (boolean), ordered by `dueAt` ascending. Includes unsubmitted and unfinished released sheets and labs with deadlines (overdue items appear first with `overdue: true`, followed by upcoming deadlines). |
+| `courses`              | Enrolled courses in scope. Each contains `id`, `code`, `name`, `lecturesOpened` (released lectures opened by this student), `lecturesTotal` (all released lectures), `sheetsLabsToDo` (released sheets and labs not submitted and not marked done, including overdue ones), and `nextDue` (`{ resourceId, title, dueAt }` for the nearest future deadline among those to-do items, or `null`). |
+| `classUpdates`         | Up to 5 recent released resource additions or updates from enrolled courses, newest first. Each contains `id`, `resource`, `change` (`new` or `updated`), and `occurredAt`. (`classActivity` mirrors `classUpdates` for backward compatibility.) |
+| `classmateHelp`        | Approved classmate help items (or the student's authored/voted items when `scope=mine`) linked to released sheets or labs in enrolled courses. Ordered by: work due soon first (upcoming `dueAt` ascending before past-due/undated), then `helpfulCount` descending, then `createdAt` descending. |
+| `pendingClassmateHelp` | Pending classmate help items awaiting moderation in courses the current user is authorized to moderate (`[]` for normal students).                                                                                              |
+
+## PUT /resources/{resourceId}/progress
+
+Upsert personal study progress for a released lecture, sheet, or lab in an enrolled course. Accepts `{ currentPage?, totalPages?, currentProblem?, totalProblems?, finished? }` and returns `200` with the updated `Resume` position (or `204` when marked finished). Returns `404` if the resource does not exist or the student is not enrolled in its course.
+
+## POST /resources/classmate-help
+
+Submit classmate help material linked to a released `sheet` or `lab` in an enrolled course.
+
+- Body: `{ resourceId, title, category, body, resourceUrl?, noGradedSolutionsConfirmed }`
+- `category`: `explanation`, `similar-example`, or `common-mistakes`.
+- `noGradedSolutionsConfirmed` must be `true` (no solutions to graded work).
+- Created with `status: "pending"` and returns `201`. Returns `400` on validation errors and `403`/`404` if the student is not enrolled in the resource's course.
+
+## PATCH /resources/classmate-help/{helpId}/moderation
+
+Approve or reject a classmate help submission.
+
+- Body: `{ status: "approved" | "rejected", reason? }`
+- Allowed only for `ADMIN`, or a `CLASS_LEADER` / `MODERATOR` enrolled in that item's course (`403` otherwise).
+
+## POST /resources/classmate-help/{helpId}/helped
+
+Toggle the authenticated student's single `"Helped me"` vote on an `approved` classmate help item in an enrolled course. Enforces at most one vote per student (`(help_id, user_id)` primary key). Returns `{ helpfulCount, viewerHelped }`.
 
 ## GET /resources/search
 

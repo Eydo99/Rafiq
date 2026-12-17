@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import type { SupportedLocale } from "../../config/env.config";
 import type {
   EnrolledCourseDto,
   ResourceKind,
@@ -25,11 +26,22 @@ import styles from "./ResourcesPage.module.css";
 const defaultService = new ResourcesApiService();
 export function ResourcesPage({
   service = defaultService,
+  locale = "en",
 }: {
   service?: ResourcesApiService;
+  locale?: SupportedLocale;
 }) {
-  const tab = getResourceTab(useLocation().search);
+  const location = useLocation();
+  const tab = getResourceTab(location.search);
   const isSheets = tab === "sheets";
+  const searchParams = new URLSearchParams(location.search);
+  const initialCourseId = isSheets ? (searchParams.get("courseId") ?? "") : "";
+  const rawInitialStatus = isSheets ? searchParams.get("status") : null;
+  const initialStatus: SubmissionStatus | "" =
+    rawInitialStatus === "submitted" || rawInitialStatus === "unsubmitted"
+      ? rawInitialStatus
+      : "";
+
   const searchLabel = isSheets
     ? "Search sheets and labs"
     : tab === "saved"
@@ -40,8 +52,8 @@ export function ResourcesPage({
   const filterMenu = useFilterMenu();
   const [input, setInput] = useState("");
   const [kind, setKind] = useState<ResourceKind | "">("");
-  const [courseId, setCourseId] = useState("");
-  const [status, setStatus] = useState<SubmissionStatus | "">("");
+  const [courseId, setCourseId] = useState(initialCourseId);
+  const [status, setStatus] = useState<SubmissionStatus | "">(initialStatus);
   const [courses, setCourses] = useState<ReadonlyArray<EnrolledCourseDto>>();
   const [loadingCourses, setLoadingCourses] = useState(false);
   async function loadCourses() {
@@ -55,7 +67,16 @@ export function ResourcesPage({
       setLoadingCourses(false);
     }
   }
-  const [filters, setFilters] = useState<SheetLabFilters>();
+  const [filters, setFilters] = useState<SheetLabFilters | undefined>(() =>
+    initialCourseId || initialStatus
+      ? {
+          query: "",
+          kind: "",
+          courseId: initialCourseId,
+          submissionStatus: initialStatus || undefined,
+        }
+      : undefined,
+  );
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (filterMenu.current) filterMenu.current.open = false;
@@ -190,7 +211,7 @@ export function ResourcesPage({
             onClear={clearSearch}
           />
         ) : (
-          <ResourceOverview service={service} />
+          <ResourceOverview service={service} locale={locale} />
         )}
       </div>
     </main>

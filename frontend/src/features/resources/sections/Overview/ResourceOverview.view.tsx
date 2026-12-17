@@ -1,200 +1,243 @@
-import { useCallback } from "react";
-import { Link, useLocation } from "react-router-dom";
-import type { ResourceOverviewResponseDto } from "../../../../models/interfaces/resources.dto";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import type { SupportedLocale } from "../../../../config/env.config";
+import type {
+  EnrolledCourseDto,
+  OverviewScope,
+} from "../../../../models/interfaces/resources.dto";
 import { ResourcesApiService } from "../../../../services/ResourcesApiService";
-import { resourceDetailHref } from "../../resourceNavigation";
 import { useResourceQuery } from "../../useResourceQuery";
+import { ClassmateHelp } from "./ClassmateHelp.view";
+import { ClassUpdates } from "./ClassUpdates.view";
+import { ContinueCard, type SectionStatus } from "./ContinueCard.view";
+import { CourseCards } from "./CourseCards.view";
+import { DueSoonCard } from "./DueSoonCard.view";
+import {
+  formatGreeting,
+  formatRelativeMinutes,
+  getOverviewCopy,
+} from "./overviewI18n";
 import styles from "./ResourceOverview.module.css";
-const deadlineFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
-function ResumeCard({
-  continuing,
-  message,
-}: Pick<ResourceOverviewResponseDto, "continuing"> & {
-  readonly message: string;
-}) {
-  return (
-    <section className={styles.card} aria-labelledby="resource-resume">
-      <h2 id="resource-resume">Continue where you left off</h2>
-      {continuing.length ? (
-        <ul>
-          {continuing.map(({ resource, position, progressPercent }) => (
-            <li className={styles.resumeRow} key={resource.id}>
-              <span className={styles.badge} data-kind={resource.kind}>
-                {resource.kind}
-              </span>
-              <div className={styles.description}>
-                <small>
-                  {resource.courseName} ·{" "}
-                  {position.kind === "page"
-                    ? `Page ${position.current}${position.total === null ? "" : ` of ${position.total}`}`
-                    : `Problem ${position.current}`}
-                </small>
-                <strong>{resource.title}</strong>
-                {progressPercent !== null && (
-                  <progress
-                    aria-label={`Progress for ${resource.title}`}
-                    value={progressPercent}
-                    max={100}
-                  />
-                )}
-              </div>
-              <Link
-                className={styles.resumeLink}
-                to={resourceDetailHref(resource)}
-                aria-label={`Resume ${resource.title}`}
-              >
-                Resume <span aria-hidden="true">→</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>{message}</p>
-      )}
-    </section>
-  );
-}
-
-function DueSoonCard({
-  dueSoon,
-  message,
-}: Pick<ResourceOverviewResponseDto, "dueSoon"> & {
-  readonly message: string;
-}) {
-  return (
-    <section className={styles.card} aria-labelledby="resource-due">
-      <h2 id="resource-due">Due soon</h2>
-      {dueSoon.length ? (
-        <ul>
-          {dueSoon.map(({ resource, dueAt }) => (
-            <li key={resource.id}>
-              <Link
-                className={styles.rowLink}
-                to={resourceDetailHref(resource)}
-              >
-                <span
-                  className={styles.marker}
-                  data-kind={resource.kind}
-                  aria-hidden="true"
-                />
-                <div className={styles.description}>
-                  <strong>{resource.title}</strong>
-                  <small>
-                    {resource.courseName} · {resource.kind}
-                  </small>
-                </div>
-                <time dateTime={dueAt}>
-                  {deadlineFormat.format(new Date(dueAt))}
-                </time>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>{message}</p>
-      )}
-    </section>
-  );
-}
-
-function ClassActivityCard({
-  classActivity,
-  message,
-}: Pick<ResourceOverviewResponseDto, "classActivity"> & {
-  readonly message: string;
-}) {
-  return (
-    <section className={styles.card} aria-labelledby="resource-class">
-      <h2 id="resource-class">New from your class</h2>
-      {classActivity.length ? (
-        <ul>
-          {classActivity.map(({ id, resource, change }) => (
-            <li key={id}>
-              <Link
-                className={styles.rowLink}
-                to={resourceDetailHref(resource)}
-              >
-                <span className={styles.badge} data-kind={resource.kind}>
-                  {resource.kind.replace("-", " ")}
-                </span>
-                <div className={styles.description}>
-                  <strong>{resource.title}</strong>
-                  <small>{resource.courseName}</small>
-                </div>
-                <span className={styles.change}>
-                  {change === "new" ? "New" : "Updated"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>{message}</p>
-      )}
-    </section>
-  );
-}
+type FooterTopic = "report" | "copyright" | "help";
 
 export function ResourceOverview({
   service,
+  locale = "en",
 }: {
   readonly service: ResourcesApiService;
+  readonly locale?: SupportedLocale;
 }) {
   const { search } = useLocation();
+  const copy = getOverviewCopy(locale);
+
+  const [courseId, setCourseId] = useState("");
+  const [scope, setScope] = useState<OverviewScope>("class");
+  const [courseOptions, setCourseOptions] = useState<
+    ReadonlyArray<EnrolledCourseDto>
+  >([]);
+  const [footerTopic, setFooterTopic] = useState<FooterTopic | null>(null);
+
+  const isPreview =
+    process.env.NODE_ENV === "development" &&
+    new URLSearchParams(search).get("preview") === "1";
+
   const load = useCallback(async () => {
-    if (
-      process.env.NODE_ENV === "development" &&
-      new URLSearchParams(search).get("preview") === "1"
-    ) {
+    if (isPreview) {
       const { getOverviewPreview } = await import("./overviewPreview");
-      return getOverviewPreview();
+      return getOverviewPreview({ courseId, scope });
     }
-    return service.getOverview();
-  }, [search, service]);
-  const { state } = useResourceQuery(load);
+    return service.getOverview({ courseId: courseId || undefined, scope });
+  }, [courseId, isPreview, scope, service]);
+
+  const { state, reload } = useResourceQuery(load);
   const data = state.status === "ready" ? state.data : undefined;
-  const displayName = data?.displayName;
+  const sectionStatus: SectionStatus = state.status;
+
+  // Populate course dropdown options from overview response without shrinking when filtered.
+  useEffect(() => {
+    if (!courseId && data?.courses?.length) {
+      setCourseOptions(data.courses.map(({ id, name }) => ({ id, name })));
+    }
+  }, [courseId, data?.courses]);
+
+  const availableCourseOptions: ReadonlyArray<EnrolledCourseDto> =
+    courseOptions.length > 0
+      ? courseOptions
+      : (data?.courses?.map(({ id, name }) => ({ id, name })) ?? []);
+
+  const updates = data?.classUpdates ?? data?.classActivity ?? [];
+  const lastUpdatedIso =
+    data?.lastClassUpdateAt ?? updates[0]?.occurredAt ?? null;
+  const relativeUpdated = formatRelativeMinutes(lastUpdatedIso, locale);
+
+  const showControls =
+    availableCourseOptions.length > 0 ||
+    courseId !== "" ||
+    scope !== "class" ||
+    Boolean(data?.courses);
+
   return (
-    <>
+    <div
+      className={styles.overviewRoot}
+      dir={locale === "ar" ? "rtl" : undefined}
+    >
       <header className={styles.heading}>
-        <div>
-          <h1>{displayName ? `Welcome, ${displayName}` : "Resources"}</h1>
-          <p>Pick up where you left off or see what’s due next.</p>
+        <div className={styles.greetingBlock}>
+          <h1>{formatGreeting(data?.displayName, locale)}</h1>
+          <p>{copy.subtitle}</p>
         </div>
-        <p className={styles.privacy}>Your notes and solutions are private</p>
+
+        <div className={styles.headerEnd}>
+          <p className={styles.privacy}>
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            {copy.privacyNote}
+          </p>
+
+          {showControls && (
+            <div className={styles.controlsBar}>
+              <div className={styles.courseFilterWrap}>
+                <select
+                  className="themed-select"
+                  aria-label={copy.courseFilterLabel}
+                  value={courseId}
+                  onChange={(event) => setCourseId(event.target.value)}
+                >
+                  <option value="">{copy.allCoursesOption}</option>
+                  {availableCourseOptions.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div
+                className={styles.scopeToggle}
+                role="group"
+                aria-label={copy.scopeGroupLabel}
+              >
+                <button
+                  type="button"
+                  aria-pressed={scope === "class"}
+                  onClick={() => setScope("class")}
+                >
+                  {copy.scopeClass}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={scope === "mine"}
+                  onClick={() => setScope("mine")}
+                >
+                  {copy.scopeMine}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </header>
-      <div className={styles.grid} aria-busy={state.status === "loading"}>
-        <ResumeCard
-          continuing={data?.continuing ?? []}
-          message={
-            state.status === "loading"
-              ? "Checking your progress…"
-              : "No recent study activity to show."
-          }
+
+      <div className={styles.grid} aria-busy={sectionStatus === "loading"}>
+        <ContinueCard
+          status={sectionStatus}
+          items={data?.continuing ?? []}
+          locale={locale}
+          onRetry={reload}
         />
+
         <DueSoonCard
-          dueSoon={data?.dueSoon ?? []}
-          message={
-            state.status === "loading"
-              ? "Checking upcoming deadlines…"
-              : data
-                ? "You’re all caught up."
-                : "No upcoming deadlines to show."
-          }
+          status={sectionStatus}
+          items={data?.dueSoon ?? []}
+          locale={locale}
+          onRetry={reload}
         />
-        <ClassActivityCard
-          classActivity={data?.classActivity ?? []}
-          message={
-            state.status === "loading"
-              ? "Checking for class updates…"
-              : "No class updates to show."
-          }
+
+        <CourseCards
+          status={sectionStatus}
+          courses={data?.courses ?? []}
+          locale={locale}
+          selectedCourseId={courseId}
+          onSelectCourse={setCourseId}
+          onRetry={reload}
+        />
+
+        <ClassUpdates
+          status={sectionStatus}
+          items={updates}
+          locale={locale}
+          onRetry={reload}
+        />
+
+        <ClassmateHelp
+          status={sectionStatus}
+          items={data?.classmateHelp ?? []}
+          pendingItems={data?.pendingClassmateHelp ?? []}
+          canModerate={Boolean(data?.canModerateHelp)}
+          scope={scope}
+          selectedCourseId={courseId}
+          locale={locale}
+          service={service}
+          onRefresh={reload}
+          onRetry={reload}
         />
       </div>
-    </>
+
+      <footer className={styles.overviewFooter}>
+        <span className={styles.lastUpdated}>
+          {relativeUpdated ? copy.footerUpdatedAgo(relativeUpdated) : ""}
+        </span>
+        <nav className={styles.footerLinks} aria-label="Resource policies">
+          <button type="button" onClick={() => setFooterTopic("report")}>
+            {copy.footerReportFile}
+          </button>
+          <button type="button" onClick={() => setFooterTopic("copyright")}>
+            {copy.footerCopyright}
+          </button>
+          <button type="button" onClick={() => setFooterTopic("help")}>
+            {copy.footerHelp}
+          </button>
+        </nav>
+      </footer>
+
+      {footerTopic && (
+        <div
+          className={styles.infoModalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="overview-policy-title"
+        >
+          <div className={styles.infoModalCard}>
+            <h3 id="overview-policy-title">
+              {footerTopic === "report"
+                ? copy.footerReportFile
+                : footerTopic === "copyright"
+                  ? copy.footerCopyright
+                  : copy.footerHelp}
+            </h3>
+            <p>{copy.footerDialogBodies[footerTopic]}</p>
+            <button
+              type="button"
+              className={styles.submitHelpBtn}
+              onClick={() => setFooterTopic(null)}
+            >
+              {copy.footerDialogClose}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -43,3 +43,17 @@ export function resourceDetailHref(resource: ResourceSummaryDto): string {
       : "study-room";
   return resourceHref(tab, resource.id);
 }
+
+export function sheetsCourseToDoHref(courseId: string): string {
+  const params = new URLSearchParams();
+  params.set("tab", "sheets");
+  params.set("courseId", courseId);
+  params.set("status", "unsubmitted");
+  if (
+    process.env.NODE_ENV === "development" &&
+    new URLSearchParams(window.location.search).get("preview") === "1"
+  ) {
+    params.set("preview", "1");
+  }
+  return `/resources?${params.toString()}`;
+}

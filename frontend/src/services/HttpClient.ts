@@ -33,9 +33,18 @@ export interface IHttpWriter {
     body: object,
     headers?: Record<string, string>,
   ): Promise<TResponse>;
+  put<TResponse>(
+    path: string,
+    body: object,
+    headers?: Record<string, string>,
+  ): Promise<TResponse>;
   patch<TResponse>(
     path: string,
     body: object,
+    headers?: Record<string, string>,
+  ): Promise<TResponse>;
+  delete<TResponse>(
+    path: string,
     headers?: Record<string, string>,
   ): Promise<TResponse>;
 }
@@ -67,6 +76,14 @@ export class HttpClient implements IHttpClient, IHttpWriter {
     return this.request<TResponse>("POST", path, headers, body);
   }
 
+  public put<TResponse>(
+    path: string,
+    body: object,
+    headers: Record<string, string> = {},
+  ): Promise<TResponse> {
+    return this.request<TResponse>("PUT", path, headers, body);
+  }
+
   public patch<TResponse>(
     path: string,
     body: object,
@@ -75,8 +92,15 @@ export class HttpClient implements IHttpClient, IHttpWriter {
     return this.request<TResponse>("PATCH", path, headers, body);
   }
 
+  public delete<TResponse>(
+    path: string,
+    headers: Record<string, string> = {},
+  ): Promise<TResponse> {
+    return this.request<TResponse>("DELETE", path, headers);
+  }
+
   private async request<TResponse>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     customHeaders: Record<string, string>,
     body?: object,

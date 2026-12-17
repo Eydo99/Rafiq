@@ -87,6 +87,7 @@ public class SecurityConfig {
                               || path.startsWith("/api/v1/resources/")
                               || path.equals("/api/v1/classes")
                               || path.startsWith("/api/v1/classes/");
+                              || path.startsWith("/api/resources/");
                       response.setStatus(
                           workspaceRequest
                               ? HttpServletResponse.SC_UNAUTHORIZED
