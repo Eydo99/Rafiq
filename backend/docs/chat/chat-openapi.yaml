@@ -156,7 +156,7 @@ paths:
 
   /chat/messages/{messageId}/pin:
     post:
-      summary: Pin a visible announcement (class leader only)
+      summary: Pin a visible announcement (class leaders, co-leaders, and moderators)
       tags: [Announcements]
       parameters:
         - name: messageId
@@ -177,7 +177,7 @@ paths:
         '409':
           description: The message is not a visible announcement
     delete:
-      summary: Unpin an announcement (class leader only)
+      summary: Unpin an announcement (class leaders, co-leaders, and moderators)
       tags: [Announcements]
       parameters:
         - name: messageId
@@ -376,6 +376,12 @@ components:
           example: 4
         isMuted:
           type: boolean
+        canPinAnnouncements:
+          type: boolean
+          description: Whether the signed-in class leader, co-leader, or moderator can pin and unpin announcements in this room
+        canPostAnnouncements:
+          type: boolean
+          description: Whether the signed-in class leader, co-leader, or moderator can post announcements in this room
         createdAt:
           type: string
           format: date-time
@@ -398,12 +404,17 @@ components:
         announcementTitle:
           type: string
           nullable: true
-          description: Optional; used when leader posts a deadline announcement
+          description: Required with subjectId and deadline for a confirmed deadline announcement
+        subjectId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Subject in the same class as the announcement
         deadline:
           type: string
           format: date-time
           nullable: true
-          description: Optional; triggers AnnouncementPublisher if provided
+          description: When supplied with announcementTitle and subjectId, publishes the class item before saving the announcement
 
     ChatMessageResponse:
       type: object

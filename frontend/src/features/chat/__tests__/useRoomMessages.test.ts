@@ -26,6 +26,9 @@ function makeMsg(overrides: Partial<ChatMessage> = {}): ChatMessage {
 function makeMockApi(overrides: Partial<ChatApiClient> = {}): ChatApiClient {
   return {
     getRooms: jest.fn().mockResolvedValue([]),
+    getPinned: jest.fn().mockResolvedValue([]),
+    pinMessage: jest.fn().mockResolvedValue(undefined),
+    unpinMessage: jest.fn().mockResolvedValue(undefined),
     getHistory: jest.fn().mockResolvedValue({
       messages: [makeMsg({ id: "m-1", body: "First" })],
       nextCursor: null,

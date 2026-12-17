@@ -5,6 +5,7 @@ export type ChatIconName =
   | "bellOff"
   | "lock"
   | "megaphone"
+  | "pin"
   | "bubble"
   | "search"
   | "more"
@@ -39,6 +40,7 @@ const ICON_PATHS: Record<ChatIconName, ReactNode> = {
   megaphone: (
     <path d="M3 11v2a1 1 0 0 0 1 1h2l8 4V6L6 10H4a1 1 0 0 0-1 1zM18 8a4 4 0 0 1 0 8" />
   ),
+  pin: <path d="m15 4 5 5-3 1-3 3v3h-2l-4-4v-2h3l3-3 1-3ZM10 14l-6 6" />,
   bubble: <path d="M4 5h16v11H9l-5 4z" />,
   search: (
     <>

@@ -5,14 +5,14 @@ import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
-import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.persistence.ChatReadStateEntity;
+import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
-import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,6 +86,7 @@ public class ChatRoomService {
   public List<ChatRoomWithUnreadCount> listRoomsWithUnreadCounts(UUID classId) {
     List<ChatRoomEntity> rooms = listRooms(classId);
     UUID userId = currentUserProvider.getCurrentUserId();
+    ClassRole role = classMembershipChecker.getRole(classId, userId).orElse(ClassRole.MEMBER);
     Map<UUID, ChatRoomUnreadCountProjection> roomReadStates =
         chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId).stream()
             .collect(Collectors.toMap(ChatRoomUnreadCountProjection::getRoomId, state -> state));
@@ -96,7 +97,10 @@ public class ChatRoomService {
               ChatRoomUnreadCountProjection state = roomReadStates.get(room.getId());
               int unreadCount = state == null ? 0 : state.getUnreadCount();
               boolean muted = state != null && state.getMuted();
-              return new ChatRoomWithUnreadCount(room, unreadCount, muted);
+              boolean canManageAnnouncements =
+                  room.getRoomType() == ChatRoomType.ANNOUNCEMENTS && role.canManageAnnouncements();
+              return new ChatRoomWithUnreadCount(
+                  room, unreadCount, muted, canManageAnnouncements, canManageAnnouncements);
             })
         .toList();
   }
@@ -129,8 +133,7 @@ public class ChatRoomService {
     UUID previousReadMessageId = readState.getLastReadMessageId();
     UUID latestVisibleMessageId =
         chatMessageRepository
-            .findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
-                roomId, ChatMessageStatus.VISIBLE)
+            .findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(roomId, ChatMessageStatus.VISIBLE)
             .map(ChatMessageEntity::getId)
             .orElse(null);
 

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class ChatPinService {
   private final ClassMembershipChecker membership;
   private final CurrentUserProvider currentUser;
   private final ChatAuditLogService auditLog;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   @Transactional
@@ -63,9 +65,10 @@ public class ChatPinService {
     ChatRoomEntity room = findRoom(message.getRoomId());
     UUID classId = room.getClassId();
     if (!membership.isMember(classId, userId)
-        || membership.getRole(classId, userId).orElse(ClassRole.MEMBER) != ClassRole.LEADER) {
+        || !membership.getRole(classId, userId).orElse(ClassRole.MEMBER).canManageAnnouncements()) {
       throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Only the class leader can pin or unpin announcements");
+          HttpStatus.FORBIDDEN,
+          "Only class leaders, co-leaders, and moderators can pin or unpin announcements");
     }
 
     if (pinned
@@ -90,8 +93,11 @@ public class ChatPinService {
       action = ChatModerationAction.UNPIN_MESSAGE;
     }
     auditLog.log(classId, room.getId(), messageId, userId, message.getUserId(), action, null);
+    events.publishEvent(new RoomPinsChanged(room.getId()));
     return message;
   }
+
+  public record RoomPinsChanged(UUID roomId) {}
 
   private ChatRoomEntity findRoom(UUID roomId) {
     return rooms

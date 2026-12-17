@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router-dom";
 import { appPaths } from "../../routing/appPaths";
 import { ChatRow } from "./components/ChatRow.view";
@@ -6,12 +13,17 @@ import { ConnectionBanner } from "./components/ConnectionBanner.view";
 import { MessageComposer } from "./components/MessageComposer.view";
 import { MessageList } from "./components/MessageList.view";
 import { MuteUserModal } from "./components/MuteUserModal.view";
+import {
+  PinnedAnnouncementBar,
+  PinnedAnnouncementsPanel,
+} from "./components/PinnedAnnouncements.view";
 import type { RoomDisplayItem } from "./components/RoomSidebar.view";
 import { RoomSidebar } from "./components/RoomSidebar.view";
 import { UndoToast } from "./components/UndoToast.view";
 import { useChatSocket } from "./hooks/useChatSocket";
 import { setChatUnreadTotal } from "./hooks/useChatUnreadTotal";
 import { useRoomMessages } from "./hooks/useRoomMessages";
+import { usePinnedAnnouncements } from "./hooks/usePinnedAnnouncements";
 import { intlLocale, useChatT } from "./i18n/chat.strings";
 import {
   chatApi,
@@ -71,6 +83,31 @@ export function ChatPage({
     displayName: string;
   } | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  const [pinnedPanelRoomId, setPinnedPanelRoomId] = useState<string | null>(
+    null,
+  );
+  const pinnedPanelId = useId();
+  const openPinsButtonRef = useRef<HTMLButtonElement>(null);
+  const conversationRef = useRef<HTMLElement>(null);
+  const pinChangesInFlight = useRef(new Set<string>());
+
+  const selectedRoom = rooms.find(
+    (room) => room.id === selectedRoomId && room.classId === classId,
+  );
+  const announcementRoomId =
+    selectedRoom?.roomType === "ANNOUNCEMENTS" ? selectedRoom.id : null;
+  const {
+    messages: pins,
+    loading: pinsLoading,
+    error: pinsError,
+    refresh: refreshPins,
+  } = usePinnedAnnouncements(announcementRoomId, userId);
+  const pinnedIds = useMemo(
+    () => new Set(pins.map((message) => message.id)),
+    [pins],
+  );
+  const pinnedPanelOpen =
+    announcementRoomId !== null && pinnedPanelRoomId === announcementRoomId;
 
   const currentUserRole: ChatRole | "MEMBER" = useMemo(() => {
     const roles = user?.roleCodes ?? [];
@@ -88,6 +125,32 @@ export function ChatPage({
     }, 4000);
   }, []);
 
+  const handleTogglePin = useCallback(
+    async (messageId: string, pinned: boolean) => {
+      const pending = pinChangesInFlight.current;
+      if (pending.has(messageId)) return;
+      pending.add(messageId);
+      try {
+        if (pinned) {
+          await chatApi.pinMessage(messageId);
+        } else {
+          await chatApi.unpinMessage(messageId);
+        }
+        refreshPins();
+      } catch {
+        showFeedback(t("pinChangeError"));
+      } finally {
+        pending.delete(messageId);
+      }
+    },
+    [refreshPins, showFeedback, t],
+  );
+
+  const closePinnedPanel = () => {
+    setPinnedPanelRoomId(null);
+    (openPinsButtonRef.current ?? conversationRef.current)?.focus();
+  };
+
   const selectedRoomIdRef = useRef<string | null>(selectedRoomId);
   selectedRoomIdRef.current = selectedRoomId;
 
@@ -95,6 +158,7 @@ export function ChatPage({
   useEffect(() => {
     setRooms([]);
     setSelectedRoomId(null);
+    setPinnedPanelRoomId(null);
     setRoomsError(null);
     setPreviews({});
 
@@ -157,18 +221,29 @@ export function ChatPage({
     }
   }, []);
 
-  const handleRoomEventBridge = useCallback((event: WsRoomEvent) => {
-    roomEventHandlerRef.current(event);
-    if (event.eventType === "MESSAGE_CREATED" && event.payload) {
-      setPreviews((prev) => ({
-        ...prev,
-        [event.roomId]: {
-          preview: event.payload.body,
-          createdAt: event.payload.createdAt,
-        },
-      }));
-    }
-  }, []);
+  const handleRoomEventBridge = useCallback(
+    (event: WsRoomEvent) => {
+      roomEventHandlerRef.current(event);
+      if (
+        event.roomId === selectedRoomIdRef.current &&
+        (event.eventType === "PINS_CHANGED" ||
+          event.eventType === "MESSAGE_DELETED" ||
+          event.eventType === "MESSAGE_RESTORED")
+      ) {
+        refreshPins();
+      }
+      if (event.eventType === "MESSAGE_CREATED" && event.payload) {
+        setPreviews((prev) => ({
+          ...prev,
+          [event.roomId]: {
+            preview: event.payload.body,
+            createdAt: event.payload.createdAt,
+          },
+        }));
+      }
+    },
+    [refreshPins],
+  );
 
   const handleErrorEventBridge = useCallback((event: WsErrorEvent) => {
     errorEventHandlerRef.current(event);
@@ -176,7 +251,8 @@ export function ChatPage({
 
   const handleReconnectBridge = useCallback(() => {
     void catchUpHandlerRef.current();
-  }, []);
+    refreshPins();
+  }, [refreshPins]);
 
   const { connectionState, sendMessage: sendViaSocket } = useChatSocket({
     user,
@@ -201,6 +277,7 @@ export function ChatPage({
 
   const handleSelectRoom = useCallback((roomId: string) => {
     setSelectedRoomId(roomId);
+    setPinnedPanelRoomId(null);
     setRooms((prev) =>
       prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
     );
@@ -227,11 +304,19 @@ export function ChatPage({
           isOwnMsg ? "DELETED_BY_AUTHOR" : "REMOVED_BY_MODERATOR",
         );
         setUndoTarget({ roomId: selectedRoomId, messageId });
+        if (selectedRoomId === announcementRoomId) refreshPins();
       } catch {
         /* ignore failed delete */
       }
     },
-    [classId, selectedRoomId, roomMessages, userId],
+    [
+      classId,
+      selectedRoomId,
+      roomMessages,
+      userId,
+      announcementRoomId,
+      refreshPins,
+    ],
   );
 
   const handleUndoDelete = useCallback(async () => {
@@ -241,10 +326,11 @@ export function ChatPage({
     try {
       await chatApi.restoreMessage(classId, targetRoomId, messageId);
       roomMessages.markMessageRestored(messageId);
+      if (targetRoomId === announcementRoomId) refreshPins();
     } catch {
       /* ignore expired undo */
     }
-  }, [classId, undoTarget, roomMessages]);
+  }, [classId, undoTarget, roomMessages, announcementRoomId, refreshPins]);
 
   const handleMuteSubmit = useCallback(
     async (duration: MuteDuration, reason?: string) => {
@@ -303,11 +389,6 @@ export function ChatPage({
       };
     });
   }, [rooms, previews, getRoomName, locale]);
-
-  const selectedRoom = useMemo(
-    () => rooms.find((r) => r.id === selectedRoomId) ?? null,
-    [rooms, selectedRoomId],
-  );
 
   if (isSessionLoading) {
     return (
@@ -373,9 +454,30 @@ export function ChatPage({
         ) : null}
 
         <section
+          ref={conversationRef}
+          tabIndex={-1}
           className={styles.conversation}
           aria-label={t("conversation", { room: activeRoomName })}
         >
+          {pins[0] ? (
+            <PinnedAnnouncementBar
+              latest={pins[0]}
+              panelId={pinnedPanelId}
+              expanded={pinnedPanelOpen}
+              openButtonRef={openPinsButtonRef}
+              onOpen={() => {
+                setPinnedPanelRoomId(announcementRoomId);
+                refreshPins();
+              }}
+            />
+          ) : pinsError && !pinnedPanelOpen ? (
+            <p className={styles.pinNotice} role="alert">
+              {t("pinnedError")}{" "}
+              <button type="button" onClick={refreshPins}>
+                {t("retry")}
+              </button>
+            </p>
+          ) : null}
           <MessageList
             roomId={selectedRoomId}
             messages={roomMessages.messages}
@@ -392,17 +494,44 @@ export function ChatPage({
               setMuteTarget({ userId: uid, displayName: name })
             }
             onUnmuteUser={(uid) => void handleUnmuteUser(uid)}
+            pinnedIds={pinnedIds}
+            onTogglePin={
+              selectedRoom?.canPinAnnouncements && !pinsLoading && !pinsError
+                ? (id, pinned) => void handleTogglePin(id, pinned)
+                : undefined
+            }
           />
 
-          <MessageComposer
-            placeholder={composerPlaceholder}
-            disabled={connectionState === "offline" || !selectedRoom}
-            isLocked={selectedRoom?.isLocked ?? false}
-            sendError={roomMessages.sendError}
-            onClearSendError={roomMessages.clearSendError}
-            onSend={roomMessages.sendMessage}
-          />
+          {announcementRoomId && !selectedRoom?.canPostAnnouncements ? (
+            <p className={styles.postingNotice}>
+              {t("announcementPostingRestricted")}
+            </p>
+          ) : (
+            <MessageComposer
+              placeholder={composerPlaceholder}
+              disabled={connectionState === "offline" || !selectedRoom}
+              isLocked={selectedRoom?.isLocked ?? false}
+              sendError={roomMessages.sendError}
+              onClearSendError={roomMessages.clearSendError}
+              onSend={roomMessages.sendMessage}
+            />
+          )}
         </section>
+        {pinnedPanelOpen ? (
+          <PinnedAnnouncementsPanel
+            id={pinnedPanelId}
+            messages={pins}
+            loading={pinsLoading}
+            error={pinsError}
+            onClose={closePinnedPanel}
+            onRetry={refreshPins}
+            onUnpin={
+              selectedRoom?.canPinAnnouncements && !pinsError
+                ? (id) => void handleTogglePin(id, false)
+                : undefined
+            }
+          />
+        ) : null}
       </div>
 
       {undoTarget ? (

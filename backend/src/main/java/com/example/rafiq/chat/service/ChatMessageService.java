@@ -6,10 +6,13 @@ import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.port.AnnouncementPublisher;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
+import com.example.rafiq.chat.port.portModels.DeadlineAnnouncementRequest;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,7 @@ public class ChatMessageService {
   private final ChatMuteService chatMuteService;
   private final ChatRateLimitService chatRateLimitService;
   private final ChatLinkFilterService chatLinkFilterService;
+  private final AnnouncementPublisher announcementPublisher;
 
   public ChatMessageService(
       ChatMessageRepository chatMessageRepository,
@@ -36,7 +40,8 @@ public class ChatMessageService {
       CurrentUserProvider currentUserProvider,
       ChatMuteService chatMuteService,
       ChatRateLimitService chatRateLimitService,
-      ChatLinkFilterService chatLinkFilterService) {
+      ChatLinkFilterService chatLinkFilterService,
+      AnnouncementPublisher announcementPublisher) {
     this.chatMessageRepository = chatMessageRepository;
     this.chatRoomRepository = chatRoomRepository;
     this.classMembershipChecker = classMembershipChecker;
@@ -44,6 +49,7 @@ public class ChatMessageService {
     this.chatMuteService = chatMuteService;
     this.chatRateLimitService = chatRateLimitService;
     this.chatLinkFilterService = chatLinkFilterService;
+    this.announcementPublisher = announcementPublisher;
   }
 
   @Transactional
@@ -63,6 +69,17 @@ public class ChatMessageService {
 
   @Transactional
   public ChatMessageEntity sendMessage(UUID roomId, UUID userId, String body, UUID replyToId) {
+    return sendMessage(roomId, userId, body, replyToId, null);
+  }
+
+  @Transactional
+  public ChatMessageEntity sendDeadlineAnnouncement(
+      UUID roomId, String body, UUID replyToId, DeadlineDetails details) {
+    return sendMessage(roomId, currentUserProvider.getCurrentUserId(), body, replyToId, details);
+  }
+
+  private ChatMessageEntity sendMessage(
+      UUID roomId, UUID userId, String body, UUID replyToId, DeadlineDetails details) {
     if (roomId == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room ID is required");
     }
@@ -92,10 +109,16 @@ public class ChatMessageService {
       if (room.isLocked() && role == ClassRole.MEMBER) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This room is locked");
       }
-      if (announcement && role != ClassRole.LEADER && role != ClassRole.CO_LEADER) {
+      if (announcement && !role.canManageAnnouncements()) {
         throw new ResponseStatusException(
-            HttpStatus.FORBIDDEN, "Only class leaders and co-leaders can post announcements");
+            HttpStatus.FORBIDDEN,
+            "Only class leaders, co-leaders, and moderators can post announcements");
       }
+    }
+
+    if (details != null && !announcement) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "A deadline requires a new post in the Announcements room");
     }
 
     if (replyToId != null) {
@@ -111,8 +134,42 @@ public class ChatMessageService {
     ChatMessageKind kind = announcement ? ChatMessageKind.ANNOUNCEMENT : ChatMessageKind.TEXT;
     ChatMessageEntity message =
         new ChatMessageEntity(room.getId(), userId, kind, body, replyToId, null);
+    if (details != null) {
+      message.linkClassItem(publishDeadline(room.getClassId(), userId, body, details));
+    }
     return chatMessageRepository.save(message);
   }
+
+  private UUID publishDeadline(UUID classId, UUID userId, String body, DeadlineDetails details) {
+    if (details.title() == null
+        || details.title().isBlank()
+        || details.subjectId() == null
+        || details.deadline() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "An announcement title, subject and deadline are required");
+    }
+    if (!classMembershipChecker.getSubjectIds(classId).contains(details.subjectId())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "The subject must belong to this class");
+    }
+
+    UUID classItemId =
+        announcementPublisher.publishDeadlineAnnouncement(
+            new DeadlineAnnouncementRequest(
+                classId,
+                details.subjectId(),
+                userId,
+                details.title().strip(),
+                body,
+                details.deadline()));
+    if (classItemId == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_GATEWAY, "The class item could not be published");
+    }
+    return classItemId;
+  }
+
+  public record DeadlineDetails(String title, UUID subjectId, Instant deadline) {}
 
   private void validateBody(String body) {
     if (body == null || body.isBlank()) {

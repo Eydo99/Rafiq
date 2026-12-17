@@ -1,8 +1,10 @@
 package com.example.rafiq.chat.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,13 +18,17 @@ import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.port.AnnouncementPublisher;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
+import com.example.rafiq.chat.port.portModels.DeadlineAnnouncementRequest;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import com.example.rafiq.chat.websocket.ChatBroadcaster;
 import com.example.rafiq.chat.websocket.ChatWebSocketController;
 import com.example.rafiq.chat.websocket.StompPrincipal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +60,7 @@ class ChatAnnouncementPermissionsIntegrationTest {
   @MockitoBean private CurrentUserProvider currentUser;
   @MockitoBean private ClassMembershipChecker membership;
   @MockitoBean private ChatBroadcaster broadcaster;
+  @MockitoBean private AnnouncementPublisher publisher;
 
   private UUID classId;
   private UUID roomId;
@@ -81,8 +88,8 @@ class ChatAnnouncementPermissionsIntegrationTest {
   @ParameterizedTest
   @EnumSource(
       value = ClassRole.class,
-      names = {"LEADER", "CO_LEADER"})
-  void leaderAndCoLeaderCanPostAnAnnouncement(ClassRole role) throws Exception {
+      names = {"LEADER", "CO_LEADER", "MODERATOR"})
+  void announcementManagersCanPostAnAnnouncement(ClassRole role) throws Exception {
     actAs(role);
 
     mvc.perform(
@@ -97,12 +104,9 @@ class ChatAnnouncementPermissionsIntegrationTest {
         .andExpect(jsonPath("$.body").value("Check the updated timetable"));
   }
 
-  @ParameterizedTest
-  @EnumSource(
-      value = ClassRole.class,
-      names = {"MEMBER", "MODERATOR"})
-  void directHttpRequestCannotPostAnAnnouncementWithoutLeaderRole(ClassRole role) throws Exception {
-    actAs(role);
+  @Test
+  void regularMemberCannotPostAnAnnouncementThroughHttp() throws Exception {
+    actAs(ClassRole.MEMBER);
 
     mvc.perform(
             post(MESSAGES, roomId)
@@ -178,35 +182,35 @@ class ChatAnnouncementPermissionsIntegrationTest {
         .andExpect(status().isNotFound());
   }
 
-  @Test
-  void leaderCanPinAndUnpinAnAnnouncementAndMembersCanSeeThePin() throws Exception {
-    actAs(ClassRole.LEADER);
+  @ParameterizedTest
+  @EnumSource(
+      value = ClassRole.class,
+      names = {"LEADER", "CO_LEADER", "MODERATOR"})
+  void announcementManagersCanPinAndUnpinAndMembersCanSeeThePin(ClassRole role) throws Exception {
+    UUID actorId = actAs(role);
     mvc.perform(post(PIN, announcementId))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pinnedBy").value(leaderId.toString()));
+        .andExpect(jsonPath("$.pinnedBy").value(actorId.toString()));
 
     actAs(ClassRole.MEMBER);
     mvc.perform(get(PINNED, roomId))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value(announcementId.toString()));
 
-    actAs(ClassRole.LEADER);
+    actAs(role);
     mvc.perform(delete(PIN, announcementId)).andExpect(status().isNoContent());
     mvc.perform(get(PINNED, roomId)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
   }
 
-  @ParameterizedTest
-  @EnumSource(
-      value = ClassRole.class,
-      names = {"CO_LEADER", "MODERATOR", "MEMBER"})
-  void onlyLeaderCanPinOrUnpinThroughTheApi(ClassRole role) throws Exception {
-    actAs(role);
+  @Test
+  void regularMemberCannotPinOrUnpinThroughTheApi() throws Exception {
+    actAs(ClassRole.MEMBER);
     mvc.perform(post(PIN, announcementId)).andExpect(status().isForbidden());
 
     actAs(ClassRole.LEADER);
     mvc.perform(post(PIN, announcementId)).andExpect(status().isOk());
 
-    actAs(role);
+    actAs(ClassRole.MEMBER);
     mvc.perform(delete(PIN, announcementId)).andExpect(status().isForbidden());
   }
 
@@ -230,6 +234,87 @@ class ChatAnnouncementPermissionsIntegrationTest {
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].id").value(newerAnnouncementId.toString()))
         .andExpect(jsonPath("$[1].id").value(announcementId.toString()));
+  }
+
+  @Test
+  void confirmedDeadlineAnnouncementPublishesAndReturnsTheSavedClassItemLink() throws Exception {
+    UUID author = actAs(ClassRole.MODERATOR);
+    UUID subject = UUID.randomUUID();
+    UUID classItem = UUID.randomUUID();
+    when(membership.getSubjectIds(classId)).thenReturn(List.of(subject));
+    when(publisher.publishDeadlineAnnouncement(
+            new DeadlineAnnouncementRequest(
+                classId,
+                subject,
+                author,
+                "Exam registration",
+                "Register this week",
+                Instant.parse("2099-01-20T12:00:00Z"))))
+        .thenReturn(classItem);
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(deadlineRequest(subject)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.classItemId").value(classItem.toString()));
+
+    mvc.perform(get(MESSAGES, roomId).param("limit", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.messages[0].body").value("Register this week"))
+        .andExpect(jsonPath("$.messages[0].classItemId").value(classItem.toString()));
+  }
+
+  @Test
+  void regularMemberCannotPublishADeadlineAnnouncement() throws Exception {
+    actAs(ClassRole.MEMBER);
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(deadlineRequest(UUID.randomUUID())))
+        .andExpect(status().isForbidden());
+
+    verifyNoInteractions(publisher);
+  }
+
+  @Test
+  void deadlineAnnouncementRejectsSubjectsOutsideTheClassBeforePublishing() throws Exception {
+    actAs(ClassRole.LEADER);
+    when(membership.getSubjectIds(classId)).thenReturn(List.of(UUID.randomUUID()));
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(deadlineRequest(UUID.randomUUID())))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(publisher);
+  }
+
+  @Test
+  void deadlineAnnouncementWithoutAClassItemIsNotSavedOrBroadcast() throws Exception {
+    actAs(ClassRole.LEADER);
+    UUID subject = UUID.randomUUID();
+    when(membership.getSubjectIds(classId)).thenReturn(List.of(subject));
+    long initialMessageCount = messages.count();
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(deadlineRequest(subject)))
+        .andExpect(status().isBadGateway());
+
+    assertEquals(initialMessageCount, messages.count());
+    verifyNoInteractions(broadcaster);
+  }
+
+  private String deadlineRequest(UUID subjectId) {
+    return """
+    {"body":"Register this week","announcementTitle":"Exam registration",
+     "subjectId":"%s","deadline":"2099-01-20T12:00:00Z"}
+    """
+        .formatted(subjectId);
   }
 
   private UUID actAs(ClassRole role) {

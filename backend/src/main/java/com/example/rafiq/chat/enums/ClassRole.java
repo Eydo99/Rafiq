@@ -4,5 +4,9 @@ public enum ClassRole {
   LEADER,
   CO_LEADER,
   MODERATOR,
-  MEMBER
+  MEMBER;
+
+  public boolean canManageAnnouncements() {
+    return this == LEADER || this == CO_LEADER || this == MODERATOR;
+  }
 }

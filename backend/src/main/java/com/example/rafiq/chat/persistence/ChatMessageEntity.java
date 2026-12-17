@@ -121,6 +121,10 @@ public class ChatMessageEntity {
     return classItemId;
   }
 
+  public void linkClassItem(UUID classItemId) {
+    this.classItemId = classItemId;
+  }
+
   public ChatMessageStatus getStatus() {
     return status;
   }
