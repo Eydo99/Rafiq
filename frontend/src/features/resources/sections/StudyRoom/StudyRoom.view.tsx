@@ -12,9 +12,15 @@ interface Props {
   readonly service: ResourcesApiService;
   readonly filters?: ResourceSearchFilters;
   readonly onClear: () => void;
+  readonly showClear?: boolean;
 }
 
-export function StudyRoom({ service, filters, onClear }: Props) {
+export function StudyRoom({
+  service,
+  filters,
+  onClear,
+  showClear = Boolean(filters),
+}: Props) {
   const { search } = useLocation();
   const selected = new URLSearchParams(search).get("resource");
   const load = useCallback(
@@ -28,7 +34,7 @@ export function StudyRoom({ service, filters, onClear }: Props) {
         <h1 id="study-room-title" className={styles.panelTitle}>
           Study Room
         </h1>
-        {filters && (
+        {showClear && (
           <button type="button" onClick={onClear}>
             Clear search and filters
           </button>

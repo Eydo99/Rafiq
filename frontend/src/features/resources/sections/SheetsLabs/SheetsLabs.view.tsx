@@ -152,9 +152,15 @@ interface Props {
   readonly filters?: SheetLabFilters;
   readonly service: ResourcesApiService;
   readonly onClear: () => void;
+  readonly showClear?: boolean;
 }
 
-export function SheetsLabs({ filters, service, onClear }: Props) {
+export function SheetsLabs({
+  filters,
+  service,
+  onClear,
+  showClear = Boolean(filters),
+}: Props) {
   const { search } = useLocation();
   const load = useCallback(async () => {
     if (
@@ -174,7 +180,7 @@ export function SheetsLabs({ filters, service, onClear }: Props) {
         <h1 className={pageStyles.panelTitle} id="sheets-labs-heading">
           Sheets & Labs
         </h1>
-        {filters && (
+        {showClear && (
           <button type="button" onClick={onClear}>
             Clear search and filters
           </button>

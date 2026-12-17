@@ -91,12 +91,15 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
           const section = link.href.startsWith("#");
           const active = section
             ? path === "/" && (hash ? hash === link.href : link.isActive)
-            : path === link.href;
+            : path === link.href ||
+              (link.href === appPaths.classes &&
+                path.startsWith(`${appPaths.classes}/`));
           const href =
             section && path !== "/"
               ? `/${link.href}`
-              : preview && link.href === "/resources"
-                ? "/resources?preview=1"
+              : preview &&
+                  (link.href === "/resources" || link.href === appPaths.classes)
+                ? `${link.href}?preview=1`
                 : link.href;
           return (
             <AppLink

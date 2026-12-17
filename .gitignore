@@ -25,3 +25,6 @@ frontend/.vite/
 
 # Logs
 *.log
+
+# Local progress notes
+progress.md

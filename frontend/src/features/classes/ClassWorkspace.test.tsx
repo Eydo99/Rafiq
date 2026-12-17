@@ -1,0 +1,195 @@
+/// <reference types="jest" />
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AppConfigProvider } from "../../controllers/AppConfigContext";
+import type { ClassDetailDto } from "../../models/interfaces/classes.dto";
+import { ClassesApiService } from "../../services/ClassesApiService";
+import { ResourcesApiService } from "../../services/ResourcesApiService";
+import { ClassWorkspace } from "./ClassWorkspace.view";
+
+const sampleDetail: ClassDetailDto = {
+  course: {
+    id: "course-1",
+    name: "Algorithms",
+    code: "CSE301",
+    academicLevel: 3,
+    bylawsYear: 2023,
+    semester: "Fall",
+    academicYear: "2026/2027",
+    status: "active",
+    description: "Design and analysis of core algorithms.",
+    lecturerName: "Dr. Nadia Hassan",
+    teachingAssistants: ["Eng. Omar", "Eng. Salma"],
+    groupNumber: 2,
+    isPinned: false,
+    resourceCount: 3,
+    latestUpdate: null,
+    nextDeadline: null,
+  },
+  createdAt: "2026-09-01T08:00:00Z",
+  admins: [{ userId: "a1", username: "leader_1", roleLabel: "Class Leader" }],
+  announcements: [
+    {
+      id: "ann-1",
+      title: "Midterm Room",
+      body: "Hall B at 10:00 AM",
+      isImportant: true,
+      authorName: "leader_1",
+      createdAt: "2026-10-01T10:00:00Z",
+    },
+  ],
+  recentActivity: [
+    {
+      id: "act-1",
+      resourceId: "res-1",
+      kind: "lecture",
+      title: "Lecture 5 — Greedy Algorithms",
+      change: "new",
+      resourceUrl: "https://example.test/lec5.pdf",
+      occurredAt: "2026-10-02T12:00:00Z",
+    },
+  ],
+  upcomingEvents: [
+    {
+      id: "ev-1",
+      kind: "sheet",
+      title: "Sheet 3",
+      dueAt: "2026-12-22T20:00:00Z",
+      resourceUrl: "https://example.test/sheet3.pdf",
+      submissionUrl: null,
+      submissionStatus: "unsubmitted",
+    },
+  ],
+};
+
+function renderWorkspace(
+  initialPath: string,
+  classesService: ClassesApiService,
+  resourcesService = new ResourcesApiService({ get: jest.fn() }),
+) {
+  return render(
+    <MemoryRouter
+      initialEntries={[initialPath]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <AppConfigProvider>
+        <Routes>
+          <Route
+            path="/classes/:courseId"
+            element={
+              <ClassWorkspace
+                classesService={classesService}
+                resourcesService={resourcesService}
+              />
+            }
+          />
+          <Route path="/classes" element={<div>Classes index</div>} />
+        </Routes>
+      </AppConfigProvider>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+it("renders Overview with course description, teaching team, admins, announcements, activity, and events", async () => {
+  const get = jest.fn().mockResolvedValue(sampleDetail);
+  renderWorkspace("/classes/course-1", new ClassesApiService({ get }));
+
+  expect(
+    await screen.findByRole("heading", { name: "Algorithms" }),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Design and analysis of core algorithms."),
+  ).toBeVisible();
+  expect(screen.getByText("Dr. Nadia Hassan")).toBeVisible();
+  expect(screen.getByText("Eng. Omar, Eng. Salma")).toBeVisible();
+  expect(screen.getByText("leader_1")).toBeVisible();
+  expect(screen.getByText("Class Leader")).toBeVisible();
+  expect(screen.getByText("Midterm Room")).toBeVisible();
+  expect(screen.getByText("Lecture 5 — Greedy Algorithms")).toBeVisible();
+  expect(screen.getByText("Sheet 3")).toBeVisible();
+  expect(get).toHaveBeenCalledWith("/classes/course-1");
+});
+
+it("integrates with the Resources module filtered by the selected course", async () => {
+  const classesGet = jest.fn().mockResolvedValue(sampleDetail);
+  const resourcesGet = jest
+    .fn()
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: "res-1",
+          kind: "lecture",
+          title: "Lecture 5 — Greedy Algorithms",
+          courseName: "Algorithms",
+          resourceUrl: "https://example.test/lec5.pdf",
+        },
+      ],
+      hasMore: false,
+    })
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: "ev-1",
+          kind: "sheet",
+          title: "Sheet 3",
+          courseName: "Algorithms",
+          dueAt: "2026-12-22T20:00:00Z",
+          resourceUrl: "https://example.test/sheet3.pdf",
+          submissionUrl: null,
+          submissionStatus: "unsubmitted",
+        },
+      ],
+    });
+
+  renderWorkspace(
+    "/classes/course-1?tab=resources",
+    new ClassesApiService({ get: classesGet }),
+    new ResourcesApiService({ get: resourcesGet }),
+  );
+
+  expect(
+    await screen.findByText("Lecture 5 — Greedy Algorithms"),
+  ).toBeVisible();
+  expect(resourcesGet).toHaveBeenCalledWith(
+    "/resources/search?courseId=course-1",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Sheets & Labs" }));
+  expect(await screen.findByText("Sheet 3")).toBeVisible();
+  expect(resourcesGet).toHaveBeenCalledWith(
+    "/resources/sheets-labs?courseId=course-1",
+  );
+});
+
+it("renders the About tab with academic and instructional details", async () => {
+  const get = jest.fn().mockResolvedValue(sampleDetail);
+  renderWorkspace(
+    "/classes/course-1?tab=about",
+    new ClassesApiService({ get }),
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Academic information" }),
+  ).toBeVisible();
+  expect(screen.getAllByText("CSE301").length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByText("Fall")).toBeVisible();
+  expect(screen.getByText("2026/2027")).toBeVisible();
+  expect(screen.getByText("Level 3")).toBeVisible();
+  expect(screen.getByText("2023")).toBeVisible();
+  expect(screen.getByText("Group 2")).toBeVisible();
+  expect(screen.getByText("3 resources")).toBeVisible();
+});
+
+it("shows an error state when the course is inaccessible or missing", async () => {
+  const get = jest.fn().mockRejectedValue(new Error("Not found"));
+  renderWorkspace("/classes/unknown", new ClassesApiService({ get }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /could not be found or you are not enrolled/i,
+  );
+});

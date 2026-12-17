@@ -13,7 +13,10 @@ export function isAppHref(href: string): boolean {
   if (href.startsWith("#")) return href !== "#";
   if (!href.startsWith("/") || href.startsWith("//")) return false;
   const path = href.split(/[?#]/, 1)[0].replace(/\/+$/, "") || "/";
-  return Object.values(appPaths).some((knownPath) => knownPath === path);
+  return (
+    path.startsWith(`${appPaths.classes}/`) ||
+    Object.values(appPaths).some((knownPath) => knownPath === path)
+  );
 }
 
 export const workspacePages = [
@@ -28,6 +31,7 @@ export function isWorkspaceHref(value: unknown): value is string {
   const [path] = value.split(/[?#]/, 1);
   return (
     path === appPaths.resources ||
+    path.startsWith(`${appPaths.classes}/`) ||
     workspacePages.some((page) => page.path === path)
   );
 }

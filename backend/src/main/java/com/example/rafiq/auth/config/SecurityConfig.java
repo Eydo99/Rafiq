@@ -83,7 +83,10 @@ public class SecurityConfig {
                       String path =
                           request.getRequestURI().substring(request.getContextPath().length());
                       boolean workspaceRequest =
-                          path.equals("/api/auth/session") || path.startsWith("/api/v1/resources/");
+                          path.equals("/api/auth/session")
+                              || path.startsWith("/api/v1/resources/")
+                              || path.equals("/api/v1/classes")
+                              || path.startsWith("/api/v1/classes/");
                       response.setStatus(
                           workspaceRequest
                               ? HttpServletResponse.SC_UNAUTHORIZED
