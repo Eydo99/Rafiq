@@ -201,7 +201,10 @@ export function parseBoardFile(raw: string): ImportBoardResult {
   }
   const data = parsed as Record<string, unknown>;
   if (data.version !== undefined && data.version !== BOARD_FILE_VERSION) {
-    return { ok: false, error: "Couldn’t import: unsupported note file version." };
+    return {
+      ok: false,
+      error: "Couldn’t import: unsupported note file version.",
+    };
   }
   if (
     typeof data.pages !== "number" ||

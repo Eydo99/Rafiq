@@ -67,9 +67,13 @@ describe("DrawingBoard export and import", () => {
     render(<DrawingBoard boardId="sheet-5" boardTitle="Sheet 5" />);
 
     const imported = { pages: 3, strokes: [sampleStroke] };
-    const file = new File([serializeBoardFile(imported)], "sheet-5-notes.json", {
-      type: "application/json",
-    });
+    const file = new File(
+      [serializeBoardFile(imported)],
+      "sheet-5-notes.json",
+      {
+        type: "application/json",
+      },
+    );
     const input = screen.getByLabelText("Import notes file");
 
     fireEvent.change(input, { target: { files: [file] } });
@@ -103,7 +107,9 @@ describe("DrawingBoard export and import", () => {
     expect(alert).toHaveTextContent(/not valid json/i);
     expect(screen.getByLabelText(/drawing surface, 2 pages/i)).toBeVisible();
 
-    userEvent.click(screen.getByRole("button", { name: /dismiss import error/i }));
+    userEvent.click(
+      screen.getByRole("button", { name: /dismiss import error/i }),
+    );
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

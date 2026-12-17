@@ -146,8 +146,12 @@ describe("exporting and importing board files", () => {
   it("rejects invalid or corrupted note files with a clear error", () => {
     expect(parseBoardFile("not json").ok).toBe(false);
     expect(parseBoardFile("[]").ok).toBe(false);
-    expect(parseBoardFile(JSON.stringify({ version: 99, pages: 1, strokes: [] })).ok).toBe(false);
-    expect(parseBoardFile(JSON.stringify({ pages: 0, strokes: [] })).ok).toBe(false);
+    expect(
+      parseBoardFile(JSON.stringify({ version: 99, pages: 1, strokes: [] })).ok,
+    ).toBe(false);
+    expect(parseBoardFile(JSON.stringify({ pages: 0, strokes: [] })).ok).toBe(
+      false,
+    );
     expect(
       parseBoardFile(
         JSON.stringify({ pages: 1, strokes: [{ tool: "laser", points: [1] }] }),
