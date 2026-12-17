@@ -26,6 +26,7 @@ public class ChatMessageService {
     private final CurrentUserProvider currentUserProvider;
     private final ChatMuteService chatMuteService;
     private final ChatRateLimitService chatRateLimitService;
+    private final ChatLinkFilterService chatLinkFilterService;
 
     public ChatMessageService(
             ChatMessageRepository chatMessageRepository,
@@ -33,13 +34,15 @@ public class ChatMessageService {
             ClassMembershipChecker classMembershipChecker,
             CurrentUserProvider currentUserProvider,
             ChatMuteService chatMuteService,
-            ChatRateLimitService chatRateLimitService) {
+            ChatRateLimitService chatRateLimitService,
+            ChatLinkFilterService chatLinkFilterService) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.classMembershipChecker = classMembershipChecker;
         this.currentUserProvider = currentUserProvider;
         this.chatMuteService = chatMuteService;
         this.chatRateLimitService = chatRateLimitService;
+        this.chatLinkFilterService = chatLinkFilterService;
     }
 
     @Transactional
@@ -70,6 +73,7 @@ public class ChatMessageService {
         }
 
         chatRateLimitService.checkRateLimit(userId);
+        chatLinkFilterService.validateMessageContent(body);
 
         // Only check role when the room is locked (Scenario 12.5; full lock endpoints built in M3)
         if (room.isLocked()) {
