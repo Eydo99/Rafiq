@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { SupportedLocale } from "../../config/env.config";
 import { useAppConfig } from "../../controllers/AppConfigContext";
@@ -36,8 +36,13 @@ type SecurityStep =
 
 const SUPPORTED_SIGNUP_EMAIL =
   /^[A-Z0-9.!#$%&'*+/?^_`{|}~-]+@(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|msn\.com|yahoo\.com|icloud\.com|me\.com|protonmail\.com|(?:[A-Z0-9-]+\.)+edu\.eg)$/i;
-const STRONG_SIGNUP_PASSWORD =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,128}$/;
+const SIGNUP_PASSWORD_RULES = [
+  { label: "8–128 characters", pattern: /^.{8,128}$/ },
+  { label: "Lowercase letter", pattern: /[a-z]/ },
+  { label: "Uppercase letter", pattern: /[A-Z]/ },
+  { label: "Number", pattern: /[0-9]/ },
+  { label: "Special character", pattern: /[^A-Za-z0-9\s]/ },
+];
 
 const SIGNUP_CODE = /^[0-9]{6}$/;
 const SIGNUP_RESEND_DELAY_MS = 60_000;
@@ -48,8 +53,8 @@ function isSupportedSignupEmail(email: string): boolean {
   return SUPPORTED_SIGNUP_EMAIL.test(email.trim());
 }
 
-function isStrongSignupPassword(password: string): boolean {
-  return STRONG_SIGNUP_PASSWORD.test(password);
+function meetsSignupPasswordRequirements(password: string): boolean {
+  return SIGNUP_PASSWORD_RULES.every(({ pattern }) => pattern.test(password));
 }
 
 function viewForPath(pathname: string): View {
@@ -204,22 +209,28 @@ function Password({
   value,
   onChange,
   autoComplete = "current-password",
+  showRequirements = false,
 }: {
   label?: string;
   value: string;
   onChange: (value: string) => void;
   autoComplete?: string;
+  showRequirements?: boolean;
 }) {
+  const inputId = useId();
+  const requirementsId = `${inputId}-requirements`;
   const [visible, setVisible] = useState(false);
   return (
-    <label className="rx-field">
-      <span>{label}</span>
+    <div className="rx-field">
+      <label htmlFor={inputId}>{label}</label>
       <span className="rx-input rx-input-password">
         <input
+          id={inputId}
           type={visible ? "text" : "password"}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           autoComplete={autoComplete}
+          aria-describedby={showRequirements ? requirementsId : undefined}
           required
           maxLength={128}
         />
@@ -233,7 +244,129 @@ function Password({
           {visible ? "Hide" : "Show"}
         </button>
       </span>
-    </label>
+      {showRequirements && (
+        <PasswordRequirements id={requirementsId} password={value} />
+      )}
+    </div>
+  );
+}
+
+function PasswordRequirements({
+  id,
+  password,
+}: {
+  id: string;
+  password: string;
+}) {
+  const meetsRequirements = meetsSignupPasswordRequirements(password);
+  const strength = !password
+    ? 0
+    : !meetsRequirements
+      ? 1
+      : password.length >= 14 && new Set(password).size >= 8
+        ? 3
+        : 2;
+  const rating = ["Waiting for password", "Weak", "Moderate", "Strong"][
+    strength
+  ];
+
+  return (
+    <div className="rx-password-guide" id={id} data-strength={strength}>
+      <div className="rx-password-guide-heading">
+        <span>Password strength</span>
+        <strong aria-live="polite">{rating}</strong>
+      </div>
+      <div className="rx-password-meter" aria-hidden="true">
+        {[1, 2, 3].map((level) => (
+          <span key={level} data-filled={level <= strength} />
+        ))}
+      </div>
+      <ul className="rx-password-rules" aria-label="Password requirements">
+        {SIGNUP_PASSWORD_RULES.map(({ label, pattern }) => {
+          const met = pattern.test(password);
+          return (
+            <li key={label} data-met={met}>
+              <span className="rx-password-rule-icon" aria-hidden="true">
+                {met ? "✓" : "○"}
+              </span>
+              <span>{label}</span>
+              <span className="rx-visually-hidden">
+                {met ? " met" : " required"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function SignupCodeField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const inputId = useId();
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+
+  return (
+    <div className="rx-field">
+      <label htmlFor={inputId}>Six-digit verification code</label>
+      <span className="rx-otp" dir="ltr">
+        <input
+          id={inputId}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          required
+          value={value}
+          onChange={(event) => {
+            const digits = event.currentTarget.value
+              .replace(/[^0-9]/g, "")
+              .slice(0, 6);
+            const cursor = Math.min(
+              event.currentTarget.selectionStart ?? digits.length,
+              digits.length,
+            );
+            setSelection({ start: cursor, end: cursor });
+            onChange(digits);
+          }}
+          onSelect={(event) => {
+            const { selectionStart, selectionEnd } = event.currentTarget;
+            setSelection({
+              start: selectionStart ?? 0,
+              end: selectionEnd ?? 0,
+            });
+          }}
+          onPaste={(event) => {
+            const digits = event.clipboardData
+              .getData("text")
+              .replace(/[^0-9]/g, "");
+            if (digits.length !== 6) return;
+            event.preventDefault();
+            onChange(digits);
+            setSelection({ start: 6, end: 6 });
+          }}
+        />
+        <span className="rx-otp-boxes" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, index) => (
+            <span
+              key={index}
+              data-filled={Boolean(value[index])}
+              data-current={
+                index === Math.min(selection.start, value.length, 5)
+              }
+              data-selected={index >= selection.start && index < selection.end}
+            >
+              {value[index] || "·"}
+            </span>
+          ))}
+        </span>
+      </span>
+    </div>
   );
 }
 
@@ -426,7 +559,7 @@ export function AuthExperience({
       );
       return;
     }
-    if (!isStrongSignupPassword(password)) {
+    if (!meetsSignupPasswordRequirements(password)) {
       setError(
         "Use 8–128 characters, including a lowercase letter, an uppercase letter, a number, and a special character.",
       );
@@ -740,21 +873,7 @@ export function AuthExperience({
             {error && <Notice error>{error}</Notice>}
             {message && <Notice>{message}</Notice>}
             <form className="rx-form" onSubmit={verifySignupCode}>
-              <label className="rx-field">
-                <span>Six-digit verification code</span>
-                <span className="rx-input">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    value={signupCode}
-                    onChange={(event) => setSignupCode(event.target.value)}
-                  />
-                </span>
-              </label>
+              <SignupCodeField value={signupCode} onChange={setSignupCode} />
               <ActionButton
                 loading={busy}
                 disabled={!SIGNUP_CODE.test(signupCode)}
@@ -852,11 +971,8 @@ export function AuthExperience({
                 value={password}
                 onChange={setPassword}
                 autoComplete="new-password"
+                showRequirements
               />
-              <small className="rx-signup-password-hint">
-                8–128 characters; include a lowercase letter, uppercase letter,
-                number, and special character.
-              </small>
               <Password
                 label="Confirm password"
                 value={confirmation}
@@ -870,7 +986,7 @@ export function AuthExperience({
                   !email ||
                   !username ||
                   !isSupportedSignupEmail(email) ||
-                  !isStrongSignupPassword(password) ||
+                  !meetsSignupPasswordRequirements(password) ||
                   password !== confirmation
                 }
               >
@@ -964,7 +1080,10 @@ export function AuthExperience({
                 Sign in <span aria-hidden="true">→</span>
               </ActionButton>
             </form>
-            <div className="rx-providers" aria-label="More sign-in options">
+            <div className="rx-providers">
+              <div className="rx-provider-divider" aria-hidden="true">
+                or
+              </div>
               <button
                 type="button"
                 disabled={!googleSignup?.authorizationUrl}
@@ -974,20 +1093,12 @@ export function AuthExperience({
                   }
                 }}
               >
-                <b>G</b>
+                <b aria-hidden="true">G</b>
                 <span>Continue with Google</span>
-                {!googleSignup?.authorizationUrl && <small>Unavailable</small>}
               </button>
-              <button disabled type="button">
-                <b className="ms">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </b>
-                <span>University Microsoft account</span>
-                <small>Coming soon</small>
-              </button>
+              {googleSignup !== null && !googleSignup.authorizationUrl && (
+                <small>Google sign-in is currently unavailable.</small>
+              )}
             </div>
             <p className="rx-switch">
               New to Rafiq?{" "}
