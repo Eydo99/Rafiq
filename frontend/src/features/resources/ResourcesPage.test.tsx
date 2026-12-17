@@ -63,7 +63,9 @@ it("searches the API and returns to the overview when cleared", async () => {
     })
     .mockResolvedValueOnce(overview);
   render(<ResourcesPage service={new ResourcesApiService({ get })} />);
-  await screen.findByText("Welcome, Student");
+  await screen.findByRole("heading", {
+    name: /Good (morning|afternoon|evening), Student\.$/,
+  });
 
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "Linear algebra" },
@@ -110,7 +112,9 @@ it("submits type and course filters without a title query and clears both", asyn
     })
     .mockResolvedValueOnce(overview);
   render(<ResourcesPage service={new ResourcesApiService({ get })} />);
-  await screen.findByText("Welcome, Student");
+  await screen.findByRole("heading", {
+    name: /Good (morning|afternoon|evening), Student\.$/,
+  });
 
   fireEvent.click(screen.getByText("Filters"));
   await screen.findByRole("option", { name: "Engineering Mathematics" });
@@ -134,7 +138,9 @@ it("submits type and course filters without a title query and clears both", asyn
     (screen.getByLabelText("Resource type") as HTMLSelectElement).value,
   ).toBe("");
   expect((screen.getByLabelText("Course") as HTMLSelectElement).value).toBe("");
-  await screen.findByText("Welcome, Student");
+  await screen.findByRole("heading", {
+    name: /Good (morning|afternoon|evening), Student\.$/,
+  });
 });
 
 it("keeps search results visible when the search request fails", async () => {
@@ -143,7 +149,9 @@ it("keeps search results visible when the search request fails", async () => {
     .mockResolvedValueOnce(overview)
     .mockRejectedValueOnce(new Error("Offline"));
   render(<ResourcesPage service={new ResourcesApiService({ get })} />);
-  await screen.findByText("Welcome, Student");
+  await screen.findByRole("heading", {
+    name: /Good (morning|afternoon|evening), Student\.$/,
+  });
 
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "Linear algebra" },

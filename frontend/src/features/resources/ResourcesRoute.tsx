@@ -12,7 +12,7 @@ interface Props {
 
 export function ResourcesRoute({ status, locale }: Props) {
   const { search } = useLocation();
-  const page = <ResourcesPage key={getResourceTab(search)} />;
+  const page = <ResourcesPage key={getResourceTab(search)} locale={locale} />;
   if (
     process.env.NODE_ENV === "development" &&
     new URLSearchParams(search).get("preview") === "1"

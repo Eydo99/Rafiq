@@ -1,14 +1,21 @@
 import type {
+  ClassmateHelpDto,
   EnrolledCoursesResponseDto,
+  HelpVoteResponseDto,
+  ModerateClassmateHelpDto,
+  OverviewFilters,
   ResourceOverviewResponseDto,
-  ResourceSearchResponseDto,
+  ResourceResumeDto,
   ResourceSearchFilters,
+  ResourceSearchResponseDto,
   ResourceSummaryDto,
   SavedFolderDto,
   SavedLibraryDto,
   SavedResourceDto,
   SheetLabFilters,
   SheetLabListResponseDto,
+  SubmitClassmateHelpDto,
+  UpdateResourceProgressDto,
 } from "../models/interfaces/resources.dto";
 import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
@@ -73,8 +80,58 @@ export class ResourcesApiService {
     );
   }
 
-  getOverview(): Promise<ResourceOverviewResponseDto> {
-    return this.http.get<ResourceOverviewResponseDto>("/resources/overview");
+  getOverview(filters?: OverviewFilters): Promise<ResourceOverviewResponseDto> {
+    const params = new URLSearchParams();
+    if (filters?.courseId) {
+      params.set("courseId", filters.courseId);
+    }
+    if (filters?.scope && filters.scope !== "class") {
+      params.set("scope", filters.scope);
+    }
+    const query = params.toString();
+    return this.http.get<ResourceOverviewResponseDto>(
+      query ? `/resources/overview?${query}` : "/resources/overview",
+    );
+  }
+
+  updateProgress(
+    resourceId: string,
+    body: UpdateResourceProgressDto,
+  ): Promise<ResourceResumeDto | undefined> {
+    return this.writer.put<ResourceResumeDto | undefined>(
+      `/resources/${encodeURIComponent(resourceId)}/progress`,
+      body,
+    );
+  }
+
+  submitClassmateHelp(body: SubmitClassmateHelpDto): Promise<ClassmateHelpDto> {
+    return this.writer.post<ClassmateHelpDto>(
+      "/resources/classmate-help",
+      body,
+    );
+  }
+
+  moderateClassmateHelp(
+    helpId: string,
+    body: ModerateClassmateHelpDto,
+  ): Promise<ClassmateHelpDto> {
+    return this.writer.patch<ClassmateHelpDto>(
+      `/resources/classmate-help/${encodeURIComponent(helpId)}/moderation`,
+      body,
+    );
+  }
+
+  voteClassmateHelp(helpId: string): Promise<HelpVoteResponseDto> {
+    return this.writer.post<HelpVoteResponseDto>(
+      `/resources/classmate-help/${encodeURIComponent(helpId)}/helped`,
+      {},
+    );
+  }
+
+  unvoteClassmateHelp(helpId: string): Promise<HelpVoteResponseDto> {
+    return this.writer.delete<HelpVoteResponseDto>(
+      `/resources/classmate-help/${encodeURIComponent(helpId)}/helped`,
+    );
   }
 
   getEnrolledCourses(): Promise<EnrolledCoursesResponseDto> {
@@ -114,8 +171,16 @@ class SessionResourceWriter extends HttpClient {
     return super.post<T>(path, body, await this.auth.csrfHeaders());
   }
 
+  override async put<T>(path: string, body: object): Promise<T> {
+    return super.put<T>(path, body, await this.auth.csrfHeaders());
+  }
+
   override async patch<T>(path: string, body: object): Promise<T> {
     return super.patch<T>(path, body, await this.auth.csrfHeaders());
+  }
+
+  override async delete<T>(path: string): Promise<T> {
+    return super.delete<T>(path, await this.auth.csrfHeaders());
   }
 }
 
