@@ -5,6 +5,25 @@ export type ChatMessageKind = "TEXT" | "ANNOUNCEMENT" | "SYSTEM";
 export type ChatMessageStatus =
   "VISIBLE" | "DELETED_BY_AUTHOR" | "REMOVED_BY_MODERATOR";
 export type ChatRole = "LEADER" | "MODERATOR";
+export type MuteDuration = "ONE_HOUR" | "ONE_DAY" | "INDEFINITE";
+
+export interface ChatMuteRequest {
+  readonly userId: string;
+  readonly duration: MuteDuration;
+  readonly reason?: string;
+}
+
+export interface ChatMuteResponse {
+  readonly userId: string;
+  readonly expiresAt: string | null;
+  readonly reason: string | null;
+}
+
+export interface SendErrorBanner {
+  readonly kind: "rate_limit" | "blocked_link" | "muted";
+  readonly message: string;
+  readonly persistent: boolean;
+}
 
 export interface ChatRoom {
   readonly id: string;
@@ -76,10 +95,16 @@ export interface WsSendMessageRequest {
 }
 
 export interface WsRoomEvent {
-  readonly eventType: "MESSAGE_CREATED" | string;
+  readonly eventType:
+    | "MESSAGE_CREATED"
+    | "MESSAGE_DELETED"
+    | "MESSAGE_RESTORED"
+    | string;
   readonly roomId: string;
-  readonly timestamp: string;
-  readonly payload: ChatMessage & { clientMessageId?: string };
+  readonly timestamp?: string;
+  readonly payload?: ChatMessage & { clientMessageId?: string };
+  readonly messageId?: string;
+  readonly status?: ChatMessageStatus;
 }
 
 export interface WsClassSummaryEvent {

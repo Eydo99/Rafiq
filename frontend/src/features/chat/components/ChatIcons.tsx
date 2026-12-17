@@ -20,7 +20,8 @@ export type ChatIconName =
   | "warn"
   | "sheet"
   | "book"
-  | "down";
+  | "down"
+  | "ban";
 
 const ICON_PATHS: Record<ChatIconName, ReactNode> = {
   bell: (
@@ -84,6 +85,12 @@ const ICON_PATHS: Record<ChatIconName, ReactNode> = {
     </>
   ),
   down: <path d="m6 9 6 6 6-6" />,
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.6 5.6 12.8 12.8" />
+    </>
+  ),
 };
 
 interface ChatIconProps {

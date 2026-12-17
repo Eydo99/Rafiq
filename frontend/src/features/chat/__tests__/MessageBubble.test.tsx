@@ -131,6 +131,6 @@ describe("MessageBubble", () => {
         />
       </AppConfigProvider>,
     );
-    expect(screen.getByText("Message removed")).toBeInTheDocument();
+    expect(screen.getByText("This message was deleted")).toBeInTheDocument();
   });
 });

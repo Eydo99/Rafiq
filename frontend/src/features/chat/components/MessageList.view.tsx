@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { intlLocale, useChatT } from "../i18n/chat.strings";
-import type { LocalMessage } from "../types/chat.types";
+import type { ChatRole, LocalMessage } from "../types/chat.types";
 import { MessageBubble } from "./MessageBubble.view";
 import styles from "./MessageList.module.css";
 
@@ -16,12 +16,16 @@ interface MessageListProps {
   readonly roomId: string | null;
   readonly messages: ReadonlyArray<LocalMessage>;
   readonly currentUserId: string | null;
+  readonly currentUserRole?: ChatRole | "MEMBER";
   readonly isLoadingInitial: boolean;
   readonly isLoadingEarlier: boolean;
   readonly hasMore: boolean;
   readonly error: string | null;
   readonly onLoadEarlier: () => void;
   readonly onRetry: (clientMessageId: string) => void;
+  readonly onDeleteMessage?: (messageId: string) => void;
+  readonly onMuteUser?: (userId: string, displayName: string) => void;
+  readonly onUnmuteUser?: (userId: string) => void;
 }
 
 function dayKey(iso: string): string {
@@ -33,12 +37,16 @@ export function MessageList({
   roomId,
   messages,
   currentUserId,
+  currentUserRole = "MEMBER",
   isLoadingInitial,
   isLoadingEarlier,
   hasMore,
   error,
   onLoadEarlier,
   onRetry,
+  onDeleteMessage,
+  onMuteUser,
+  onUnmuteUser,
 }: MessageListProps) {
   const { t, locale } = useChatT();
   const listRef = useRef<HTMLDivElement>(null);
@@ -212,7 +220,11 @@ export function MessageList({
                     isOwn={isOwn}
                     showHeader={!isGrouped}
                     isLatestOwn={index === latestOwnIndex}
+                    currentUserRole={currentUserRole}
                     onRetry={onRetry}
+                    onDelete={onDeleteMessage}
+                    onMuteUser={onMuteUser}
+                    onUnmuteUser={onUnmuteUser}
                   />
                 </div>
               );

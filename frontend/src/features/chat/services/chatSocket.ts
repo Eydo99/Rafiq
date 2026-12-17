@@ -202,12 +202,17 @@ export class ChatSocketClient {
       `/topic/rooms/${roomId}`,
       (frame: IMessage) => {
         try {
-          const raw = JSON.parse(frame.body) as WsRoomEvent;
+          const raw = JSON.parse(frame.body) as WsRoomEvent & {
+            type?: string;
+          };
+          const eventType = raw.eventType ?? raw.type ?? "";
           const payload = raw.payload
             ? normalizeMessage(raw.payload)
-            : raw.payload;
+            : undefined;
           this.handlers.onRoomEvent({
             ...raw,
+            eventType,
+            roomId: raw.roomId ?? roomId,
             payload,
           });
         } catch {

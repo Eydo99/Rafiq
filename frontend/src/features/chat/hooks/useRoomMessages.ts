@@ -4,8 +4,10 @@ import { chatApi } from "../services/chatApi";
 import type { ChatUser } from "../services/chatAuth";
 import type {
   ChatMessage,
+  ChatMessageStatus,
   ConnectionState,
   LocalMessage,
+  SendErrorBanner,
   WsErrorEvent,
   WsRoomEvent,
   WsSendMessageRequest,
@@ -49,9 +51,16 @@ export interface UseRoomMessagesResult {
   readonly isLoadingEarlier: boolean;
   readonly hasMore: boolean;
   readonly error: string | null;
+  readonly sendError: SendErrorBanner | null;
+  readonly clearSendError: () => void;
   readonly loadEarlier: () => Promise<void>;
   readonly sendMessage: (body: string) => void;
   readonly retryMessage: (clientMessageId: string) => void;
+  readonly markMessageDeleted: (
+    messageId: string,
+    status: ChatMessageStatus,
+  ) => void;
+  readonly markMessageRestored: (messageId: string) => void;
   readonly handleRoomEvent: (event: WsRoomEvent) => void;
   readonly handleErrorEvent: (event: WsErrorEvent) => void;
   readonly catchUp: () => Promise<void>;
@@ -69,6 +78,8 @@ export function useRoomMessages({
   const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<SendErrorBanner | null>(null);
+  const deletedBodiesRef = useRef<Map<string, string>>(new Map());
 
   const nextCursorRef = useRef<string | null>(null);
   const loadingEarlierRef = useRef(false);
@@ -238,47 +249,133 @@ export function useRoomMessages({
     [roomId, user, connectionState, sendViaSocket],
   );
 
-  const handleRoomEvent = useCallback((event: WsRoomEvent) => {
-    if (!event.payload || event.roomId !== roomIdRef.current) return;
-    if (event.eventType !== "MESSAGE_CREATED") return;
-
-    const incoming: ChatMessage & { clientMessageId?: string } = event.payload;
-
-    setMessages((prev) => {
-      // 1. Replace matching optimistic message by clientMessageId
-      if (incoming.clientMessageId) {
-        const optimisticIndex = prev.findIndex(
-          (m) => m.clientMessageId === incoming.clientMessageId,
-        );
-        if (optimisticIndex !== -1) {
-          const next = [...prev];
-          next[optimisticIndex] = {
-            ...incoming,
-            clientMessageId: incoming.clientMessageId,
-            localState: "sent",
-            failReason: undefined,
-          };
-          return dedupeById(next);
-        }
-      }
-
-      // 2. Deduplicate by server id
-      if (prev.some((m) => m.id === incoming.id)) {
-        return prev;
-      }
-
-      return [...prev, incoming];
-    });
+  const clearSendError = useCallback(() => {
+    setSendError(null);
   }, []);
 
+  const markMessageDeleted = useCallback(
+    (messageId: string, status: ChatMessageStatus) => {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId) return m;
+          if (m.body && !deletedBodiesRef.current.has(messageId)) {
+            deletedBodiesRef.current.set(messageId, m.body);
+          }
+          return { ...m, status, body: "" };
+        }),
+      );
+    },
+    [],
+  );
+
+  const markMessageRestored = useCallback((messageId: string) => {
+    const savedBody = deletedBodiesRef.current.get(messageId);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              status: "VISIBLE",
+              body: savedBody ?? m.body,
+            }
+          : m,
+      ),
+    );
+  }, []);
+
+  const handleRoomEvent = useCallback(
+    (event: WsRoomEvent) => {
+      if (event.roomId !== roomIdRef.current) return;
+
+      if (event.eventType === "MESSAGE_DELETED" && event.messageId) {
+        markMessageDeleted(
+          event.messageId,
+          event.status ?? "DELETED_BY_AUTHOR",
+        );
+        return;
+      }
+
+      if (event.eventType === "MESSAGE_RESTORED" && event.messageId) {
+        markMessageRestored(event.messageId);
+        return;
+      }
+
+      if (!event.payload || event.eventType !== "MESSAGE_CREATED") return;
+
+      const incoming: ChatMessage & { clientMessageId?: string } =
+        event.payload;
+
+      setMessages((prev) => {
+        // 1. Replace matching optimistic message by clientMessageId
+        if (incoming.clientMessageId) {
+          const optimisticIndex = prev.findIndex(
+            (m) => m.clientMessageId === incoming.clientMessageId,
+          );
+          if (optimisticIndex !== -1) {
+            const next = [...prev];
+            next[optimisticIndex] = {
+              ...incoming,
+              clientMessageId: incoming.clientMessageId,
+              localState: "sent",
+              failReason: undefined,
+            };
+            return dedupeById(next);
+          }
+        }
+
+        // 2. Deduplicate by server id
+        if (prev.some((m) => m.id === incoming.id)) {
+          return prev;
+        }
+
+        return [...prev, incoming];
+      });
+    },
+    [markMessageDeleted, markMessageRestored],
+  );
+
   const handleErrorEvent = useCallback((event: WsErrorEvent) => {
+    const code = (event.code ?? "").toUpperCase();
+    const msgLower = (event.message ?? "").toLowerCase();
+
+    if (
+      code === "RATE_LIMITED" ||
+      code === "TOO_MANY_REQUESTS" ||
+      code === "429" ||
+      msgLower.includes("rate limit")
+    ) {
+      setSendError({
+        kind: "rate_limit",
+        message: "slowDown",
+        persistent: false,
+      });
+    } else if (
+      code === "BLOCKED_LINK" ||
+      (code === "VALIDATION_ERROR" && msgLower.includes("link"))
+    ) {
+      setSendError({
+        kind: "blocked_link",
+        message: event.message || "blockedLink",
+        persistent: false,
+      });
+    } else if (
+      code === "MUTED" ||
+      (code === "FORBIDDEN" && msgLower.includes("muted"))
+    ) {
+      setSendError({
+        kind: "muted",
+        message: "youAreMuted",
+        persistent: true,
+      });
+    }
+
     if (!event.clientMessageId) return;
     const reasonKey =
-      event.code === "ROOM_LOCKED"
+      code === "ROOM_LOCKED"
         ? "roomLocked"
-        : event.code === "VALIDATION_ERROR"
+        : code === "VALIDATION_ERROR"
           ? "errValidation"
-          : event.code === "FORBIDDEN"
+          : code === "FORBIDDEN"
             ? "errForbidden"
             : "errGeneric";
 
@@ -301,9 +398,13 @@ export function useRoomMessages({
     isLoadingEarlier,
     hasMore,
     error,
+    sendError,
+    clearSendError,
     loadEarlier,
     sendMessage,
     retryMessage,
+    markMessageDeleted,
+    markMessageRestored,
     handleRoomEvent,
     handleErrorEvent,
     catchUp,

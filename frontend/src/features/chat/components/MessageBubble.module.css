@@ -289,15 +289,101 @@
   color: var(--muted);
 }
 
-.deletedMessage {
+.deletedRow {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
   margin-block: 4px;
-  padding-block: 8px;
+}
+
+.deletedRowOwn {
+  justify-content: flex-end;
+}
+
+.deletedMessage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 75%;
+  margin: 0;
+  padding-block: 6px;
   padding-inline: 14px;
-  border-radius: 10px;
-  border: 1.5px dashed var(--muted);
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--muted) 32%, transparent);
+  background: color-mix(in srgb, var(--muted) 10%, var(--surface));
   font-size: 0.8125rem;
+  font-style: italic;
   color: var(--muted);
-  align-self: flex-start;
+}
+
+.bubbleWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.own .bubbleWrap {
+  flex-direction: row-reverse;
+}
+
+.menuTrigger {
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1.5px solid var(--stitch);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.article:hover .menuTrigger,
+.article:focus-within .menuTrigger,
+.menuTriggerOpen {
+  opacity: 1;
+}
+
+.actionMenu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 148px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--stitch);
+}
+
+.actionItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-block: 7px;
+  padding-inline: 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.actionItem:hover {
+  background: var(--bg);
+}
+
+.actionDanger {
+  color: var(--brick);
 }
 
 .deletedOwn {
