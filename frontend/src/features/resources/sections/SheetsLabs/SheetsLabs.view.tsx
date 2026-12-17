@@ -152,9 +152,25 @@ interface Props {
   readonly filters?: SheetLabFilters;
   readonly service: ResourcesApiService;
   readonly onClear: () => void;
+  readonly showClear?: boolean;
+  readonly heading?: string;
+  readonly emptyMessage?: string;
+  readonly errorMessage?: string;
+  readonly loadingMessage?: string;
+  readonly listAriaLabel?: string;
 }
 
-export function SheetsLabs({ filters, service, onClear }: Props) {
+export function SheetsLabs({
+  filters,
+  service,
+  onClear,
+  showClear = Boolean(filters),
+  heading = "Sheets & Labs",
+  emptyMessage,
+  errorMessage = "No sheets or labs to show right now.",
+  loadingMessage = "Loading sheets and labs…",
+  listAriaLabel = "Assignments",
+}: Props) {
   const { search } = useLocation();
   const load = useCallback(async () => {
     if (
@@ -172,20 +188,18 @@ export function SheetsLabs({ filters, service, onClear }: Props) {
     <section className={pageStyles.panel} aria-labelledby="sheets-labs-heading">
       <div className={pageStyles.panelHeading}>
         <h1 className={pageStyles.panelTitle} id="sheets-labs-heading">
-          Sheets & Labs
+          {heading}
         </h1>
-        {filters && (
+        {showClear && (
           <button type="button" onClick={onClear}>
             Clear search and filters
           </button>
         )}
       </div>
-      {state.status === "loading" && (
-        <p role="status">Loading sheets and labs…</p>
-      )}
+      {state.status === "loading" && <p role="status">{loadingMessage}</p>}
       {state.status === "error" && (
         <p className={styles.message} role="status">
-          No sheets or labs to show right now.
+          {errorMessage}
         </p>
       )}
       {state.status === "ready" &&
@@ -193,7 +207,7 @@ export function SheetsLabs({ filters, service, onClear }: Props) {
           <ul
             className={`${styles.list} themed-scrollbar`}
             tabIndex={0}
-            aria-label="Assignments"
+            aria-label={listAriaLabel}
           >
             {state.data.items.map((item) => (
               <SheetLabRow key={item.id} item={item} />
@@ -201,9 +215,10 @@ export function SheetsLabs({ filters, service, onClear }: Props) {
           </ul>
         ) : (
           <p className={styles.message} role="status">
-            {filters
-              ? "No sheets or labs match your search and filters."
-              : "You’re all caught up."}
+            {emptyMessage ??
+              (filters
+                ? "No sheets or labs match your search and filters."
+                : "You’re all caught up.")}
           </p>
         ))}
     </section>

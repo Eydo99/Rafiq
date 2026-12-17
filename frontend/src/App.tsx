@@ -11,6 +11,7 @@ import noticeStyles from "./RouteNotice.module.css";
 import { AuthExperience } from "./features/auth/AuthExperience";
 import "./features/auth/auth-generated.css";
 import { ChatPage } from "./features/chat";
+import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
 import { appPaths, workspacePages } from "./routing/appPaths";
@@ -54,27 +55,45 @@ function AppRoutes() {
             path={appPaths.resources}
             element={<ResourcesRoute status={status} locale={landing.locale} />}
           />
-          {workspacePages.map((page) => (
-            <Route
-              key={page.path}
-              path={page.path}
-              element={
-                <WorkspaceGate
-                  status={status}
-                  locale={landing.locale}
-                  title={page[landing.locale]}
-                >
-                  {page.path === appPaths.chat ? (
-                    <ChatPage />
-                  ) : (
-                    <main className={noticeStyles.notice}>
-                      <h1>{page[landing.locale]}</h1>
-                    </main>
-                  )}
-                </WorkspaceGate>
-              }
-            />
-          ))}
+          <Route
+            path={appPaths.classes}
+            element={
+              <ClassesRoute status={status} locale={landing.locale}>
+                <ClassesPage />
+              </ClassesRoute>
+            }
+          />
+          <Route
+            path={`${appPaths.classes}/:courseId`}
+            element={
+              <ClassesRoute status={status} locale={landing.locale}>
+                <ClassWorkspace />
+              </ClassesRoute>
+            }
+          />
+          {workspacePages
+            .filter((page) => page.path !== appPaths.classes)
+            .map((page) => (
+              <Route
+                key={page.path}
+                path={page.path}
+                element={
+                  <WorkspaceGate
+                    status={status}
+                    locale={landing.locale}
+                    title={page[landing.locale]}
+                  >
+                    {page.path === appPaths.chat ? (
+                      <ChatPage />
+                    ) : (
+                      <main className={noticeStyles.notice}>
+                        <h1>{page[landing.locale]}</h1>
+                      </main>
+                    )}
+                  </WorkspaceGate>
+                }
+              />
+            ))}
           <Route
             path={appPaths.login}
             element={

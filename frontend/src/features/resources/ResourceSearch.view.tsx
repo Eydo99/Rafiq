@@ -12,9 +12,17 @@ interface Props {
   readonly filters: ResourceSearchFilters;
   readonly service: ResourcesApiService;
   readonly onClear: () => void;
+  readonly showClear?: boolean;
+  readonly heading?: string;
 }
 
-export function ResourceSearch({ filters, service, onClear }: Props) {
+export function ResourceSearch({
+  filters,
+  service,
+  onClear,
+  showClear = true,
+  heading = "Search results",
+}: Props) {
   const { search } = useLocation();
   const load = useCallback(async () => {
     if (
@@ -32,10 +40,12 @@ export function ResourceSearch({ filters, service, onClear }: Props) {
   return (
     <section className={styles.panel} aria-labelledby="resource-search-heading">
       <div className={styles.panelHeading}>
-        <h1 id="resource-search-heading">Search results</h1>
-        <button type="button" onClick={onClear}>
-          Clear search
-        </button>
+        <h1 id="resource-search-heading">{heading}</h1>
+        {showClear && (
+          <button type="button" onClick={onClear}>
+            Clear search
+          </button>
+        )}
       </div>
       {state.status === "loading" && <p role="status">Searching resources…</p>}
       {state.status === "error" && (
