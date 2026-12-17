@@ -308,13 +308,15 @@ function SignupCodeField({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const inputId = useId();
   const [selection, setSelection] = useState({ start: 0, end: 0 });
 
   return (
-    <label className="rx-field">
-      <span>Six-digit verification code</span>
+    <div className="rx-field">
+      <label htmlFor={inputId}>Six-digit verification code</label>
       <span className="rx-otp" dir="ltr">
         <input
+          id={inputId}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -364,7 +366,7 @@ function SignupCodeField({
           ))}
         </span>
       </span>
-    </label>
+    </div>
   );
 }
 

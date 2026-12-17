@@ -55,13 +55,16 @@ async function renderWithGoogleResponse(
   path: string,
   details: GoogleSignupDetails,
 ) {
-  const request = Promise.withResolvers<GoogleSignupDetails>();
+  let resolveRequest!: (value: GoogleSignupDetails) => void;
+  const request = new Promise<GoogleSignupDetails>((resolve) => {
+    resolveRequest = resolve;
+  });
   jest
     .spyOn(AuthSessionService.prototype, "getGoogleSignup")
-    .mockReturnValue(request.promise);
+    .mockReturnValue(request);
   renderAuth(path);
   await act(async () => {
-    request.resolve(details);
+    resolveRequest(details);
   });
 }
 
