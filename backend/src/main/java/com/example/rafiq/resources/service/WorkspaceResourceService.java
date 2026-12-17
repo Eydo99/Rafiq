@@ -257,17 +257,16 @@ public class WorkspaceResourceService {
   }
 
   private static boolean isAuthorizedToModerate(
-      Set<String> globalRoles, ModerationTarget target) {
-    if (globalRoles.contains("ADMIN")) {
+      Set<String> appRoles, ModerationTarget target) {
+    if (appRoles.contains("ADMIN")) {
       return true;
     }
     if (!target.enrolled()) {
       return false;
     }
-    if ("CLASS_LEADER".equals(target.memberRole()) || "MODERATOR".equals(target.memberRole())) {
-      return true;
-    }
-    return globalRoles.contains("CLASS_LEADER") || globalRoles.contains("MODERATOR");
+    return "LEADER".equals(target.classRole())
+        || "CO_LEADER".equals(target.classRole())
+        || "MODERATOR".equals(target.classRole());
   }
 
   private static void validatePositiveOrNull(Integer value, String field) {

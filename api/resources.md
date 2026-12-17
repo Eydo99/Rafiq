@@ -24,7 +24,7 @@ Fetch all five Overview sections together (`continuing`, `dueSoon`, `courses`, `
 | Field                  | Type and semantics                                                                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `displayName`          | String or null. The current student’s username.                                                                                                                                                                                 |
-| `canModerateHelp`      | Boolean. True when the current user is an `ADMIN` or holds `CLASS_LEADER` / `MODERATOR` for at least one enrolled (or filtered) course.                                                                                         |
+| `canModerateHelp`      | Boolean. True when the current user is an `ADMIN` or holds `class_role` (`LEADER`, `CO_LEADER`, or `MODERATOR`) for at least one enrolled (or filtered) course.                                       |
 | `lastClassUpdateAt`    | ISO 8601 timestamp or null. Most recent `updated_at` among released class resources in scope.                                                                                                                                   |
 | `continuing`           | Up to 2 entries, most recently updated first, from the current student’s unfinished released lectures, sheets, and labs. Each contains `resource`, `position` (`{ kind: "page" \| "problem", current, total }`), and `progressPercent`. |
 | `dueSoon`              | Up to 5 entries with `resource`, `dueAt`, and `overdue` (boolean), ordered by `dueAt` ascending. Includes unsubmitted and unfinished released sheets and labs with deadlines (overdue items appear first with `overdue: true`, followed by upcoming deadlines). |
@@ -51,7 +51,7 @@ Submit classmate help material linked to a released `sheet` or `lab` in an enrol
 Approve or reject a classmate help submission.
 
 - Body: `{ status: "approved" | "rejected", reason? }`
-- Allowed only for `ADMIN`, or a `CLASS_LEADER` / `MODERATOR` enrolled in that item's course (`403` otherwise).
+- Allowed only for `ADMIN`, or a `LEADER`, `CO_LEADER`, or `MODERATOR` (`student_course.class_role`) enrolled in that item's course (`403` otherwise).
 
 ## POST /resources/classmate-help/{helpId}/helped
 
