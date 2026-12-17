@@ -115,36 +115,85 @@ it("renders Overview with course description, teaching team, admins, announcemen
   expect(get).toHaveBeenCalledWith("/classes/course-1");
 });
 
-it("integrates with the Resources module filtered by the selected course", async () => {
+it("defaults to Lectures without a search bar and switches between Lectures, Sheets, Assignments, Exams, and References", async () => {
   const classesGet = jest.fn().mockResolvedValue(sampleDetail);
-  const resourcesGet = jest
-    .fn()
-    .mockResolvedValueOnce({
-      items: [
-        {
-          id: "res-1",
-          kind: "lecture",
-          title: "Lecture 5 — Greedy Algorithms",
-          courseName: "Algorithms",
-          resourceUrl: "https://example.test/lec5.pdf",
-        },
-      ],
-      hasMore: false,
-    })
-    .mockResolvedValueOnce({
-      items: [
-        {
-          id: "ev-1",
-          kind: "sheet",
-          title: "Sheet 3",
-          courseName: "Algorithms",
-          dueAt: "2026-12-22T20:00:00Z",
-          resourceUrl: "https://example.test/sheet3.pdf",
-          submissionUrl: null,
-          submissionStatus: "unsubmitted",
-        },
-      ],
-    });
+  const resourcesGet = jest.fn().mockImplementation((path: string) => {
+    if (path === "/resources/lectures?courseId=course-1") {
+      return Promise.resolve({
+        items: [
+          {
+            id: "res-1",
+            kind: "lecture",
+            title: "Lecture 5 — Greedy Algorithms",
+            courseName: "Algorithms",
+            resourceUrl: "https://example.test/lec5.pdf",
+          },
+        ],
+      });
+    }
+    if (path === "/resources/sheets-labs?kind=sheet&courseId=course-1") {
+      return Promise.resolve({
+        items: [
+          {
+            id: "ev-1",
+            kind: "sheet",
+            title: "Sheet 3",
+            courseName: "Algorithms",
+            dueAt: "2026-12-22T20:00:00Z",
+            resourceUrl: "https://example.test/sheet3.pdf",
+            submissionUrl: null,
+            submissionStatus: "unsubmitted",
+            submittedAt: null,
+          },
+        ],
+      });
+    }
+    if (path === "/resources/sheets-labs?courseId=course-1") {
+      return Promise.resolve({
+        items: [
+          {
+            id: "lab-1",
+            kind: "lab",
+            title: "Lab 2 — Shortest Paths",
+            courseName: "Algorithms",
+            dueAt: "2026-12-24T20:00:00Z",
+            resourceUrl: "https://example.test/lab2.pdf",
+            submissionUrl: null,
+            submissionStatus: "submitted",
+            submittedAt: "2026-12-18T10:00:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/resources/materials?courseId=course-1") {
+      return Promise.resolve({
+        items: [
+          {
+            id: "exam-1",
+            kind: "exam",
+            title: "Midterm Practice Exam",
+            courseName: "Algorithms",
+            resourceUrl: "https://example.test/midterm.pdf",
+          },
+          {
+            id: "paper-1",
+            kind: "past-paper",
+            title: "Final 2025 Past Paper",
+            courseName: "Algorithms",
+            resourceUrl: "https://example.test/final2025.pdf",
+          },
+          {
+            id: "ref-1",
+            kind: "reference",
+            title: "CLRS Chapter 16",
+            courseName: "Algorithms",
+            resourceUrl: "https://example.test/clrs16.pdf",
+          },
+        ],
+      });
+    }
+    return Promise.reject(new Error(`Unexpected request: ${path}`));
+  });
 
   renderWorkspace(
     "/classes/course-1?tab=resources",
@@ -156,14 +205,35 @@ it("integrates with the Resources module filtered by the selected course", async
     await screen.findByText("Lecture 5 — Greedy Algorithms"),
   ).toBeVisible();
   expect(resourcesGet).toHaveBeenCalledWith(
-    "/resources/search?courseId=course-1",
+    "/resources/lectures?courseId=course-1",
+  );
+  expect(screen.getByRole("button", { name: "Lectures" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByLabelText("Resource type")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sheets" }));
+  expect(await screen.findByText("Sheet 3")).toBeVisible();
+  expect(resourcesGet).toHaveBeenCalledWith(
+    "/resources/sheets-labs?kind=sheet&courseId=course-1",
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Sheets & Labs" }));
-  expect(await screen.findByText("Sheet 3")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Assignments" }));
+  expect(await screen.findByText("Lab 2 — Shortest Paths")).toBeVisible();
   expect(resourcesGet).toHaveBeenCalledWith(
     "/resources/sheets-labs?courseId=course-1",
   );
+
+  fireEvent.click(screen.getByRole("button", { name: "Exams" }));
+  expect(await screen.findByText("Midterm Practice Exam")).toBeVisible();
+  expect(screen.getByText("Final 2025 Past Paper")).toBeVisible();
+  expect(screen.queryByText("CLRS Chapter 16")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "References" }));
+  expect(await screen.findByText("CLRS Chapter 16")).toBeVisible();
+  expect(screen.queryByText("Midterm Practice Exam")).toBeNull();
 });
 
 it("renders the About tab with academic and instructional details", async () => {

@@ -373,27 +373,53 @@
 }
 
 .subTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 10px;
 }
 
-.subTabs button {
-  padding: 8px 12px;
+.categoryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
   border: 2px solid var(--color-divider);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-papyrus) 35%, var(--color-panel));
   color: var(--color-ink-primary);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
-.subTabs button[aria-pressed="true"] {
+.categoryBtn:hover {
+  border-color: var(--color-primary-teal);
+}
+
+.categoryBtn[aria-pressed="true"] {
   border-color: var(--stitch);
   background: var(--color-primary-teal);
   color: var(--color-on-primary);
+  box-shadow: 2px 2px 0 var(--stitch);
+}
+
+.categoryIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.categoryIcon svg {
+  width: 18px;
+  height: 18px;
 }
 
 .resourceFilters {
@@ -401,6 +427,8 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--color-divider);
 }
 
 .resourceFilters label {
@@ -411,7 +439,6 @@
   color: var(--color-ink-muted);
 }
 
-.resourceFilters input,
 .resourceFilters select {
   min-height: 38px;
   border: 2px solid var(--color-divider);
@@ -420,10 +447,6 @@
   font: inherit;
   color: var(--color-ink-primary);
   background: var(--color-panel);
-}
-
-.searchField {
-  flex: 1 1 220px;
 }
 
 .clearBtn {

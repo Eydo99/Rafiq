@@ -1,5 +1,6 @@
 import type { SupportedLocale } from "../../config/env.config";
 import type { CourseStatus } from "../../models/interfaces/classes.dto";
+import type { ResourceKind } from "../../models/interfaces/resources.dto";
 
 export interface ClassesStrings {
   readonly pageTitle: string;
@@ -66,17 +67,27 @@ export interface ClassesStrings {
     readonly postedBy: (name: string) => string;
   };
   readonly resources: {
-    readonly all: string;
-    readonly sheetsLabs: string;
-    readonly studyRoom: string;
-    readonly searchPlaceholder: string;
-    readonly filterKind: string;
-    readonly allKinds: string;
+    readonly menuLabel: string;
+    readonly lectures: string;
+    readonly sheets: string;
+    readonly assignments: string;
+    readonly exams: string;
+    readonly references: string;
     readonly submissionStatus: string;
     readonly anyStatus: string;
     readonly submitted: string;
     readonly unsubmitted: string;
     readonly clear: string;
+    readonly loading: string;
+    readonly loadError: string;
+    readonly empty: {
+      readonly lectures: string;
+      readonly sheets: string;
+      readonly assignments: string;
+      readonly exams: string;
+      readonly references: string;
+    };
+    readonly kinds: Record<ResourceKind, string>;
   };
   readonly about: {
     readonly descriptionHeading: string;
@@ -167,17 +178,34 @@ const en: ClassesStrings = {
     postedBy: (name) => `Posted by ${name}`,
   },
   resources: {
-    all: "All resources",
-    sheetsLabs: "Sheets & Labs",
-    studyRoom: "Study Room",
-    searchPlaceholder: "Search in this course…",
-    filterKind: "Resource type",
-    allKinds: "All types",
+    menuLabel: "Resource categories",
+    lectures: "Lectures",
+    sheets: "Sheets",
+    assignments: "Assignments",
+    exams: "Exams",
+    references: "References",
     submissionStatus: "Submission status",
     anyStatus: "Any status",
     submitted: "Submitted",
     unsubmitted: "Unsubmitted",
-    clear: "Clear filters",
+    clear: "Clear filter",
+    loading: "Loading resources…",
+    loadError: "No resources to show right now.",
+    empty: {
+      lectures: "No lectures in this class yet.",
+      sheets: "No sheets in this class yet.",
+      assignments: "No assignments in this class yet.",
+      exams: "No exams or past papers in this class yet.",
+      references: "No references in this class yet.",
+    },
+    kinds: {
+      sheet: "Sheet",
+      lab: "Lab",
+      lecture: "Lecture",
+      reference: "Reference",
+      exam: "Exam",
+      "past-paper": "Past paper",
+    },
   },
   about: {
     descriptionHeading: "Course description",
@@ -267,17 +295,34 @@ const ar: ClassesStrings = {
     postedBy: (name) => `نشر بواسطة ${name}`,
   },
   resources: {
-    all: "كل المصادر",
-    sheetsLabs: "الشيتات والمعامل",
-    studyRoom: "غرفة المذاكرة",
-    searchPlaceholder: "ابحث داخل هذا المقرر…",
-    filterKind: "نوع المصدر",
-    allKinds: "كل الأنواع",
+    menuLabel: "تصنيفات المصادر",
+    lectures: "المحاضرات",
+    sheets: "الشيتات",
+    assignments: "التكليفات",
+    exams: "الامتحانات",
+    references: "المراجع",
     submissionStatus: "حالة التسليم",
     anyStatus: "كل الحالات",
     submitted: "تم التسليم",
     unsubmitted: "لم يُسلّم",
-    clear: "مسح الفلاتر",
+    clear: "مسح الفلتر",
+    loading: "جارٍ تحميل المصادر…",
+    loadError: "لا توجد مصادر للعرض الآن.",
+    empty: {
+      lectures: "لا توجد محاضرات في هذا المقرر بعد.",
+      sheets: "لا توجد شيتات في هذا المقرر بعد.",
+      assignments: "لا توجد تكليفات في هذا المقرر بعد.",
+      exams: "لا توجد امتحانات أو امتحانات سابقة في هذا المقرر بعد.",
+      references: "لا توجد مراجع في هذا المقرر بعد.",
+    },
+    kinds: {
+      sheet: "شيت",
+      lab: "معمل",
+      lecture: "محاضرة",
+      reference: "مرجع",
+      exam: "امتحان",
+      "past-paper": "امتحان سابق",
+    },
   },
   about: {
     descriptionHeading: "وصف المقرر",

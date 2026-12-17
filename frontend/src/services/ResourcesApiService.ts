@@ -39,14 +39,29 @@ export class ResourcesApiService {
     );
   }
 
+  getLectures(courseId?: string): Promise<readonly ResourceSummaryDto[]> {
+    const query = courseId
+      ? `?courseId=${encodeURIComponent(courseId)}`
+      : "";
+    return this.http
+      .get<ResourceListDto>(`/resources/lectures${query}`)
+      .then((res) => res.items);
+  }
+
+  getMaterials(courseId?: string): Promise<readonly ResourceSummaryDto[]> {
+    const query = courseId
+      ? `?courseId=${encodeURIComponent(courseId)}`
+      : "";
+    return this.http
+      .get<ResourceListDto>(`/resources/materials${query}`)
+      .then((res) => res.items);
+  }
+
   getStudyRoom(
     filters?: ResourceSearchFilters,
   ): Promise<readonly ResourceSummaryDto[]> {
     const params = searchParams(filters);
     params.delete("kind");
-    const course = filters?.courseId
-      ? `?courseId=${encodeURIComponent(filters.courseId)}`
-      : "";
     const lectures =
       !filters?.kind || filters.kind === "lecture"
         ? this.http.get<ResourceListDto>(
@@ -56,14 +71,14 @@ export class ResourcesApiService {
     const materials =
       !filters?.kind ||
       ["reference", "exam", "past-paper"].includes(filters.kind)
-        ? this.http.get<ResourceListDto>(`/resources/materials${course}`)
-        : Promise.resolve({ items: [] });
+        ? this.getMaterials(filters?.courseId)
+        : Promise.resolve([] as readonly ResourceSummaryDto[]);
     return Promise.all([lectures, materials]).then(
-      ([lectureList, materialList]) => {
+      ([lectureList, materialItems]) => {
         const q = filters?.query.toLocaleLowerCase();
         return [
           ...lectureList.items,
-          ...materialList.items.filter(
+          ...materialItems.filter(
             (item) =>
               (!filters?.kind || item.kind === filters.kind) &&
               (!q || item.title.toLocaleLowerCase().includes(q)),

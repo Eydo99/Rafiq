@@ -10,11 +10,11 @@ import type {
 import { ClassesApiService } from "../../services/ClassesApiService";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
 import { PdfViewerLink } from "../resources/PdfViewerLink";
-import { ResourceSearch } from "../resources/ResourceSearch.view";
-import { ResourceTypeSelect } from "../resources/ResourceTypeSelect";
 import { isSolvable } from "../resources/resourceNavigation";
+import resourceStyles from "../resources/ResourcesPage.module.css";
+import { ResourceKindIcon } from "../resources/sections/Saved/ResourceKindIcon";
 import { SheetsLabs } from "../resources/sections/SheetsLabs/SheetsLabs.view";
-import { StudyRoom } from "../resources/sections/StudyRoom/StudyRoom.view";
+import { useResourceQuery } from "../resources/useResourceQuery";
 import {
   classesIndexHref,
   classWorkspaceHref,
@@ -31,7 +31,23 @@ interface Props {
   readonly resourcesService?: ResourcesApiService;
 }
 
-type ResourceSubView = "all" | "sheets" | "study-room";
+type ClassResourceCategory =
+  | "lectures"
+  | "sheets"
+  | "assignments"
+  | "exams"
+  | "references";
+
+const RESOURCE_CATEGORIES: ReadonlyArray<{
+  readonly id: ClassResourceCategory;
+  readonly iconKind: ResourceKind;
+}> = [
+  { id: "lectures", iconKind: "lecture" },
+  { id: "sheets", iconKind: "sheet" },
+  { id: "assignments", iconKind: "lab" },
+  { id: "exams", iconKind: "exam" },
+  { id: "references", iconKind: "reference" },
+];
 
 export function ClassWorkspace({
   classesService = defaultClassesService,
@@ -220,8 +236,8 @@ export function ClassWorkspace({
           {tab === "overview" && <ClassOverviewTab detail={detail} />}
           {tab === "resources" && (
             <ClassResourcesTab
+              key={detail.course.id}
               courseId={detail.course.id}
-              courseName={detail.course.name}
               service={resourcesService}
             />
           )}
@@ -429,44 +445,38 @@ function ClassOverviewTab({ detail }: { readonly detail: ClassDetailDto }) {
 
 function ClassResourcesTab({
   courseId,
-  courseName,
   service,
 }: {
   readonly courseId: string;
-  readonly courseName: string;
   readonly service: ResourcesApiService;
 }) {
   const { locale } = useAppConfig();
   const s = getClassesStrings(locale);
 
-  const [subView, setSubView] = useState<ResourceSubView>("all");
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<ResourceKind | "">("");
+  const [category, setCategory] = useState<ClassResourceCategory>("lectures");
   const [submissionStatus, setSubmissionStatus] = useState<
     SubmissionStatus | ""
   >("");
 
-  function switchSubView(next: ResourceSubView) {
-    setSubView(next);
-    setKind("");
+  function selectCategory(next: ClassResourceCategory) {
+    setCategory(next);
     setSubmissionStatus("");
   }
 
   function clearFilters() {
-    setQuery("");
-    setKind("");
     setSubmissionStatus("");
   }
 
-  const hasUserFilters = Boolean(query.trim() || kind || submissionStatus);
-  const filters = useMemo(
+  const isTrackable = category === "sheets" || category === "assignments";
+  const hasSubmissionFilter = Boolean(isTrackable && submissionStatus);
+  const sheetFilters = useMemo(
     () => ({
-      query,
-      kind,
+      query: "",
+      kind: (category === "sheets" ? "sheet" : "") as ResourceKind | "",
       courseId,
-      ...(subView === "sheets" && submissionStatus ? { submissionStatus } : {}),
+      ...(submissionStatus ? { submissionStatus } : {}),
     }),
-    [courseId, kind, query, subView, submissionStatus],
+    [category, courseId, submissionStatus],
   );
 
   return (
@@ -475,49 +485,26 @@ function ClassResourcesTab({
         <div
           className={styles.subTabs}
           role="group"
-          aria-label={s.tabs.resources}
+          aria-label={s.resources.menuLabel}
         >
-          <button
-            type="button"
-            aria-pressed={subView === "all"}
-            onClick={() => switchSubView("all")}
-          >
-            {s.resources.all}
-          </button>
-          <button
-            type="button"
-            aria-pressed={subView === "sheets"}
-            onClick={() => switchSubView("sheets")}
-          >
-            {s.resources.sheetsLabs}
-          </button>
-          <button
-            type="button"
-            aria-pressed={subView === "study-room"}
-            onClick={() => switchSubView("study-room")}
-          >
-            {s.resources.studyRoom}
-          </button>
+          {RESOURCE_CATEGORIES.map(({ id, iconKind }) => (
+            <button
+              key={id}
+              type="button"
+              className={styles.categoryBtn}
+              aria-pressed={category === id}
+              onClick={() => selectCategory(id)}
+            >
+              <span className={styles.categoryIcon} aria-hidden="true">
+                <ResourceKindIcon kind={iconKind} />
+              </span>
+              <span>{s.resources[id]}</span>
+            </button>
+          ))}
         </div>
 
-        <div className={styles.resourceFilters}>
-          <label className={styles.searchField}>
-            <span>{s.resources.searchPlaceholder}</span>
-            <input
-              type="search"
-              value={query}
-              placeholder={s.resources.searchPlaceholder}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-
-          <ResourceTypeSelect
-            scope={subView === "all" ? "overview" : subView}
-            value={kind}
-            onChange={setKind}
-          />
-
-          {subView === "sheets" && (
+        {isTrackable && (
+          <div className={styles.resourceFilters}>
             <label>
               <span>{s.resources.submissionStatus}</span>
               <select
@@ -534,47 +521,142 @@ function ClassResourcesTab({
                 <option value="unsubmitted">{s.resources.unsubmitted}</option>
               </select>
             </label>
-          )}
 
-          {hasUserFilters && (
-            <button
-              type="button"
-              className={styles.clearBtn}
-              onClick={clearFilters}
-            >
-              {s.resources.clear}
-            </button>
-          )}
-        </div>
+            {hasSubmissionFilter && (
+              <button
+                type="button"
+                className={styles.clearBtn}
+                onClick={clearFilters}
+              >
+                {s.resources.clear}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {subView === "sheets" ? (
+      {isTrackable ? (
         <SheetsLabs
-          key={`sheets-${JSON.stringify(filters)}`}
-          filters={filters}
+          key={`${category}-${courseId}-${submissionStatus}`}
+          filters={sheetFilters}
           service={service}
           onClear={clearFilters}
-          showClear={hasUserFilters}
-        />
-      ) : subView === "study-room" ? (
-        <StudyRoom
-          key={`study-${JSON.stringify(filters)}`}
-          filters={filters}
-          service={service}
-          onClear={clearFilters}
-          showClear={hasUserFilters}
+          showClear={hasSubmissionFilter}
+          heading={
+            category === "sheets"
+              ? s.resources.sheets
+              : s.resources.assignments
+          }
+          emptyMessage={
+            hasSubmissionFilter
+              ? undefined
+              : category === "sheets"
+                ? s.resources.empty.sheets
+                : s.resources.empty.assignments
+          }
+          errorMessage={s.resources.loadError}
+          loadingMessage={s.resources.loading}
+          listAriaLabel={
+            category === "sheets"
+              ? s.resources.sheets
+              : s.resources.assignments
+          }
         />
       ) : (
-        <ResourceSearch
-          key={`all-${JSON.stringify(filters)}`}
-          filters={filters}
+        <ClassResourceList
+          key={`${category}-${courseId}`}
+          category={category}
+          courseId={courseId}
+          heading={s.resources[category]}
+          emptyMessage={s.resources.empty[category]}
           service={service}
-          onClear={clearFilters}
-          showClear={hasUserFilters}
-          heading={`${courseName} — ${s.tabs.resources}`}
         />
       )}
     </div>
+  );
+}
+
+function ClassResourceList({
+  category,
+  courseId,
+  heading,
+  emptyMessage,
+  service,
+}: {
+  readonly category: "lectures" | "exams" | "references";
+  readonly courseId: string;
+  readonly heading: string;
+  readonly emptyMessage: string;
+  readonly service: ResourcesApiService;
+}) {
+  const { locale } = useAppConfig();
+  const s = getClassesStrings(locale);
+
+  const load = useCallback(async () => {
+    if (category === "lectures") {
+      return service.getLectures(courseId);
+    }
+    const items = await service.getMaterials(courseId);
+    if (category === "exams") {
+      return items.filter(
+        (item) => item.kind === "exam" || item.kind === "past-paper",
+      );
+    }
+    return items.filter((item) => item.kind === "reference");
+  }, [category, courseId, service]);
+
+  const { state } = useResourceQuery(load);
+
+  return (
+    <section
+      className={resourceStyles.panel}
+      aria-labelledby="class-resources-heading"
+    >
+      <div className={resourceStyles.panelHeading}>
+        <h1 id="class-resources-heading" className={resourceStyles.panelTitle}>
+          {heading}
+        </h1>
+      </div>
+
+      {state.status === "loading" && (
+        <p role="status">{s.resources.loading}</p>
+      )}
+      {state.status === "error" && (
+        <p role="status">{s.resources.loadError}</p>
+      )}
+      {state.status === "ready" &&
+        (state.data.length ? (
+          <ul className={resourceStyles.searchResults}>
+            {state.data.map((item) => {
+              const href = sanitizeHref(item.resourceUrl ?? "");
+              const kindLabel = s.resources.kinds[item.kind] ?? item.kind;
+              return (
+                <li key={item.id}>
+                  {href !== "#" ? (
+                    <PdfViewerLink
+                      href={href}
+                      documentTitle={item.title}
+                      resourceId={item.id}
+                      solve={isSolvable(item.kind)}
+                    >
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.courseName} · {kindLabel}
+                      </small>
+                    </PdfViewerLink>
+                  ) : (
+                    <p>
+                      {item.title} · {item.courseName} · {kindLabel}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p role="status">{emptyMessage}</p>
+        ))}
+    </section>
   );
 }
 
