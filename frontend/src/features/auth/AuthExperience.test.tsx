@@ -84,6 +84,24 @@ function submitSignupForm() {
   fireEvent.click(screen.getAllByRole("button", { name: "Create account" })[1]);
 }
 
+it("updates signup password requirements and strength as the user types", () => {
+  renderAuth("/signup");
+  const password = screen.getByLabelText("Password", { selector: "input" });
+
+  expect(password).toHaveAccessibleDescription(/8–128 characters required/);
+  fireEvent.change(password, { target: { value: "short" } });
+  expect(screen.getByText("Weak")).toBeVisible();
+  expect(password).toHaveAccessibleDescription(/Lowercase letter met/);
+  expect(password).toHaveAccessibleDescription(/Uppercase letter required/);
+
+  fireEvent.change(password, { target: { value: "StrongPass1!" } });
+  expect(screen.getByText("Moderate")).toBeVisible();
+  expect(password).toHaveAccessibleDescription(/Special character met/);
+
+  fireEvent.change(password, { target: { value: "MountainTrail14!" } });
+  expect(screen.getByText("Strong")).toBeVisible();
+});
+
 it("keeps signup on verification after a bad code and opens sign-in after a valid code", async () => {
   const signup = jest
     .spyOn(AuthSessionService.prototype, "signup")
@@ -121,7 +139,10 @@ it("keeps signup on verification after a bad code and opens sign-in after a vali
   );
   expect(code).toBeVisible();
 
-  fireEvent.change(code, { target: { value: "012345" } });
+  fireEvent.paste(code, {
+    clipboardData: { getData: () => "012 345" },
+  });
+  expect(code).toHaveValue("012345");
   fireEvent.click(verifyButton);
   expect(
     await screen.findByLabelText("Email", { selector: "input" }),
