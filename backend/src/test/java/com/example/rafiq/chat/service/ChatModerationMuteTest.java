@@ -5,16 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.rafiq.chat.api.ChatMuteResponse;
+import com.example.rafiq.chat.config.CachedMuteStatus;
+import com.example.rafiq.chat.config.MuteCacheKey;
 import com.example.rafiq.chat.enums.ChatModerationAction;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.enums.MuteDuration;
 import com.example.rafiq.chat.persistence.ChatMuteEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.repository.ChatMuteRepository;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -45,12 +50,20 @@ class ChatModerationMuteTest {
     @Mock private ClassMembershipChecker membershipChecker;
     @Mock private ChatAuditLogService auditLogService;
 
+    private Cache<MuteCacheKey, CachedMuteStatus> userMuteCache;
     private ChatMuteService service;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        service = new ChatMuteService(muteRepository, membershipChecker, auditLogService, fixedClock);
+        userMuteCache = Caffeine.newBuilder().build();
+        service =
+                new ChatMuteService(
+                        muteRepository,
+                        membershipChecker,
+                        auditLogService,
+                        userMuteCache,
+                        fixedClock);
     }
 
     @Test
@@ -255,5 +268,98 @@ class ChatModerationMuteTest {
                 .isEqualTo(HttpStatus.CONFLICT);
 
         verify(muteRepository, never()).save(any());
+    }
+
+    @Test
+    void isUserMuted_cacheHit_queriesRepositoryOnce() {
+        ChatMuteEntity activeMute = new ChatMuteEntity();
+        activeMute.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+        when(muteRepository.findActiveMute(CLASS_ID, MEMBER_ID, NOW))
+                .thenReturn(Optional.of(activeMute));
+
+        assertThat(service.isUserMuted(CLASS_ID, MEMBER_ID)).isTrue();
+        assertThat(service.isUserMuted(CLASS_ID, MEMBER_ID)).isTrue();
+
+        verify(muteRepository, times(1)).findActiveMute(CLASS_ID, MEMBER_ID, NOW);
+    }
+
+    @Test
+    void isUserMuted_cacheInvalidatedOnMuteAndUnmute() {
+        when(muteRepository.findActiveMute(CLASS_ID, MEMBER_ID, NOW)).thenReturn(Optional.empty());
+        assertThat(service.isUserMuted(CLASS_ID, MEMBER_ID)).isFalse();
+
+        // Mute user -> invalidates cache
+        when(membershipChecker.getRole(CLASS_ID, LEADER_ID)).thenReturn(Optional.of(ClassRole.LEADER));
+        when(membershipChecker.getRole(CLASS_ID, MEMBER_ID)).thenReturn(Optional.of(ClassRole.MEMBER));
+        when(muteRepository.save(any(ChatMuteEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        service.muteUser(CLASS_ID, MEMBER_ID, LEADER_ID, MuteDuration.ONE_HOUR, "spam");
+
+        ChatMuteEntity activeMute = new ChatMuteEntity();
+        activeMute.setClassId(CLASS_ID);
+        activeMute.setUserId(MEMBER_ID);
+        activeMute.setMutedBy(LEADER_ID);
+        activeMute.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+        when(muteRepository.findActiveMute(CLASS_ID, MEMBER_ID, NOW))
+                .thenReturn(Optional.of(activeMute));
+
+        assertThat(service.isUserMuted(CLASS_ID, MEMBER_ID)).isTrue();
+
+        // Unmute user -> invalidates cache
+        service.unmuteUser(CLASS_ID, MEMBER_ID, LEADER_ID);
+        when(muteRepository.findActiveMute(CLASS_ID, MEMBER_ID, NOW)).thenReturn(Optional.empty());
+
+        assertThat(service.isUserMuted(CLASS_ID, MEMBER_ID)).isFalse();
+        verify(muteRepository, times(5)).findActiveMute(CLASS_ID, MEMBER_ID, NOW);
+    }
+
+    @Test
+    void isUserMuted_exactExpiry_returnsFalseAfterExpiresAtWithoutHittingRepo() {
+        MutableClock mutableClock = new MutableClock(NOW);
+        ChatMuteService timedService =
+                new ChatMuteService(
+                        muteRepository,
+                        membershipChecker,
+                        auditLogService,
+                        Caffeine.newBuilder().build(),
+                        mutableClock);
+
+        ChatMuteEntity activeMute = new ChatMuteEntity();
+        activeMute.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+        when(muteRepository.findActiveMute(CLASS_ID, MEMBER_ID, NOW))
+                .thenReturn(Optional.of(activeMute));
+
+        assertThat(timedService.isUserMuted(CLASS_ID, MEMBER_ID)).isTrue();
+
+        mutableClock.advance(ChronoUnit.HOURS.getDuration().plusSeconds(1));
+        assertThat(timedService.isUserMuted(CLASS_ID, MEMBER_ID)).isFalse();
+
+        verify(muteRepository, times(1)).findActiveMute(any(), any(), any());
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant initial) {
+            this.instant = initial;
+        }
+
+        void advance(java.time.Duration duration) {
+            this.instant = this.instant.plus(duration);
+        }
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
     }
 }
