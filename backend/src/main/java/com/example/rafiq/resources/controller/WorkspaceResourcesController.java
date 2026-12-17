@@ -13,12 +13,13 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/v1/resources")
+@RequestMapping({"/api/v1/resources", "/api/resources"})
 public class WorkspaceResourcesController {
   private static final Set<String> KINDS =
       Set.of("sheet", "lab", "lecture", "reference", "exam", "past-paper");
   private static final Set<String> ASSIGNMENTS = Set.of("sheet", "lab");
   private static final Set<String> SUBMISSION_STATUSES = Set.of("submitted", "unsubmitted");
+  private static final Set<String> SCOPES = Set.of("class", "mine");
   private final WorkspaceResourceService service;
 
   public WorkspaceResourcesController(WorkspaceResourceService service) {
@@ -26,9 +27,59 @@ public class WorkspaceResourcesController {
   }
 
   @GetMapping("/overview")
-  public ResponseEntity<Overview> overview(@AuthenticationPrincipal AuthenticatedAccount account) {
+  public ResponseEntity<Overview> overview(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestParam(required = false) UUID courseId,
+      @RequestParam(required = false) String scope) {
     studentId(account);
-    return privateResponse(service.overview(account));
+    String resolvedScope = optionalOption(scope, SCOPES);
+    return privateResponse(
+        service.overview(account, courseId, resolvedScope == null ? "class" : resolvedScope));
+  }
+
+  @PutMapping("/{resourceId}/progress")
+  public ResponseEntity<Resume> updateProgress(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID resourceId,
+      @RequestBody UpdateProgressRequest request) {
+    Resume updated = service.updateProgress(studentId(account), resourceId, request);
+    if (updated == null) {
+      return ResponseEntity.noContent()
+          .cacheControl(CacheControl.noStore().cachePrivate())
+          .build();
+    }
+    return privateResponse(updated);
+  }
+
+  @PostMapping("/classmate-help")
+  public ResponseEntity<ClassmateHelpItem> submitClassmateHelp(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody SubmitClassmateHelpRequest request) {
+    studentId(account);
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .cacheControl(CacheControl.noStore().cachePrivate())
+        .body(service.submitClassmateHelp(account, request));
+  }
+
+  @PatchMapping("/classmate-help/{helpId}/moderation")
+  public ResponseEntity<ClassmateHelpItem> moderateClassmateHelp(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID helpId,
+      @RequestBody ModerateClassmateHelpRequest request) {
+    studentId(account);
+    return privateResponse(service.moderateClassmateHelp(account, helpId, request));
+  }
+
+  @PostMapping("/classmate-help/{helpId}/helped")
+  public ResponseEntity<HelpVoteResponse> voteClassmateHelp(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID helpId) {
+    return privateResponse(service.voteClassmateHelp(studentId(account), helpId));
+  }
+
+  @DeleteMapping("/classmate-help/{helpId}/helped")
+  public ResponseEntity<HelpVoteResponse> unvoteClassmateHelp(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID helpId) {
+    return privateResponse(service.unvoteClassmateHelp(studentId(account), helpId));
   }
 
   @GetMapping("/enrolled-courses")
@@ -47,7 +98,8 @@ public class WorkspaceResourcesController {
     String query = normalizeQuery(q);
     String type = optionalOption(kind, KINDS);
     if (query.isEmpty() && type == null && courseId == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a query or choose a filter");
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Enter a query or choose a filter");
     }
     return privateResponse(service.search(student, query, type, courseId));
   }
@@ -77,7 +129,8 @@ public class WorkspaceResourcesController {
   }
 
   @GetMapping("/saved")
-  public ResponseEntity<SavedLibrary> saved(@AuthenticationPrincipal AuthenticatedAccount account) {
+  public ResponseEntity<SavedLibrary> saved(
+      @AuthenticationPrincipal AuthenticatedAccount account) {
     return privateResponse(service.saved(studentId(account)));
   }
 
@@ -118,6 +171,8 @@ public class WorkspaceResourcesController {
   }
 
   private static <T> ResponseEntity<T> privateResponse(T response) {
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(response);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore().cachePrivate())
+        .body(response);
   }
 }

@@ -12,8 +12,13 @@ import { createPortal } from "react-dom";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
+import { ResourcesApiService } from "../../services/ResourcesApiService";
 import { DrawingBoard } from "./DrawingBoard";
 import styles from "./PdfViewerModal.module.css";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const progressWriter = new ResourcesApiService();
 
 // Worker file is copied into /public by the "copy-pdf-worker" npm script.
 pdfjs.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL}/pdf.worker.min.js`;
@@ -219,6 +224,17 @@ export function PdfViewerModal({
     frame.current = requestAnimationFrame(updateCurrentPage);
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // Persist last viewed page for Resume when viewing a tracked workspace resource.
+  useEffect(() => {
+    if (!boardId || !UUID_PATTERN.test(boardId) || numPages < 1) return;
+    const timer = window.setTimeout(() => {
+      void progressWriter
+        .updateProgress(boardId, { currentPage: page, totalPages: numPages })
+        .catch(() => {});
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [boardId, page, numPages]);
 
   // After zooming, stay on the same page.
   useEffect(() => {
