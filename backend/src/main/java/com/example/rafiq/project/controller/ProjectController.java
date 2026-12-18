@@ -1,9 +1,14 @@
 package com.example.rafiq.project.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
+import com.example.rafiq.project.dto.CreateProjectRequest;
 import com.example.rafiq.project.dto.ProjectSummary;
+import com.example.rafiq.project.dto.ProjectSummary.Collaborator;
+import com.example.rafiq.project.entity.Project;
+import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectStatus;
 import com.example.rafiq.project.service.ProjectService;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
@@ -13,6 +18,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +33,48 @@ public class ProjectController {
 
   public ProjectController(ProjectService service) {
     this.service = service;
+  }
+
+  @PostMapping
+  public ResponseEntity<ProjectSummary> createProject(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @Valid @RequestBody CreateProjectRequest request) {
+
+    // account not provided
+    if (account == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+    }
+
+    // create a project using the data passed in the request dto
+    Project project =
+        service.createProject(
+            account.getUserId(),
+            request.title(),
+            request.description(),
+            request.courseId(),
+            request.dueDate());
+
+    // Build a summary for that project to be displayed by the card with no tasks,docs or
+    // collaborators
+    ProjectSummary summary =
+        new ProjectSummary(
+            project.getId(),
+            project.getTitle(),
+            project.getDescription(),
+            project.getCourseId(),
+            project.getStatus(),
+            project.getDueDate(),
+            0,
+            0,
+            0,
+            List.of(
+                new Collaborator(
+                    account.getUserId(), account.getUsername(), ProjectMemberRole.OWNER)));
+
+    // return the project summary
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .cacheControl(CacheControl.noStore().cachePrivate())
+        .body(summary);
   }
 
   @GetMapping

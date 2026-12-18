@@ -8,6 +8,10 @@ import static java.util.stream.Collectors.toMap;
 import com.example.rafiq.project.dto.ProjectSummary;
 import com.example.rafiq.project.dto.ProjectSummary.Collaborator;
 import com.example.rafiq.project.entity.Project;
+import com.example.rafiq.project.entity.ProjectMember;
+import com.example.rafiq.project.entity.ProjectMemberId;
+import com.example.rafiq.project.enums.ProjectMemberRole;
+import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectStatus;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.repository.ProjectDocRepository.DocCount;
@@ -16,13 +20,16 @@ import com.example.rafiq.project.repository.ProjectMemberRepository.AcceptedColl
 import com.example.rafiq.project.repository.ProjectRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository.TaskCounts;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProjectService {
@@ -41,6 +48,37 @@ public class ProjectService {
     this.taskRepo = taskRepo;
     this.docRepo = docs;
     this.memberRepo = members;
+  }
+
+  // create a project for a user
+  @Transactional
+  public Project createProject(
+      UUID creatorId, String title, String description, UUID courseId, Instant dueDate) {
+
+    // if project will be linked with a course check that the course exists
+    if (courseId != null && !projectRepo.courseExists(courseId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+    }
+
+    // create a project entity with its attributes
+    Project project = new Project(title, description, courseId, dueDate, creatorId);
+
+    // save the project in the database
+    Project savedProject = projectRepo.save(project);
+
+    // create an owner entity with its attributes
+    ProjectMember owner =
+        new ProjectMember(
+            new ProjectMemberId(savedProject.getId(), creatorId),
+            ProjectMemberRole.OWNER,
+            ProjectMemberStatus.ACCEPTED,
+            Instant.now());
+
+    // save the owner in the database
+    memberRepo.save(owner);
+
+    // return the created object
+    return savedProject;
   }
 
   // list all projects for a user

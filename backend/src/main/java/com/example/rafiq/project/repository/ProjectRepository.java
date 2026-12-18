@@ -11,6 +11,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
+  @Query(value = "select exists (select 1 from course where id = :courseId)", nativeQuery = true)
+  boolean courseExists(@Param("courseId") UUID courseId);
+
   // return only projects where the given user has an ACCEPTED membership
   default List<Project> findAllByAcceptedMember(UUID userId) {
     return findAllByAcceptedMember(userId, null, null, false, null, Sort.unsorted());

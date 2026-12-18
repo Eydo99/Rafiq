@@ -18,122 +18,130 @@ import java.util.UUID;
 @Table(name = "project")
 public class Project {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private UUID id;
 
-    @Column(nullable = false, length = 255)
-    private String title;
+  @Column(nullable = false, length = 255)
+  private String title;
 
-    @Column(columnDefinition = "text")
-    private String description;
+  @Column(columnDefinition = "text")
+  private String description;
 
-    @Column(name = "course_id")
-    private UUID courseId;
+  @Column(name = "course_id")
+  private UUID courseId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private ProjectStatus status = ProjectStatus.ACTIVE;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private ProjectStatus status = ProjectStatus.ACTIVE;
 
-    @Column(name = "due_date")
-    private Instant dueDate;
+  @Column(name = "due_date")
+  private Instant dueDate;
 
-    @Column(name = "created_by")
-    private UUID createdBy;
+  @Column(name = "created_by")
+  private UUID createdBy;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+  @Column(name = "created_at", nullable = false, updatable = false)
+  private Instant createdAt;
 
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+  @Column(name = "updated_at", nullable = false)
+  private Instant updatedAt;
 
-    public Project() {}
+  public Project() {}
 
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        if (createdAt == null) {
-            createdAt = now;
-        }
-        if (updatedAt == null) {
-            updatedAt = now;
-        }
+  public Project(String title, String description, UUID courseId, Instant dueDate, UUID createdBy) {
+    this.title = title;
+    this.description = description;
+    this.courseId = courseId;
+    this.dueDate = dueDate;
+    this.createdBy = createdBy;
+  }
+
+  @PrePersist
+  void onCreate() {
+    Instant now = Instant.now();
+    if (createdAt == null) {
+      createdAt = now;
     }
-
-    @PreUpdate
-    void onUpdate() {
-        updatedAt = Instant.now();
+    if (updatedAt == null) {
+      updatedAt = now;
     }
+  }
 
-    public UUID getId() {
-        return id;
-    }
+  @PreUpdate
+  void onUpdate() {
+    updatedAt = Instant.now();
+  }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
+  public UUID getId() {
+    return id;
+  }
 
-    public String getTitle() {
-        return title;
-    }
+  public void setId(UUID id) {
+    this.id = id;
+  }
 
-    public void setTitle(String title) {
-        this.title = title;
-    }
+  public String getTitle() {
+    return title;
+  }
 
-    public String getDescription() {
-        return description;
-    }
+  public void setTitle(String title) {
+    this.title = title;
+  }
 
-    public void setDescription(String description) {
-        this.description = description;
-    }
+  public String getDescription() {
+    return description;
+  }
 
-    public UUID getCourseId() {
-        return courseId;
-    }
+  public void setDescription(String description) {
+    this.description = description;
+  }
 
-    public void setCourseId(UUID courseId) {
-        this.courseId = courseId;
-    }
+  public UUID getCourseId() {
+    return courseId;
+  }
 
-    public ProjectStatus getStatus() {
-        return status;
-    }
+  public void setCourseId(UUID courseId) {
+    this.courseId = courseId;
+  }
 
-    public void setStatus(ProjectStatus status) {
-        this.status = status;
-    }
+  public ProjectStatus getStatus() {
+    return status;
+  }
 
-    public Instant getDueDate() {
-        return dueDate;
-    }
+  public void setStatus(ProjectStatus status) {
+    this.status = status;
+  }
 
-    public void setDueDate(Instant dueDate) {
-        this.dueDate = dueDate;
-    }
+  public Instant getDueDate() {
+    return dueDate;
+  }
 
-    public UUID getCreatedBy() {
-        return createdBy;
-    }
+  public void setDueDate(Instant dueDate) {
+    this.dueDate = dueDate;
+  }
 
-    public void setCreatedBy(UUID createdBy) {
-        this.createdBy = createdBy;
-    }
+  public UUID getCreatedBy() {
+    return createdBy;
+  }
 
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
+  public void setCreatedBy(UUID createdBy) {
+    this.createdBy = createdBy;
+  }
 
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
+  public Instant getCreatedAt() {
+    return createdAt;
+  }
 
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
+  public void setCreatedAt(Instant createdAt) {
+    this.createdAt = createdAt;
+  }
 
-    public void setUpdatedAt(Instant updatedAt) {
-        this.updatedAt = updatedAt;
-    }
+  public Instant getUpdatedAt() {
+    return updatedAt;
+  }
+
+  public void setUpdatedAt(Instant updatedAt) {
+    this.updatedAt = updatedAt;
+  }
 }
