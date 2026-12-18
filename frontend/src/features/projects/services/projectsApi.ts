@@ -1,8 +1,21 @@
 import { AuthSessionService } from "../../../services/AuthSessionService";
 import { HttpClient } from "../../../services/HttpClient";
-import type { ProjectStatus, ProjectSummary } from "../types/project.types";
+import type {
+  ProjectMemberRole,
+  ProjectStatus,
+  ProjectSummary,
+} from "../types/project.types";
 
 export type ProjectSort = "recent" | "dueDate" | "title";
+export type ProjectInvitationAction = "accept" | "decline";
+
+export interface PendingProjectInvitation {
+  readonly projectId: string;
+  readonly projectTitle: string;
+  readonly courseCode: string | null;
+  readonly invitedByUsername: string | null;
+  readonly role: ProjectMemberRole;
+}
 
 export interface ProjectFilters {
   search: string;
@@ -23,6 +36,25 @@ const http = new HttpClient();
 const auth = new AuthSessionService();
 
 export const projectsApi = {
+  listInvitations(): Promise<readonly PendingProjectInvitation[]> {
+    return http.get<readonly PendingProjectInvitation[]>(
+      "/projects/invitations",
+    );
+  },
+
+  async respondToInvitation(
+    projectId: string,
+    action: ProjectInvitationAction,
+  ): Promise<void> {
+    const path = `/projects/${encodeURIComponent(projectId)}/invitations/${action}`;
+    const headers = await auth.csrfHeaders();
+    if (action === "accept") {
+      await http.post<void>(path, {}, headers);
+    } else {
+      await http.delete<void>(path, headers);
+    }
+  },
+
   list(filters: ProjectFilters): Promise<readonly ProjectSummary[]> {
     const query = new URLSearchParams({ sort: filters.sort });
     const search = filters.search.trim();

@@ -16,6 +16,7 @@ import { PlannerPage } from "./features/planner";
 import { AdminPage, AdminRoute } from "./features/admin";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ProjectsPage, ProjectWorkspacePage } from "./features/projects";
+import { useProjectInvitations } from "./features/projects/hooks/useProjectInvitations";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
 import { appPaths, workspacePages } from "./routing/appPaths";
@@ -25,6 +26,10 @@ function AppRoutes() {
   const landing = useLandingController();
   const { status, account, refreshSession } = useBrowserSession();
   const location = useLocation();
+  const invitations = useProjectInvitations(
+    status === "signed-in" ? account?.userId : undefined,
+    location.pathname.replace(/\/+$/, "") === appPaths.projects,
+  );
   const isAdmin = account?.roleCodes.includes("ADMIN") ?? false;
   const authPage =
     location.pathname === appPaths.login ||
@@ -46,6 +51,7 @@ function AppRoutes() {
             locale={landing.locale}
             navActions={landing.model.navActions}
             isDark={landing.isDark}
+            pendingProjectInvitesCount={invitations.items.length}
             onToggleTheme={landing.toggleTheme}
             onToggleLocale={landing.toggleLocale}
           />
@@ -119,7 +125,10 @@ function AppRoutes() {
                     ) : page.path === appPaths.chat ? (
                       <ChatPage />
                     ) : page.path === appPaths.projects ? (
-                      <ProjectsPage />
+                      <ProjectsPage
+                        locale={landing.locale}
+                        invitations={invitations}
+                      />
                     ) : (
                       <main className={noticeStyles.notice}>
                         <h1>{page[landing.locale]}</h1>
