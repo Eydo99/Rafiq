@@ -13,6 +13,7 @@ public class WsMessagePayload {
   UUID roomId;
   UUID userId;
   String senderUsername;
+  String senderRole;
   String kind;
   String body;
   UUID replyToId;
@@ -23,18 +24,29 @@ public class WsMessagePayload {
   String clientMessageId;
 
   public static WsMessagePayload from(ChatMessageEntity entity, String clientMessageId) {
-    return from(entity, clientMessageId, "Unknown User");
+    return from(entity, clientMessageId, "Unknown User", "MEMBER");
   }
 
   public static WsMessagePayload from(
       ChatMessageEntity entity, String clientMessageId, String senderUsername) {
+    return from(entity, clientMessageId, senderUsername, "MEMBER");
+  }
+
+  public static WsMessagePayload from(
+      ChatMessageEntity entity,
+      String clientMessageId,
+      String senderUsername,
+      String senderRole) {
     String resolvedUsername =
         senderUsername == null || senderUsername.isBlank() ? "Unknown User" : senderUsername;
+    String resolvedRole =
+        senderRole == null || senderRole.isBlank() ? "MEMBER" : senderRole;
     return WsMessagePayload.builder()
         .id(entity.getId())
         .roomId(entity.getRoomId())
         .userId(entity.getUserId())
         .senderUsername(resolvedUsername)
+        .senderRole(resolvedRole)
         .kind(entity.getKind().name())
         .body(entity.getBody())
         .replyToId(entity.getReplyToId())

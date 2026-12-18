@@ -110,13 +110,20 @@ export function ChatPage({
     announcementRoomId !== null && pinnedPanelRoomId === announcementRoomId;
 
   const currentUserRole: ChatRole | "MEMBER" = useMemo(() => {
+    const activeRoom =
+      rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
+    const roomRole = activeRoom?.currentUserRole?.toUpperCase();
+    if (roomRole === "LEADER") return "LEADER";
+    if (roomRole === "MODERATOR") return "MODERATOR";
+    if (roomRole === "MEMBER") return "MEMBER";
+
     const roles = user?.roleCodes ?? [];
     if (roles.some((r) => r.toUpperCase().includes("LEADER"))) return "LEADER";
     if (roles.some((r) => r.toUpperCase().includes("MODERATOR"))) {
       return "MODERATOR";
     }
     return "MEMBER";
-  }, [user]);
+  }, [rooms, selectedRoomId, user]);
 
   const showFeedback = useCallback((text: string) => {
     setFeedbackNotice(text);

@@ -35,6 +35,7 @@ export interface ChatRoom {
   readonly isMuted: boolean;
   readonly canPinAnnouncements?: boolean;
   readonly canPostAnnouncements?: boolean;
+  readonly currentUserRole?: ChatRole | "MEMBER";
   readonly createdAt: string;
 }
 
@@ -65,7 +66,7 @@ export interface ChatMessage {
   readonly senderId: string;
   readonly senderUsername?: string;
   readonly senderName?: string;
-  readonly senderRole?: ChatRole | null;
+  readonly senderRole?: ChatRole | "MEMBER" | null;
   readonly kind?: ChatMessageKind;
   readonly body: string;
   readonly status?: ChatMessageStatus;
@@ -101,7 +102,7 @@ export interface WsSendMessageRequest {
 
 export interface WsRoomEvent {
   readonly eventType:
-    "MESSAGE_CREATED" | "MESSAGE_DELETED" | "MESSAGE_RESTORED" | string;
+  "MESSAGE_CREATED" | "MESSAGE_DELETED" | "MESSAGE_RESTORED" | string;
   readonly roomId: string;
   readonly timestamp?: string;
   readonly payload?: ChatMessage & { clientMessageId?: string };

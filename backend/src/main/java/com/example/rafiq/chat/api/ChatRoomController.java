@@ -1,5 +1,6 @@
 package com.example.rafiq.chat.api;
 
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.service.ChatRoomService;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ public class ChatRoomController {
 
   @GetMapping
   public List<ChatRoomResponse> listRooms(@PathVariable UUID classId) {
+    ClassRole currentUserRole = chatRoomService.getCurrentUserRole(classId);
     return chatRoomService.listRoomsWithUnreadCounts(classId).stream()
         .map(
             room ->
@@ -28,7 +30,8 @@ public class ChatRoomController {
                     room.unreadCount(),
                     room.muted(),
                     room.canPinAnnouncements(),
-                    room.canPostAnnouncements()))
+                    room.canPostAnnouncements(),
+                    currentUserRole))
         .toList();
   }
 }

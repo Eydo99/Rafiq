@@ -8,11 +8,6 @@ import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-
-/**
- * Real database-backed {@link ClassMembershipChecker} reading from {@code course},
- * {@code student_course}, and {@code app_user_role}.
- */
 @Component
 @Primary
 public class JdbcClassMembershipChecker implements ClassMembershipChecker {
@@ -34,30 +29,36 @@ public class JdbcClassMembershipChecker implements ClassMembershipChecker {
             return Optional.empty();
         }
 
-        boolean enrolled = isEnrolled(classId, userId);
-        List<String> roles =
+        List<String> classRoles =
+                jdbcTemplate.queryForList(
+                        "SELECT class_role FROM student_course WHERE course_id = ? AND user_id = ?",
+                        String.class,
+                        classId,
+                        userId);
+
+        if (!classRoles.isEmpty()) {
+            String raw = classRoles.getFirst();
+            if ("LEADER".equalsIgnoreCase(raw)) {
+                return Optional.of(ClassRole.LEADER);
+            }
+            if ("MODERATOR".equalsIgnoreCase(raw)) {
+                return Optional.of(ClassRole.MODERATOR);
+            }
+            return Optional.of(ClassRole.MEMBER);
+        }
+
+        List<String> appRoles =
                 jdbcTemplate.queryForList(
                         "SELECT role_code FROM app_user_role WHERE user_id = ?",
                         String.class,
                         userId);
 
-        boolean isAdmin = roles.stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r));
-        if (isAdmin && (enrolled || courseExists(classId))) {
+        boolean isAdmin = appRoles.stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r));
+        if (isAdmin && courseExists(classId)) {
             return Optional.of(ClassRole.LEADER);
         }
 
-        if (!enrolled) {
-            return Optional.empty();
-        }
-
-        if (roles.stream().anyMatch(r -> "MODERATOR".equalsIgnoreCase(r))) {
-            return Optional.of(ClassRole.MODERATOR);
-        }
-        if (roles.stream().anyMatch(r -> "LEADER".equalsIgnoreCase(r))) {
-            return Optional.of(ClassRole.LEADER);
-        }
-
-        return Optional.of(ClassRole.MEMBER);
+        return Optional.empty();
     }
 
     @Override

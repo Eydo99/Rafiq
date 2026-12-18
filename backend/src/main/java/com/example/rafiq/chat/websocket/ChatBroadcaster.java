@@ -6,7 +6,9 @@ import com.example.rafiq.chat.dto.WsClassSummaryEvent;
 import com.example.rafiq.chat.dto.WsErrorEvent;
 import com.example.rafiq.chat.dto.WsMessagePayload;
 import com.example.rafiq.chat.dto.WsRoomEvent;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
+import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.service.ChatPinService.RoomPinsChanged;
 import java.time.Instant;
 import java.util.UUID;
@@ -25,6 +27,7 @@ public class ChatBroadcaster {
 
   private final SimpMessagingTemplate messagingTemplate;
   private final ApplicationUserRepository applicationUserRepository;
+  private final ClassMembershipChecker classMembershipChecker;
 
   @TransactionalEventListener
   public void broadcastPinsChanged(RoomPinsChanged event) {
@@ -48,7 +51,13 @@ public class ChatBroadcaster {
             .findById(saved.getUserId())
             .map(ApplicationUserEntity::getUsername)
             .orElse("Unknown User");
-    WsMessagePayload payload = WsMessagePayload.from(saved, clientMessageId, senderUsername);
+    String senderRole =
+        classMembershipChecker
+            .getRole(classId, saved.getUserId())
+            .orElse(ClassRole.MEMBER)
+            .name();
+    WsMessagePayload payload =
+        WsMessagePayload.from(saved, clientMessageId, senderUsername, senderRole);
 
     WsRoomEvent roomEvent =
         WsRoomEvent.builder()

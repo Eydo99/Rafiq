@@ -5,6 +5,7 @@ import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.chat.api.ChatMessageResponse;
 import com.example.rafiq.chat.api.MessagePageResponse;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
@@ -101,7 +102,7 @@ public class ChatHistoryService {
                 ? encodeCursor(page.getFirst())
                 : null;
 
-        List<ChatMessageResponse> responses = mapWithUsernames(page);
+        List<ChatMessageResponse> responses = mapWithUsernames(room.getClassId(), page);
         return new MessagePageResponse(responses, nextCursor, hasMore);
     }
 
@@ -161,7 +162,7 @@ public class ChatHistoryService {
         boolean hasMore = fetched.size() > limit;
         List<ChatMessageEntity> page = hasMore ? fetched.subList(0, limit) : fetched;
 
-        List<ChatMessageResponse> responses = mapWithUsernames(page);
+        List<ChatMessageResponse> responses = mapWithUsernames(room.getClassId(), page);
 
         String nextCursor = hasMore && !responses.isEmpty()
                 ? responses.get(responses.size() - 1).id().toString()
@@ -170,7 +171,8 @@ public class ChatHistoryService {
         return new MessagePageResponse(responses, nextCursor, hasMore);
     }
 
-    private List<ChatMessageResponse> mapWithUsernames(List<ChatMessageEntity> messages) {
+    private List<ChatMessageResponse> mapWithUsernames(
+            UUID classId, List<ChatMessageEntity> messages) {
         if (messages.isEmpty()) {
             return List.of();
         }
@@ -182,9 +184,15 @@ public class ChatHistoryService {
                         ApplicationUserEntity::getId,
                         ApplicationUserEntity::getUsername,
                         (a, b) -> a));
+        Map<UUID, ClassRole> rolesById = userIds.stream()
+                .collect(Collectors.toMap(
+                        uid -> uid,
+                        uid -> classMembershipChecker.getRole(classId, uid).orElse(ClassRole.MEMBER)));
         return messages.stream()
                 .map(msg -> ChatMessageResponse.from(
-                        msg, usernamesById.getOrDefault(msg.getUserId(), ChatMessageResponse.UNKNOWN_USER)))
+                        msg,
+                        usernamesById.getOrDefault(msg.getUserId(), ChatMessageResponse.UNKNOWN_USER),
+                        rolesById.getOrDefault(msg.getUserId(), ClassRole.MEMBER)))
                 .toList();
     }
 }

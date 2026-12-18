@@ -1,6 +1,7 @@
 package com.example.rafiq.chat.api;
 
 import com.example.rafiq.chat.enums.ChatRoomType;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import java.time.Instant;
 import java.util.UUID;
@@ -16,6 +17,7 @@ public record ChatRoomResponse(
     boolean isMuted,
     boolean canPinAnnouncements,
     boolean canPostAnnouncements,
+    ClassRole currentUserRole,
     Instant createdAt) {
 
   public static ChatRoomResponse from(
@@ -24,6 +26,22 @@ public record ChatRoomResponse(
       boolean muted,
       boolean canPinAnnouncements,
       boolean canPostAnnouncements) {
+    return from(
+        room,
+        unreadCount,
+        muted,
+        canPinAnnouncements,
+        canPostAnnouncements,
+        ClassRole.MEMBER);
+  }
+
+  public static ChatRoomResponse from(
+      ChatRoomEntity room,
+      int unreadCount,
+      boolean muted,
+      boolean canPinAnnouncements,
+      boolean canPostAnnouncements,
+      ClassRole currentUserRole) {
     return new ChatRoomResponse(
         room.getId(),
         room.getClassId(),
@@ -34,6 +52,7 @@ public record ChatRoomResponse(
         muted,
         canPinAnnouncements,
         canPostAnnouncements,
+        currentUserRole != null ? currentUserRole : ClassRole.MEMBER,
         room.getCreatedAt());
   }
 }
