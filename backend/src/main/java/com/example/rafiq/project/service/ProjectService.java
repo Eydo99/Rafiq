@@ -16,6 +16,7 @@ import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectStatus;
+import com.example.rafiq.project.exception.ProjectServiceException;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.repository.ProjectDocRepository.DocCount;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
@@ -31,10 +32,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProjectService {
@@ -69,7 +68,8 @@ public class ProjectService {
     ProjectMember viewer = accessService.requireMember(projectId, userId);
 
     // get the project that the member is requesting
-    Project project = projectRepo.findById(projectId).orElseThrow(ProjectService::projectNotFound);
+    Project project =
+        projectRepo.findById(projectId).orElseThrow(ProjectServiceException::projectNotFound);
 
     // return the details of the project
     return detail(project, viewer.getRole());
@@ -80,7 +80,7 @@ public class ProjectService {
 
     // get the project from the db
     Project project =
-        projectRepo.findForUpdate(projectId).orElseThrow(ProjectService::projectNotFound);
+        projectRepo.findForUpdate(projectId).orElseThrow(ProjectServiceException::projectNotFound);
 
     // check that the member requesting the update is an owner
     accessService.requireOwner(projectId, userId);
@@ -114,7 +114,7 @@ public class ProjectService {
 
     // get the project to be deleted
     Project project =
-        projectRepo.findForUpdate(projectId).orElseThrow(ProjectService::projectNotFound);
+        projectRepo.findForUpdate(projectId).orElseThrow(ProjectServiceException::projectNotFound);
 
     // check that the requester is an owner
     accessService.requireOwner(projectId, userId);
@@ -165,13 +165,9 @@ public class ProjectService {
         members);
   }
 
-  private static ResponseStatusException projectNotFound() {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found");
-  }
-
   private void requireExistingCourse(UUID courseId) {
     if (courseId != null && !projectRepo.courseExists(courseId)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+      throw ProjectServiceException.courseNotFound();
     }
   }
 
