@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
 import { AuthSessionService } from "./services/AuthSessionService";
+import { DashboardApiService } from "./services/DashboardApiService";
 import { ApiNetworkError } from "./services/HttpClient";
 import { ResourcesApiService } from "./services/ResourcesApiService";
 
@@ -13,6 +14,11 @@ beforeEach(() => {
     .spyOn(AuthSessionService.prototype, "getSession")
     .mockRejectedValue(
       new ApiNetworkError("Sign-in required", 401, "/session"),
+    );
+  jest
+    .spyOn(DashboardApiService.prototype, "getOverview")
+    .mockRejectedValue(
+      new ApiNetworkError("Sign-in required", 401, "/dashboard/overview"),
     );
 });
 

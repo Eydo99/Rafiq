@@ -11,6 +11,7 @@ import noticeStyles from "./RouteNotice.module.css";
 import { AuthExperience } from "./features/auth/AuthExperience";
 import "./features/auth/auth-generated.css";
 import { ChatPage } from "./features/chat";
+import { DashboardPage } from "./features/dashboard";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
@@ -83,7 +84,9 @@ function AppRoutes() {
                     locale={landing.locale}
                     title={page[landing.locale]}
                   >
-                    {page.path === appPaths.chat ? (
+                    {page.path === appPaths.dashboard ? (
+                      <DashboardPage />
+                    ) : page.path === appPaths.chat ? (
                       <ChatPage />
                     ) : (
                       <main className={noticeStyles.notice}>

@@ -85,6 +85,7 @@ public class SecurityConfig {
                           boolean workspaceRequest =
                             path.equals("/api/auth/session")
                                 || path.startsWith("/api/v1/resources/")
+                                || path.startsWith("/api/v1/dashboard/")
                                 || path.equals("/api/v1/classes")
                                 || path.startsWith("/api/v1/classes/")
                                 || path.startsWith("/api/resources/");
