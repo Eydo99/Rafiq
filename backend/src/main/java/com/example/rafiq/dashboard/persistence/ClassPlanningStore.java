@@ -98,6 +98,49 @@ public class ClassPlanningStore {
         .param("validUntil", validUntil)
         .param("createdBy", createdBy)
         .update();
+    jdbc.sql(
+            """
+            insert into class_session_series
+              (id, course_id, session_type, title, location, day_of_week, start_time, end_time,
+               timezone, week_pattern, status, version, valid_from, valid_until, created_by)
+            values
+              (:id, :courseId, 'lecture', :title, cast(:location as text), :dayOfWeek,
+               :startTime, :endTime, :timezone, 'all', 'published', 1, :validFrom,
+               cast(:validUntil as date), :createdBy)
+            on conflict (id) do nothing
+            """)
+        .param("id", id)
+        .param("courseId", courseId)
+        .param("title", title)
+        .param("location", location)
+        .param("dayOfWeek", dayOfWeek)
+        .param("startTime", Time.valueOf(startTime))
+        .param("endTime", Time.valueOf(endTime))
+        .param("timezone", timezone)
+        .param("validFrom", validFrom)
+        .param("validUntil", validUntil)
+        .param("createdBy", createdBy)
+        .update();
+    jdbc.sql(
+            """
+            insert into class_session_version
+              (series_id, version, effective_from, effective_until, session_type, title,
+               location, day_of_week, start_time, end_time, timezone, week_pattern)
+            values
+              (:id, 1, :validFrom, cast(:validUntil as date), 'lecture', :title,
+               cast(:location as text), :dayOfWeek, :startTime, :endTime, :timezone, 'all')
+            on conflict (series_id, version) do nothing
+            """)
+        .param("id", id)
+        .param("title", title)
+        .param("location", location)
+        .param("dayOfWeek", dayOfWeek)
+        .param("startTime", Time.valueOf(startTime))
+        .param("endTime", Time.valueOf(endTime))
+        .param("timezone", timezone)
+        .param("validFrom", validFrom)
+        .param("validUntil", validUntil)
+        .update();
     return findLectureSchedule(courseId, id)
         .orElseThrow(() -> new IllegalStateException("Created lecture schedule was not found"));
   }
@@ -140,10 +183,64 @@ public class ClassPlanningStore {
             .param("courseId", courseId)
             .update();
     if (updated == 0) return Optional.empty();
+    jdbc.sql(
+            """
+            update class_session_series
+            set title = :title,
+                location = cast(:location as text),
+                day_of_week = :dayOfWeek,
+                start_time = :startTime,
+                end_time = :endTime,
+                timezone = :timezone,
+                valid_from = :validFrom,
+                valid_until = cast(:validUntil as date),
+                updated_at = clock_timestamp()
+            where id = :scheduleId and course_id = :courseId
+            """)
+        .param("title", title)
+        .param("location", location)
+        .param("dayOfWeek", dayOfWeek)
+        .param("startTime", Time.valueOf(startTime))
+        .param("endTime", Time.valueOf(endTime))
+        .param("timezone", timezone)
+        .param("validFrom", validFrom)
+        .param("validUntil", validUntil)
+        .param("scheduleId", scheduleId)
+        .param("courseId", courseId)
+        .update();
+    jdbc.sql(
+            """
+            update class_session_version
+            set title = :title,
+                location = cast(:location as text),
+                day_of_week = :dayOfWeek,
+                start_time = :startTime,
+                end_time = :endTime,
+                timezone = :timezone,
+                effective_from = :validFrom,
+                effective_until = cast(:validUntil as date)
+            where series_id = :scheduleId and version = (
+                select max(v.version) from class_session_version v where v.series_id = :scheduleId
+            )
+            """)
+        .param("title", title)
+        .param("location", location)
+        .param("dayOfWeek", dayOfWeek)
+        .param("startTime", Time.valueOf(startTime))
+        .param("endTime", Time.valueOf(endTime))
+        .param("timezone", timezone)
+        .param("validFrom", validFrom)
+        .param("validUntil", validUntil)
+        .param("scheduleId", scheduleId)
+        .update();
     return findLectureSchedule(courseId, scheduleId);
   }
 
   public boolean deleteLectureSchedule(UUID courseId, UUID scheduleId) {
+    jdbc.sql("delete from class_session_series where id = :scheduleId and course_id = :courseId")
+        .param("scheduleId", scheduleId)
+        .param("courseId", courseId)
+        .update();
     return jdbc.sql(
                 "delete from course_lecture_schedule where id = :scheduleId and course_id = :courseId")
             .param("scheduleId", scheduleId)

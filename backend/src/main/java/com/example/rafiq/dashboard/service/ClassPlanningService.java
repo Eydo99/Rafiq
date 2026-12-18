@@ -25,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ClassPlanningService {
-  private static final Set<String> EVENT_KINDS = Set.of("exam", "other");
+  private static final Set<String> EVENT_KINDS = Set.of("exam", "other", "makeup");
   private static final Set<String> ASSIGNMENT_KINDS = Set.of("sheet", "lab");
   private static final String DEFAULT_TIMEZONE = "Africa/Cairo";
   private static final ZoneOffset APP_OFFSET = ZoneOffset.UTC;
@@ -282,7 +282,10 @@ public class ClassPlanningService {
           request.timezone() == null || request.timezone().isBlank()
               ? DEFAULT_TIMEZONE
               : validateZone(request.timezone());
-      validFrom = request.validFrom() == null ? LocalDate.now(APP_OFFSET) : request.validFrom();
+      validFrom =
+          request.validFrom() == null
+              ? LocalDate.now(ZoneId.of(timezone))
+              : request.validFrom();
       validUntil = request.validUntil();
     } else {
       title =

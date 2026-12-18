@@ -351,9 +351,11 @@ public class ClassWorkspaceQueries {
                 select exists (
                     select 1 from course_admin where user_id = :userId
                 ) or exists (
+                    select 1 from class_leader where user_id = :userId
+                ) or exists (
                     select 1 from student_course sc
                     where sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
                 )
                 """)
             .param("userId", userId)
@@ -370,10 +372,15 @@ public class ClassWorkspaceQueries {
                 select exists (
                     select 1 from course_admin where course_id = :courseId and user_id = :userId
                 ) or exists (
+                    select 1
+                    from course c
+                    join class_leader cl on cl.class_id = c.class_id
+                    where c.id = :courseId and cl.user_id = :userId
+                ) or exists (
                     select 1 from student_course sc
                     where sc.course_id = :courseId
                       and sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
                 )
                 """)
             .param("courseId", courseId)
