@@ -13,6 +13,7 @@ import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.project.entity.Project;
 import com.example.rafiq.project.service.ProjectService;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -42,7 +43,7 @@ class ProjectControllerTest {
   @Test
   void createsProjectForTheAuthenticatedAccount() throws Exception {
     UUID courseId = UUID.randomUUID();
-    Instant dueDate = Instant.parse("2027-01-15T12:00:00Z");
+    Instant dueDate = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
     Project project = new Project("Group project", "Design report", courseId, dueDate, CREATOR_ID);
     project.setId(UUID.randomUUID());
     when(service.createProject(CREATOR_ID, "Group project", "Design report", courseId, dueDate))
@@ -83,6 +84,26 @@ class ProjectControllerTest {
                   .content(body))
           .andExpect(status().isBadRequest());
     }
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void rejectsPastDeadlinesBeforeCallingTheService() throws Exception {
+    Instant yesterday = Instant.now().minus(1, ChronoUnit.DAYS);
+    mockMvc
+        .perform(
+            post(PROJECTS)
+                .with(authentication(creatorAuthentication()))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"title":"Personal project","dueDate":"%s"}
+                    """
+                        .formatted(yesterday)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.fieldErrors.dueDate").value("Deadline must be in the present or future"));
     verifyNoInteractions(service);
   }
 

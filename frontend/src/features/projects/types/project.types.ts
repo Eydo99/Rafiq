@@ -18,9 +18,16 @@ export interface ProjectSummary {
   readonly courseId: string | null;
   readonly status: ProjectStatus;
   readonly dueDate: string | null;
-  readonly createdBy: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
+  readonly totalTasks: number;
+  readonly doneTasks: number;
+  readonly docCount: number;
+  readonly collaborators: readonly ProjectCollaborator[];
+}
+
+export interface ProjectCollaborator {
+  readonly userId: string;
+  readonly username: string;
+  readonly role: ProjectMemberRole;
 }
 
 export interface ProjectMember {
