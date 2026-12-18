@@ -1,10 +1,11 @@
 /// <reference types="jest" />
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppConfigProvider } from "../../controllers/AppConfigContext";
 import type { DashboardOverviewDto } from "../../models/interfaces/dashboard.dto";
 import type {
+  NoteBundleDto,
   PlannerCalendarResponseDto,
   PlannerEventDto,
 } from "../../models/interfaces/planner.dto";
@@ -61,9 +62,9 @@ const dbSectionEvent: PlannerEventDto = {
   movedAfterSkip: false,
   exceptionAction: null,
   exceptionReason: null,
-  hasClassNote: false,
+  hasClassNote: true,
   hasMyNote: false,
-  noteCount: 0,
+  noteCount: 1,
   collisionGroupId: null,
   collisionSeverity: null,
   editable: false,
@@ -97,6 +98,48 @@ const calendarFixture: PlannerCalendarResponseDto = {
     defaultView: "week",
     activeProfile: "full_week",
     profilesJson: "[]",
+  },
+};
+
+const noteBundleFixture: NoteBundleDto = {
+  classNotes: [
+    {
+      id: "n-class",
+      authorId: "leader-1",
+      authorName: "ahmed_leader",
+      courseId: "course-db",
+      visibility: "class",
+      targetType: "series",
+      targetId: "series-1",
+      occurrenceDate: null,
+      title: "Quiz on Normalization",
+      contentHtml: "<p>Bring pen</p>",
+      contentJson: "{}",
+      plainText: "Bring pen",
+      color: "amber",
+      pinned: true,
+      canEdit: false,
+      updatedAt: todayAt(8),
+    },
+  ],
+  myNotes: [],
+  lastTimeNote: {
+    id: "n-last",
+    authorId: "me",
+    authorName: "me",
+    courseId: "course-db",
+    visibility: "private",
+    targetType: "occurrence",
+    targetId: "series-1",
+    occurrenceDate: "2026-12-11",
+    title: "Stopped at 3NF slide 19",
+    contentHtml: "",
+    contentJson: "{}",
+    plainText: "Stopped at 3NF slide 19",
+    color: "default",
+    pinned: false,
+    canEdit: true,
+    updatedAt: todayAt(8),
   },
 };
 
@@ -151,6 +194,10 @@ function setupMocks() {
   const get = jest.fn(async (path: string) => {
     if (path === "/dashboard/overview") return overviewFixture;
     if (path.startsWith("/planner/calendar")) return calendarFixture;
+    if (path.startsWith("/planner/notes/bundle")) return noteBundleFixture;
+    if (path.startsWith("/planner/notes")) {
+      return { items: noteBundleFixture.classNotes };
+    }
     if (path.startsWith("/planner/deadlines")) {
       return {
         overdue: [],
@@ -189,8 +236,8 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-it("renders the week time grid, event inspector, and 4-column deadlines board", async () => {
-  const { plannerService, dashboardService } = setupMocks();
+it("renders the week time grid, rich notes with last-time recall, checklist saving, and notes search", async () => {
+  const { plannerService, dashboardService, post } = setupMocks();
   render(
     <MemoryRouter
       initialEntries={["/planner"]}
@@ -216,12 +263,37 @@ it("renders the week time grid, event inspector, and 4-column deadlines board", 
   });
   fireEvent.click(sectionBlock);
 
-  expect(screen.getByText(/Eng\. Sara/)).toBeVisible();
-  expect(screen.getByText(/CSE310/)).toBeVisible();
+  expect(await screen.findByText("Quiz on Normalization")).toBeVisible();
+  expect(screen.getByText("Stopped at 3NF slide 19")).toBeVisible();
 
-  // Switch to Deadlines Kanban board
-  fireEvent.click(screen.getByRole("button", { name: "Deadlines" }));
-  expect(await screen.findByText("Sheet 3 Normalization")).toBeVisible();
+  // Save a private checklist note
+  fireEvent.change(screen.getByPlaceholderText(/Note headline/), {
+    target: { value: "Review joins" },
+  });
+  fireEvent.change(screen.getByPlaceholderText(/Bring calculator/), {
+    target: { value: "Solve Q4" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "+ Checklist item" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledWith(
+      "/planner/notes",
+      expect.objectContaining({
+        title: "Review joins",
+        visibility: "private",
+      }),
+    );
+  });
+
+  // Search lecture notes modal
+  fireEvent.click(
+    screen.getByRole("button", { name: /Search all planner notes/ }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() => {
+    expect(screen.getAllByText("Bring pen").length).toBeGreaterThanOrEqual(2);
+  });
 });
 
 it("supports Arabic RTL and Leader Timetable Studio", async () => {

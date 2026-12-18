@@ -5,6 +5,7 @@ import type { CourseHealthDto } from "../../models/interfaces/dashboard.dto";
 import type {
   DeadlinesBoardDto,
   PlannerEventDto,
+  PlannerNoteDto,
   PlannerSettingsDto,
 } from "../../models/interfaces/planner.dto";
 import { DashboardApiService } from "../../services/DashboardApiService";
@@ -23,6 +24,7 @@ import {
   startOfDayLocal,
 } from "./plannerLayout";
 import styles from "./PlannerPage.module.css";
+import { RichNoteEditor } from "./RichNoteEditor";
 
 const defaultPlannerService = new PlannerApiService();
 const defaultDashboardService = new DashboardApiService();
@@ -61,6 +63,43 @@ function formatFullDate(d: Date, locale: string): string {
     month: "short",
     day: "numeric",
   }).format(d);
+}
+
+function resolveNoteTarget(ev: PlannerEventDto): {
+  readonly targetType:
+    "series" | "occurrence" | "course_event" | "assignment" | "personal_event";
+  readonly targetId: string;
+  readonly occurrenceDate: string | null;
+} | null {
+  if (ev.seriesId) {
+    return {
+      targetType: ev.originalDate ? "occurrence" : "series",
+      targetId: ev.seriesId,
+      occurrenceDate: ev.originalDate,
+    };
+  }
+  if (ev.eventId) {
+    return {
+      targetType: "course_event",
+      targetId: ev.eventId,
+      occurrenceDate: null,
+    };
+  }
+  if (ev.resourceId) {
+    return {
+      targetType: "assignment",
+      targetId: ev.resourceId,
+      occurrenceDate: null,
+    };
+  }
+  if (ev.personalEventId) {
+    return {
+      targetType: "personal_event",
+      targetId: ev.personalEventId,
+      occurrenceDate: ev.originalDate,
+    };
+  }
+  return null;
 }
 
 interface Props {
@@ -116,6 +155,13 @@ export function PlannerPage({
   const [courseFilter, setCourseFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
+
+  // Notes search modal
+  const [notesSearchOpen, setNotesSearchOpen] = useState(false);
+  const [notesQuery, setNotesQuery] = useState("");
+  const [searchedNotes, setSearchedNotes] = useState<
+    ReadonlyArray<PlannerNoteDto>
+  >([]);
 
   const bumpRefresh = useCallback(() => {
     setRefreshTick((v) => v + 1);
@@ -261,6 +307,15 @@ export function PlannerPage({
     bumpRefresh();
   }
 
+  async function runNotesSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await plannerService.searchNotes({
+      courseId: courseFilter || undefined,
+      q: notesQuery,
+    });
+    setSearchedNotes(res.items ?? []);
+  }
+
   const eventsByDay = useMemo(() => {
     const map = new Map<string, PlannerEventDto[]>();
     for (const ev of events) {
@@ -381,7 +436,10 @@ export function PlannerPage({
                         setSelectedEventKey(ev.occurrenceKey);
                       }}
                     >
-                      <span className={styles.eventBlockTitle}>{ev.title}</span>
+                      <span className={styles.eventBlockTitle}>
+                        {ev.hasClassNote || ev.hasMyNote ? "📝 " : ""}
+                        {ev.title}
+                      </span>
                       <span className={styles.eventBlockMeta}>
                         {formatShortTime(ev.startsAt, locale)}
                         {ev.location ? ` · ${ev.location}` : ""}
@@ -402,6 +460,13 @@ export function PlannerPage({
     );
   }
 
+  const noteTarget = selectedEvent ? resolveNoteTarget(selectedEvent) : null;
+  const selectedCourseCanManage = Boolean(
+    selectedEvent?.courseId &&
+    (isAdmin ||
+      courses.some((c) => c.id === selectedEvent.courseId && c.canManage)),
+  );
+
   return (
     <main
       className={styles.page}
@@ -418,6 +483,13 @@ export function PlannerPage({
           <Link to="/dashboard" className={styles.secondaryBtn}>
             {s.backToDashboard}
           </Link>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => setNotesSearchOpen(true)}
+          >
+            🔎 {s.sidebar.notesSearchBtn}
+          </button>
           <button
             type="button"
             className={styles.secondaryBtn}
@@ -633,6 +705,7 @@ export function PlannerPage({
                         style={{ background: ev.color || "#0f766e" }}
                         onClick={() => setSelectedEventKey(ev.occurrenceKey)}
                       >
+                        {ev.hasClassNote || ev.hasMyNote ? "📝 " : ""}
                         {ev.title}
                       </button>
                     ))}
@@ -714,7 +787,7 @@ export function PlannerPage({
           )}
         </section>
 
-        {/* RIGHT INSPECTOR */}
+        {/* RIGHT INSPECTOR + RICH LECTURE NOTES */}
         <aside className={styles.inspector} aria-label={s.popover.heading}>
           <div className={styles.inspectorHead}>
             <h3>{s.popover.heading}</h3>
@@ -802,12 +875,78 @@ export function PlannerPage({
                   </a>
                 ) : null}
               </div>
+
+              {noteTarget ? (
+                <RichNoteEditor
+                  service={plannerService}
+                  targetType={noteTarget.targetType}
+                  targetId={noteTarget.targetId}
+                  occurrenceDate={noteTarget.occurrenceDate}
+                  courseId={selectedEvent.courseId}
+                  canManageCourse={selectedCourseCanManage}
+                  s={s}
+                  onChanged={bumpRefresh}
+                />
+              ) : null}
             </div>
           ) : (
             <p className={styles.mutedSmall}>{s.popover.emptyHint}</p>
           )}
         </aside>
       </div>
+
+      {/* Course & Global Lecture Notes Search Modal */}
+      {notesSearchOpen ? (
+        <div
+          className={styles.modalBackdrop}
+          onClick={() => setNotesSearchOpen(false)}
+        >
+          <div
+            className={styles.modalCard}
+            role="dialog"
+            aria-label={s.sidebar.notesSearchBtn}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.cardTopSpread}>
+              <h3>{s.sidebar.notesSearchBtn}</h3>
+              <button
+                type="button"
+                className={styles.tinyBtn}
+                onClick={() => setNotesSearchOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <form className={styles.inlineRow} onSubmit={runNotesSearch}>
+              <input
+                style={{ flex: 1 }}
+                placeholder={s.notes.searchPlaceholder}
+                value={notesQuery}
+                onChange={(e) => setNotesQuery(e.target.value)}
+              />
+              <button type="submit" className={styles.primaryBtn}>
+                Search
+              </button>
+            </form>
+            <div className={styles.stackSm} style={{ marginTop: "0.8rem" }}>
+              {searchedNotes.length === 0 ? (
+                <small className={styles.mutedSmall}>{s.notes.noNotes}</small>
+              ) : (
+                searchedNotes.map((n) => (
+                  <div key={n.id} className={styles.noteCard}>
+                    <strong>{n.title || n.authorName}</strong>{" "}
+                    <small className={styles.noteMeta}>
+                      [{n.visibility}]{" "}
+                      {n.occurrenceDate ? `· ${n.occurrenceDate}` : ""}
+                    </small>
+                    <p style={{ margin: "0.25rem 0 0" }}>{n.plainText}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
