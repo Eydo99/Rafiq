@@ -12,6 +12,7 @@ import { AuthExperience } from "./features/auth/AuthExperience";
 import "./features/auth/auth-generated.css";
 import { ChatPage } from "./features/chat";
 import { DashboardPage } from "./features/dashboard";
+import { AdminPage, AdminRoute } from "./features/admin";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
@@ -22,6 +23,7 @@ function AppRoutes() {
   const landing = useLandingController();
   const { status, account, refreshSession } = useBrowserSession();
   const location = useLocation();
+  const isAdmin = account?.roleCodes.includes("ADMIN") ?? false;
   const authPage =
     location.pathname === appPaths.login ||
     location.pathname === appPaths.signup ||
@@ -85,7 +87,7 @@ function AppRoutes() {
                     title={page[landing.locale]}
                   >
                     {page.path === appPaths.dashboard ? (
-                      <DashboardPage />
+                      <DashboardPage isAdmin={isAdmin} />
                     ) : page.path === appPaths.chat ? (
                       <ChatPage />
                     ) : (
@@ -97,6 +99,18 @@ function AppRoutes() {
                 }
               />
             ))}
+          <Route
+            path={appPaths.admin}
+            element={
+              <AdminRoute
+                status={status}
+                account={account}
+                locale={landing.locale}
+              >
+                <AdminPage />
+              </AdminRoute>
+            }
+          />
           <Route
             path={appPaths.login}
             element={

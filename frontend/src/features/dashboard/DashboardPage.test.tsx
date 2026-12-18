@@ -414,14 +414,18 @@ function itemByText(
   return match;
 }
 
-function renderPage(service: DashboardApiService, path = "/dashboard") {
+function renderPage(
+  service: DashboardApiService,
+  path = "/dashboard",
+  isAdmin = false,
+) {
   return render(
     <MemoryRouter
       initialEntries={[path]}
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <AppConfigProvider>
-        <DashboardPage service={service} />
+        <DashboardPage service={service} isAdmin={isAdmin} />
       </AppConfigProvider>
     </MemoryRouter>,
   );
@@ -691,4 +695,20 @@ it("hides the class admin tab when the student manages no classes", async () => 
   await screen.findByText("Welcome back, test-student.");
 
   expect(screen.queryByRole("link", { name: "Class admin" })).toBeNull();
+});
+
+it("shows the admin dashboard toggle only for admin accounts", async () => {
+  const student = setup();
+  const view = renderPage(student.service);
+  await screen.findByText("Welcome back, test-student.");
+  expect(screen.queryByRole("link", { name: "Admin dashboard" })).toBeNull();
+  view.unmount();
+
+  const admin = setup();
+  renderPage(admin.service, "/dashboard", true);
+  await screen.findByText("Welcome back, test-student.");
+  expect(screen.getByRole("link", { name: "Admin dashboard" })).toHaveAttribute(
+    "href",
+    "/admin",
+  );
 });

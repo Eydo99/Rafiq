@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { DashboardModeToggle } from "../../components/ui/DashboardModeToggle";
 import { useAppConfig } from "../../controllers/AppConfigContext";
 import type { DashboardOverviewDto } from "../../models/interfaces/dashboard.dto";
 import { DashboardApiService } from "../../services/DashboardApiService";
@@ -25,9 +26,13 @@ function parseTab(raw: string | null): DashboardTab {
 
 interface Props {
   readonly service?: DashboardApiService;
+  readonly isAdmin?: boolean;
 }
 
-export function DashboardPage({ service = defaultService }: Props) {
+export function DashboardPage({
+  service = defaultService,
+  isAdmin = false,
+}: Props) {
   const { locale, direction } = useAppConfig();
   const s = getDashboardStrings(locale);
   const location = useLocation();
@@ -96,6 +101,9 @@ export function DashboardPage({ service = defaultService }: Props) {
               : s.pageSubtitle}
           </p>
         </div>
+        {isAdmin ? (
+          <DashboardModeToggle mode="student" locale={locale} />
+        ) : null}
       </header>
 
       <nav className={styles.tabs} aria-label={s.tabsLabel}>

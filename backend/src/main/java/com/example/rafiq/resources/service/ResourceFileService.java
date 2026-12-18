@@ -61,6 +61,23 @@ public class ResourceFileService {
     }
   }
 
+  /** Removes a cached PDF from disk and database so it is fetched fresh on next open. */
+  public boolean evictCache(UUID resourceId) {
+    synchronized (locks.computeIfAbsent(resourceId, id -> new Object())) {
+      Optional<CachedFile> entry = store.findCache(resourceId);
+      entry.ifPresent(
+          cachedFile -> {
+            try {
+              Files.deleteIfExists(resolve(cachedFile));
+            } catch (IOException ignored) {
+              // Best effort disk cleanup; DB entry is still removed below.
+            }
+          });
+      boolean deleted = store.deleteCache(resourceId);
+      return deleted || entry.isPresent();
+    }
+  }
+
   private Optional<StoredFile> cached(UUID resourceId, String source) {
     return store
         .findCache(resourceId)
