@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +18,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,14 +94,15 @@ class ClassesIntegrationTest {
   }
 
   @Test
-  void studentCanRequestToJoinClassAndAwaitAdminApprovalWithoutDuplicateRows() throws Exception {
+  void studentCanRequestToJoinClassAndAwaitLeaderApprovalWithoutDuplicateRows() throws Exception {
     UUID student = user("join-student");
     UUID admin = user("join-admin");
 
     UUID networks = course("Computer Networks", "CSE334", "active", "Dr. Karim", "Eng. Huda");
     UUID archived = course("Old Course", "CSE100", "archived", "Dr. Old", null);
-    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, ?)")
-        .param(networks).param(admin).param("Class Admin").update();
+    jdbc.sql(
+            "insert into student_course (user_id, course_id, group_number, class_role) values (?, ?, 1, 'LEADER')")
+        .param(admin).param(networks).update();
 
     MockHttpSession studentSession = login("join-student");
     String studentCsrf = csrf(studentSession);
@@ -165,21 +170,34 @@ class ClassesIntegrationTest {
     jdbc.sql("insert into app_user_role (user_id, role_code) values (?, 'ADMIN')")
         .param(platformAdmin)
         .update();
-    MockHttpSession platformAdminSession = login("join-platform-admin");
-    String platformAdminCsrf = csrf(platformAdminSession);
-    mvc.perform(get(BASE + "/enrollment-requests/pending").session(platformAdminSession))
+    // A platform administrator without a class role cannot review enrollment requests.
+    var platformAdminAccount =
+        new com.example.rafiq.auth.service.account.AuthenticatedAccount(
+            platformAdmin, "join-platform-admin", java.util.Set.of("ADMIN"));
+    var platformAdminAuthentication =
+        UsernamePasswordAuthenticationToken.authenticated(
+            platformAdminAccount,
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    mvc.perform(
+            get(BASE + "/enrollment-requests/pending")
+                .with(
+                    SecurityMockMvcRequestPostProcessors.authentication(
+                        platformAdminAuthentication)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.canManage").value(false))
         .andExpect(jsonPath("$.items.length()").value(0));
     mvc.perform(
             patch(BASE + "/enrollment-requests/" + requestId)
-                .session(platformAdminSession)
-                .header("X-CSRF-TOKEN", platformAdminCsrf)
+                .with(
+                    SecurityMockMvcRequestPostProcessors.authentication(
+                        platformAdminAuthentication))
+                .with(SecurityMockMvcRequestPostProcessors.csrf())
                 .contentType("application/json")
                 .content("{\"decision\":\"approved\"}"))
         .andExpect(status().isForbidden());
 
-    // Course admin sees and approves the pending request.
+    // The class leader sees and approves the pending request.
     MockHttpSession adminSession = login("join-admin");
     String adminCsrf = csrf(adminSession);
     mvc.perform(get(BASE + "/enrollment-requests/pending").session(adminSession))
@@ -224,8 +242,9 @@ class ClassesIntegrationTest {
     UUID student = user("cancel-student");
     UUID admin = user("cancel-admin");
     UUID compilers = course("Compilers", "CSE421", "active", "Dr. Omar", null);
-    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, ?)")
-        .param(compilers).param(admin).param("Class Admin").update();
+    jdbc.sql(
+            "insert into student_course (user_id, course_id, group_number, class_role) values (?, ?, 1, 'LEADER')")
+        .param(admin).param(compilers).update();
 
     MockHttpSession studentSession = login("cancel-student");
     String studentCsrf = csrf(studentSession);
