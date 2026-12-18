@@ -101,9 +101,14 @@ export function DashboardPage({
               : s.pageSubtitle}
           </p>
         </div>
-        {isAdmin ? (
-          <DashboardModeToggle mode="student" locale={locale} />
-        ) : null}
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <Link to="/planner" className={styles.secondaryBtn}>
+            {locale === "ar" ? "فتح المخطط الكامل" : "Open Full Planner"}
+          </Link>
+          {isAdmin ? (
+            <DashboardModeToggle mode="student" locale={locale} />
+          ) : null}
+        </div>
       </header>
 
       <nav className={styles.tabs} aria-label={s.tabsLabel}>
