@@ -97,9 +97,7 @@ const classesFixture: ReadonlyArray<AdminClassDto> = [
     resourceCount: 4,
     scheduleCount: 2,
     eventCount: 1,
-    leaders: [
-      { userId: "u2", username: "omar", role: "LEADER" },
-    ],
+    leaders: [{ userId: "u2", username: "omar", role: "LEADER" }],
     createdAt: "2025-09-01T10:00:00Z",
   },
   {
@@ -283,7 +281,9 @@ function setup() {
       const url = new URL(path, "https://example.test");
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const statusFilter = url.searchParams.get("status");
-      const semesterFilter = (url.searchParams.get("semester") ?? "").toLowerCase();
+      const semesterFilter = (
+        url.searchParams.get("semester") ?? ""
+      ).toLowerCase();
       return {
         items: classes.filter(
           (course) =>
@@ -292,8 +292,7 @@ function setup() {
               (course.code ?? "").toLowerCase().includes(q)) &&
             (!statusFilter || course.status === statusFilter) &&
             (!semesterFilter ||
-              (course.semester ?? "").trim().toLowerCase() ===
-                semesterFilter),
+              (course.semester ?? "").trim().toLowerCase() === semesterFilter),
         ),
       };
     }
@@ -362,33 +361,31 @@ function setup() {
     throw new Error(`Unexpected PUT ${path}`);
   });
 
-  const patch = jest.fn(
-    async (path: string, body: Record<string, unknown>) => {
-      if (path.startsWith("/admin/enrollment-requests/")) {
-        const requestId = path.split("/")[3];
-        const request = requests.find((item) => item.id === requestId);
-        if (!request) throw new Error("Missing request");
-        return {
-          ...request,
-          status: body.decision,
-          rejectionReason: body.rejectionReason ?? null,
-          reviewedAt: "2026-01-12T10:00:00Z",
-        };
-      }
-      if (path.endsWith("/release")) {
-        const resourceId = path.split("/")[3];
-        const resource = resources.find((item) => item.id === resourceId);
-        if (!resource) throw new Error("Missing resource");
-        return { ...resource, released: Boolean(body.released) };
-      }
-      if (path.startsWith("/admin/moderation/reports/")) return undefined;
-      if (path.startsWith("/admin/moderation/rooms/")) {
-        moderation = { ...moderation, lockedRooms: [] };
-        return undefined;
-      }
-      throw new Error(`Unexpected PATCH ${path}`);
-    },
-  );
+  const patch = jest.fn(async (path: string, body: Record<string, unknown>) => {
+    if (path.startsWith("/admin/enrollment-requests/")) {
+      const requestId = path.split("/")[3];
+      const request = requests.find((item) => item.id === requestId);
+      if (!request) throw new Error("Missing request");
+      return {
+        ...request,
+        status: body.decision,
+        rejectionReason: body.rejectionReason ?? null,
+        reviewedAt: "2026-01-12T10:00:00Z",
+      };
+    }
+    if (path.endsWith("/release")) {
+      const resourceId = path.split("/")[3];
+      const resource = resources.find((item) => item.id === resourceId);
+      if (!resource) throw new Error("Missing resource");
+      return { ...resource, released: Boolean(body.released) };
+    }
+    if (path.startsWith("/admin/moderation/reports/")) return undefined;
+    if (path.startsWith("/admin/moderation/rooms/")) {
+      moderation = { ...moderation, lockedRooms: [] };
+      return undefined;
+    }
+    throw new Error(`Unexpected PATCH ${path}`);
+  });
 
   const del = jest.fn(async (path: string) => {
     if (path.startsWith("/admin/users/") && path.includes("/mfa")) {
@@ -472,9 +469,10 @@ it("renders Arabic strings and RTL direction with a toggle back to the student d
     await screen.findByRole("heading", { name: "لوحة الإدارة" }),
   ).toBeVisible();
   expect(screen.getByRole("main")).toHaveAttribute("dir", "rtl");
-  expect(
-    screen.getByRole("link", { name: "لوحة الطالب" }),
-  ).toHaveAttribute("href", "/dashboard");
+  expect(screen.getByRole("link", { name: "لوحة الطالب" })).toHaveAttribute(
+    "href",
+    "/dashboard",
+  );
   expect(
     screen.getByRole("link", { name: "المستخدمون والأمان" }),
   ).toBeVisible();
@@ -532,18 +530,14 @@ it("updates user roles and resets MFA from the users tab", async () => {
     const list = screen.getByRole("main");
     return itemByText(list, "@omar");
   });
-  fireEvent.click(
-    within(omarItem).getByRole("button", { name: "Make admin" }),
-  );
+  fireEvent.click(within(omarItem).getByRole("button", { name: "Make admin" }));
   await waitFor(() => {
     expect(put).toHaveBeenCalledWith("/admin/users/u2/roles", {
       roleCodes: ["STUDENT", "ADMIN"],
       reason: undefined,
     });
   });
-  expect(
-    await screen.findByText("Updated roles for @omar."),
-  ).toBeVisible();
+  expect(await screen.findByText("Updated roles for @omar.")).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Search users"), {
     target: { value: "sara" },
@@ -556,15 +550,11 @@ it("updates user roles and resets MFA from the users tab", async () => {
   const saraItem = await waitFor(() =>
     itemByText(screen.getByRole("main"), "@sara"),
   );
-  fireEvent.click(
-    within(saraItem).getByRole("button", { name: "Reset MFA" }),
-  );
+  fireEvent.click(within(saraItem).getByRole("button", { name: "Reset MFA" }));
   await waitFor(() => {
     expect(del).toHaveBeenCalledWith("/admin/users/u1/mfa");
   });
-  expect(
-    await screen.findByText("Cleared MFA for @sara."),
-  ).toBeVisible();
+  expect(await screen.findByText("Cleared MFA for @sara.")).toBeVisible();
 });
 
 it("filters classes by semester from the classes toolbar", async () => {
@@ -631,9 +621,7 @@ it("creates a class and assigns a class leader", async () => {
       .getAllByRole("option")
       .map((option) => option.textContent),
   ).toEqual(["Class leader", "Moderator", "Student"]);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Save class role" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Save class role" }));
 
   await waitFor(() => {
     expect(put).toHaveBeenCalledWith("/admin/classes/c-new/leader", {
@@ -658,22 +646,20 @@ it("approves and rejects enrollment requests", async () => {
   });
   fireEvent.click(within(nourItem).getByRole("button", { name: "Reject" }));
   await waitFor(() => {
-    expect(patch).toHaveBeenCalledWith(
-      "/admin/enrollment-requests/req2",
-      { decision: "rejected", rejectionReason: "Class is full" },
-    );
+    expect(patch).toHaveBeenCalledWith("/admin/enrollment-requests/req2", {
+      decision: "rejected",
+      rejectionReason: "Class is full",
+    });
   });
-  expect(
-    await screen.findByText("Rejected @nour’s request."),
-  ).toBeVisible();
+  expect(await screen.findByText("Rejected @nour’s request.")).toBeVisible();
 
   const omarItem = itemByText(screen.getByRole("main"), "@omar");
   fireEvent.click(within(omarItem).getByRole("button", { name: "Approve" }));
   await waitFor(() => {
-    expect(patch).toHaveBeenCalledWith(
-      "/admin/enrollment-requests/req1",
-      { decision: "approved", rejectionReason: undefined },
-    );
+    expect(patch).toHaveBeenCalledWith("/admin/enrollment-requests/req1", {
+      decision: "approved",
+      rejectionReason: undefined,
+    });
   });
   expect(
     await screen.findByText("Approved @omar to join the class."),
@@ -688,18 +674,14 @@ it("toggles resource release and purges the cached PDF", async () => {
     const list = screen.getByRole("main");
     return itemByText(list, "Graph Sheet");
   });
-  fireEvent.click(
-    within(sheetItem).getByRole("button", { name: "Unpublish" }),
-  );
+  fireEvent.click(within(sheetItem).getByRole("button", { name: "Unpublish" }));
   await waitFor(() => {
     expect(patch).toHaveBeenCalledWith("/admin/resources/res1/release", {
       released: false,
       reason: undefined,
     });
   });
-  expect(
-    await screen.findByText("Unpublished “Graph Sheet”."),
-  ).toBeVisible();
+  expect(await screen.findByText("Unpublished “Graph Sheet”.")).toBeVisible();
 
   const updatedItem = itemByText(screen.getByRole("main"), "Graph Sheet");
   fireEvent.click(
@@ -733,9 +715,7 @@ it("resolves reports, unlocks rooms, and lifts mutes in moderation", async () =>
       deleteMessage: true,
     });
   });
-  expect(
-    await screen.findByText("Report marked as actioned."),
-  ).toBeVisible();
+  expect(await screen.findByText("Report marked as actioned.")).toBeVisible();
 
   const roomItem = itemByText(screen.getByRole("main"), "Algorithms");
   fireEvent.click(
@@ -750,9 +730,7 @@ it("resolves reports, unlocks rooms, and lifts mutes in moderation", async () =>
   expect(await screen.findByText("Chat room unlocked.")).toBeVisible();
 
   const muteItem = itemByText(screen.getByRole("main"), "@omar");
-  fireEvent.click(
-    within(muteItem).getByRole("button", { name: "Lift mute" }),
-  );
+  fireEvent.click(within(muteItem).getByRole("button", { name: "Lift mute" }));
   await waitFor(() => {
     expect(del).toHaveBeenCalledWith("/admin/moderation/mutes/mute1");
   });
@@ -804,9 +782,7 @@ describe("AdminRoute", () => {
       username: "omar",
       roleCodes: ["STUDENT"],
     });
-    expect(
-      screen.getByRole("heading", { name: "Admins only" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Admins only" })).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Back to student dashboard" }),
     ).toHaveAttribute("href", "/dashboard");

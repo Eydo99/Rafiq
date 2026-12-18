@@ -206,7 +206,11 @@
 
 .badge[data-tone="info"] {
   border-color: color-mix(in srgb, var(--cobalt, #3b6fd4) 55%, transparent);
-  background: color-mix(in srgb, var(--cobalt, #3b6fd4) 13%, var(--color-panel));
+  background: color-mix(
+    in srgb,
+    var(--cobalt, #3b6fd4) 13%,
+    var(--color-panel)
+  );
 }
 
 .successMessage,

@@ -28,10 +28,7 @@ const FILTERS: ReadonlyArray<RequestFilter> = [
   "",
 ];
 
-const STATUS_TONES: Record<
-  AdminEnrollmentRequestDto["status"],
-  BadgeTone
-> = {
+const STATUS_TONES: Record<AdminEnrollmentRequestDto["status"], BadgeTone> = {
   pending: "warning",
   approved: "success",
   rejected: "danger",
@@ -86,9 +83,7 @@ export function AdminRequestsSection({ service, locale, s }: Props) {
       );
       setRequests((current) =>
         filter === "" || filter === updated.status
-          ? current.map((item) =>
-              item.id === updated.id ? updated : item,
-            )
+          ? current.map((item) => (item.id === updated.id ? updated : item))
           : current.filter((item) => item.id !== updated.id),
       );
       setFeedback(

@@ -3,11 +3,7 @@ import type { SupportedLocale } from "../../../../config/env.config";
 import type { AdminAuditLogDto } from "../../../../models/interfaces/admin.dto";
 import type { AdminApiService } from "../../../../services/AdminApiService";
 import type { AdminStrings } from "../../admin.strings";
-import {
-  AdminErrorState,
-  AdminLoading,
-  AuditLogList,
-} from "../../AdminShared";
+import { AdminErrorState, AdminLoading, AuditLogList } from "../../AdminShared";
 import styles from "../../AdminPage.module.css";
 
 interface Props {

@@ -4,11 +4,7 @@ import type { AdminOverviewDto } from "../../../../models/interfaces/admin.dto";
 import type { AdminApiService } from "../../../../services/AdminApiService";
 import { formatBytes } from "../../adminFormat";
 import type { AdminStrings } from "../../admin.strings";
-import {
-  AdminErrorState,
-  AdminLoading,
-  AuditLogList,
-} from "../../AdminShared";
+import { AdminErrorState, AdminLoading, AuditLogList } from "../../AdminShared";
 import styles from "../../AdminPage.module.css";
 
 interface Props {
@@ -131,10 +127,7 @@ export function AdminOverviewSection({ service, locale, s }: Props) {
 
   return (
     <div className={styles.tabStack}>
-      <section
-        className={styles.panel}
-        aria-labelledby="admin-metrics-heading"
-      >
+      <section className={styles.panel} aria-labelledby="admin-metrics-heading">
         <div className={styles.panelHead}>
           <h2 id="admin-metrics-heading">{s.overview.metricsHeading}</h2>
           <span className={styles.mutedText}>{s.overview.metricsHint}</span>
@@ -154,11 +147,7 @@ export function AdminOverviewSection({ service, locale, s }: Props) {
           <h2 id="admin-recent-audit">{s.overview.recentAuditHeading}</h2>
           <span className={styles.mutedText}>{s.overview.recentAuditHint}</span>
         </div>
-        <AuditLogList
-          items={overview.recentAuditLogs}
-          locale={locale}
-          s={s}
-        />
+        <AuditLogList items={overview.recentAuditLogs} locale={locale} s={s} />
       </section>
     </div>
   );

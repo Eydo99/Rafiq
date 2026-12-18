@@ -23,9 +23,9 @@ interface Props {
 }
 
 export function AdminResourcesSection({ service, locale, s }: Props) {
-  const [resources, setResources] = useState<
-    ReadonlyArray<AdminResourceDto>
-  >([]);
+  const [resources, setResources] = useState<ReadonlyArray<AdminResourceDto>>(
+    [],
+  );
   const [classes, setClasses] = useState<ReadonlyArray<AdminClassDto>>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -210,9 +210,7 @@ export function AdminResourcesSection({ service, locale, s }: Props) {
                       </span>
                     </div>
                     <div className={styles.itemTags}>
-                      <AdminBadge
-                        tone={item.released ? "success" : "warning"}
-                      >
+                      <AdminBadge tone={item.released ? "success" : "warning"}>
                         {item.released
                           ? s.resources.published
                           : s.resources.unpublished}
@@ -242,9 +240,7 @@ export function AdminResourcesSection({ service, locale, s }: Props) {
                     <button
                       type="button"
                       className={
-                        item.released
-                          ? styles.secondaryBtn
-                          : styles.primaryBtn
+                        item.released ? styles.secondaryBtn : styles.primaryBtn
                       }
                       disabled={busy}
                       onClick={() => void toggleRelease(item)}

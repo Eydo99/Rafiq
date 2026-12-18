@@ -1,6 +1,7 @@
 package com.example.rafiq.admin.controller;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -164,7 +165,14 @@ class AdminIntegrationTest {
     var auditRes =
         mvc.perform(get(ADMIN + "/audit-logs").session(adminSession))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items[0].action").value("SET_RESOURCE_RELEASE"))
+            .andExpect(
+                jsonPath(
+                    "$.items[*].action",
+                    hasItems(
+                        "UPDATE_USER_ROLES",
+                        "CREATE_CLASS",
+                        "ASSIGN_CLASS_ROLE",
+                        "SET_RESOURCE_RELEASE")))
             .andReturn();
     Integer logCount =
         JsonPath.read(auditRes.getResponse().getContentAsString(), "$.items.length()");

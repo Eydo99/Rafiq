@@ -699,17 +699,16 @@ it("hides the class admin tab when the student manages no classes", async () => 
 
 it("shows the admin dashboard toggle only for admin accounts", async () => {
   const student = setup();
-  const first = renderPage(student.service);
+  const view = renderPage(student.service);
   await screen.findByText("Welcome back, test-student.");
-  expect(
-    screen.queryByRole("link", { name: "Admin dashboard" }),
-  ).toBeNull();
-  first.unmount();
+  expect(screen.queryByRole("link", { name: "Admin dashboard" })).toBeNull();
+  view.unmount();
 
   const admin = setup();
   renderPage(admin.service, "/dashboard", true);
   await screen.findByText("Welcome back, test-student.");
-  expect(
-    screen.getByRole("link", { name: "Admin dashboard" }),
-  ).toHaveAttribute("href", "/admin");
+  expect(screen.getByRole("link", { name: "Admin dashboard" })).toHaveAttribute(
+    "href",
+    "/admin",
+  );
 });

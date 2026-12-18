@@ -20,9 +20,9 @@ interface Props {
 
 export function AdminUsersSection({ service, locale, s }: Props) {
   const [users, setUsers] = useState<ReadonlyArray<AdminUserDto>>([]);
-  const [status, setStatus] = useState<
-    "idle" | "loading" | "ready" | "error"
-  >("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">(
+    "idle",
+  );
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"" | "ADMIN">("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -216,7 +216,9 @@ export function AdminUsersSection({ service, locale, s }: Props) {
                       {s.users.joinedLabel}:{" "}
                       {formatAdminDateTime(user.createdAt, locale)}
                     </span>
-                    <span>{s.users.enrolledClasses(user.enrolledCoursesCount)}</span>
+                    <span>
+                      {s.users.enrolledClasses(user.enrolledCoursesCount)}
+                    </span>
                     {user.hasPassword ? (
                       <AdminBadge tone="neutral">
                         {s.users.passwordAuth}
@@ -232,7 +234,9 @@ export function AdminUsersSection({ service, locale, s }: Props) {
                   <div className={styles.itemActions}>
                     <button
                       type="button"
-                      className={isAdmin ? styles.secondaryBtn : styles.primaryBtn}
+                      className={
+                        isAdmin ? styles.secondaryBtn : styles.primaryBtn
+                      }
                       disabled={busy}
                       onClick={() => void updateRoles(user, "ADMIN")}
                     >

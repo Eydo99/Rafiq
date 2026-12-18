@@ -1,10 +1,6 @@
 import type { SupportedLocale } from "../../config/env.config";
 
-export type AdminClassStatus =
-  | "active"
-  | "upcoming"
-  | "completed"
-  | "archived";
+export type AdminClassStatus = "active" | "upcoming" | "completed" | "archived";
 
 export interface AdminStrings {
   readonly pageTitle: string;
@@ -125,10 +121,7 @@ export interface AdminStrings {
     readonly userLabel: string;
     readonly selectUser: string;
     readonly classRoleLabel: string;
-    readonly roleOptions: Record<
-      "STUDENT" | "LEADER" | "MODERATOR",
-      string
-    >;
+    readonly roleOptions: Record<"STUDENT" | "LEADER" | "MODERATOR", string>;
     readonly reasonLabel: string;
     readonly assignSubmit: string;
     readonly roleAssigned: (username: string, course: string) => string;
@@ -353,8 +346,7 @@ const en: AdminStrings = {
     },
     reasonLabel: "Reason (optional)",
     assignSubmit: "Save class role",
-    roleAssigned: (username, course) =>
-      `Assigned @${username} in ${course}.`,
+    roleAssigned: (username, course) => `Assigned @${username} in ${course}.`,
     noUsers: "No users available to assign.",
   },
   requests: {
@@ -525,8 +517,7 @@ const ar: AdminStrings = {
   },
   classes: {
     heading: "الصفوف",
-    subtitle:
-      "أنشئ الصفوف وحدّثها ثم عيّن رؤساء الصفوف أو المشرفين.",
+    subtitle: "أنشئ الصفوف وحدّثها ثم عيّن رؤساء الصفوف أو المشرفين.",
     searchLabel: "البحث في الصفوف",
     searchPlaceholder: "اسم الصف أو الكود",
     statusFilterLabel: "حالة الصف",
@@ -577,8 +568,7 @@ const ar: AdminStrings = {
     },
     reasonLabel: "السبب (اختياري)",
     assignSubmit: "حفظ دور الصف",
-    roleAssigned: (username, course) =>
-      `تم تعيين @${username} في ${course}.`,
+    roleAssigned: (username, course) => `تم تعيين @${username} في ${course}.`,
     noUsers: "لا يوجد مستخدمون متاحون للتعيين.",
   },
   requests: {
@@ -654,8 +644,7 @@ const ar: AdminStrings = {
   },
   audit: {
     heading: "سجل التدقيق",
-    subtitle:
-      "يُسجَّل هنا كل إجراء إداري مقيّد مع منفّذه والسبب وراءه.",
+    subtitle: "يُسجَّل هنا كل إجراء إداري مقيّد مع منفّذه والسبب وراءه.",
     actionFilterLabel: "تصفية حسب الإجراء",
     actionFilterPlaceholder: "مثال: UPDATE_USER_ROLES",
     limitLabel: "عدد السجلات",

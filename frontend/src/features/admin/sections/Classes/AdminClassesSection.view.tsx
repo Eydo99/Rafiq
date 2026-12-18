@@ -83,7 +83,8 @@ function formFromClass(item: AdminClassDto): ClassFormState {
     teachingAssistants: item.teachingAssistants ?? "",
     semester: item.semester ?? "",
     academicYear: item.academicYear ?? "",
-    academicLevel: item.academicLevel === null ? "" : String(item.academicLevel),
+    academicLevel:
+      item.academicLevel === null ? "" : String(item.academicLevel),
     bylawsYear: item.bylawsYear === null ? "" : String(item.bylawsYear),
     status: item.status,
   };
@@ -224,7 +225,9 @@ export function AdminClassesSection({ service, locale, s }: Props) {
         setSemesters((current) => mergeSemesters(current, [updated]));
         setFeedback(s.classes.classUpdated(updated.name));
       } else {
-        const created = await service.createClass(common as AdminCreateClassDto);
+        const created = await service.createClass(
+          common as AdminCreateClassDto,
+        );
         setClasses((current) => [created, ...current]);
         setSemesters((current) => mergeSemesters(current, [created]));
         setFeedback(s.classes.classCreated(created.name));
@@ -253,10 +256,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
       );
       const assignedUser = users.find((user) => user.id === roleUserId);
       setFeedback(
-        s.classes.roleAssigned(
-          assignedUser?.username ?? "",
-          courseItem.name,
-        ),
+        s.classes.roleAssigned(assignedUser?.username ?? "", courseItem.name),
       );
       setRoleCourseId(null);
       setRoleUserId("");
@@ -271,10 +271,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
 
   return (
     <div className={styles.tabStack}>
-      <section
-        className={styles.panel}
-        aria-labelledby="admin-classes-heading"
-      >
+      <section className={styles.panel} aria-labelledby="admin-classes-heading">
         <div className={styles.panelHead}>
           <div>
             <h2 id="admin-classes-heading">{s.classes.heading}</h2>
@@ -467,9 +464,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
                 className={styles.primaryBtn}
                 disabled={busy}
               >
-                {editingId
-                  ? s.classes.updateSubmit
-                  : s.classes.createSubmit}
+                {editingId ? s.classes.updateSubmit : s.classes.createSubmit}
               </button>
               <button
                 type="button"
@@ -511,11 +506,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
                     <strong className={styles.itemTitle}>{item.name}</strong>
                     <span className={styles.itemMeta}>
                       {item.code ? `${item.code} · ` : ""}
-                      {[
-                        item.lecturerName,
-                        item.semester,
-                        item.academicYear,
-                      ]
+                      {[item.lecturerName, item.semester, item.academicYear]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

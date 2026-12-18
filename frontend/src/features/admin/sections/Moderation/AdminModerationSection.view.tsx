@@ -22,9 +22,7 @@ interface Props {
 }
 
 export function AdminModerationSection({ service, locale, s }: Props) {
-  const [moderation, setModeration] = useState<AdminModerationDto | null>(
-    null,
-  );
+  const [moderation, setModeration] = useState<AdminModerationDto | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -166,9 +164,7 @@ export function AdminModerationSection({ service, locale, s }: Props) {
           <>
             <h3>{s.moderation.reportsHeading}</h3>
             {moderation.openReports.length === 0 ? (
-              <p className={styles.emptyText}>
-                {s.moderation.reportsEmpty}
-              </p>
+              <p className={styles.emptyText}>{s.moderation.reportsEmpty}</p>
             ) : (
               <ul className={styles.itemList}>
                 {moderation.openReports.map((report) => {
@@ -237,7 +233,9 @@ export function AdminModerationSection({ service, locale, s }: Props) {
                           type="button"
                           className={styles.secondaryBtn}
                           disabled={busy}
-                          onClick={() => void resolveReport(report, "DISMISSED")}
+                          onClick={() =>
+                            void resolveReport(report, "DISMISSED")
+                          }
                         >
                           {s.moderation.dismissReport}
                         </button>
@@ -313,8 +311,7 @@ export function AdminModerationSection({ service, locale, s }: Props) {
                       </div>
                       <div className={styles.itemMetaRow}>
                         <span>
-                          {s.moderation.mutedByLabel}: @
-                          {mute.mutedByUsername}
+                          {s.moderation.mutedByLabel}: @{mute.mutedByUsername}
                         </span>
                         {mute.reason ? (
                           <span>
