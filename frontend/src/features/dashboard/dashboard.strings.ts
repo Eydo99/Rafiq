@@ -551,7 +551,8 @@ const en: DashboardStrings = {
     requestRejected: (username) => `Rejected @${username}’s request.`,
     reviewError: "Could not review the enrollment request.",
     membersHeading: "Class members",
-    membersSubtitle: "View class members. Class leaders can manage membership and moderators.",
+    membersSubtitle:
+      "View class members. Class leaders can manage membership and moderators.",
     membersEmpty: "No members are listed for this class.",
     membersLoadError: "Could not load class members.",
     memberSearchLabel: "Find a student by username",
@@ -858,7 +859,8 @@ const ar: DashboardStrings = {
     requestRejected: (username) => `تم رفض طلب @${username}.`,
     reviewError: "تعذّر مراجعة طلب الالتحاق.",
     membersHeading: "أعضاء الصف",
-    membersSubtitle: "اعرض أعضاء الصف. يمكن لقائد الصف إدارة العضوية والمشرفين.",
+    membersSubtitle:
+      "اعرض أعضاء الصف. يمكن لقائد الصف إدارة العضوية والمشرفين.",
     membersEmpty: "لا يوجد أعضاء مسجلون في هذا الصف.",
     membersLoadError: "تعذّر تحميل أعضاء الصف.",
     memberSearchLabel: "ابحث عن طالب باسم المستخدم",

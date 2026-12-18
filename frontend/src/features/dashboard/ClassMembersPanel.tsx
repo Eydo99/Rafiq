@@ -121,13 +121,23 @@ export function ClassMembersPanel({ service, courseId, s }: Props) {
         </div>
       </div>
       {feedback ? (
-        <p className={styles.successText} role="status">{feedback}</p>
+        <p className={styles.successText} role="status">
+          {feedback}
+        </p>
       ) : null}
-      {error ? <p className={styles.errorText} role="alert">{error}</p> : null}
+      {error ? (
+        <p className={styles.errorText} role="alert">
+          {error}
+        </p>
+      ) : null}
       {status === "loading" ? (
-        <p role="status" className={styles.stateText}>{s.loading}</p>
+        <p role="status" className={styles.stateText}>
+          {s.loading}
+        </p>
       ) : status === "error" ? (
-        <p className={styles.errorText} role="alert">{s.manage.membersLoadError}</p>
+        <p className={styles.errorText} role="alert">
+          {s.manage.membersLoadError}
+        </p>
       ) : (
         <>
           {canManagePeople ? (

@@ -381,11 +381,7 @@ export function ManageTab({
         s={s}
       />
 
-      <ClassMembersPanel
-        service={classesService}
-        courseId={courseId}
-        s={s}
-      />
+      <ClassMembersPanel service={classesService} courseId={courseId} s={s} />
 
       <section
         className={styles.panel}
