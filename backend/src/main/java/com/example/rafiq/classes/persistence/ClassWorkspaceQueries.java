@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -342,10 +341,7 @@ public class ClassWorkspaceQueries {
         > 0;
   }
 
-  public boolean canManageAnyCourse(UUID userId, Set<String> roleCodes) {
-    if (roleCodes.contains("ADMIN")) {
-      return true;
-    }
+  public boolean canManageAnyCourse(UUID userId) {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
@@ -361,10 +357,7 @@ public class ClassWorkspaceQueries {
             .single());
   }
 
-  public boolean canManageCourse(UUID userId, Set<String> roleCodes, UUID courseId) {
-    if (roleCodes.contains("ADMIN")) {
-      return true;
-    }
+  public boolean canManageCourse(UUID userId, UUID courseId) {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
@@ -383,8 +376,7 @@ public class ClassWorkspaceQueries {
   }
 
   public List<PendingEnrollmentRequest> pendingEnrollmentRequests(
-      UUID userId, Set<String> roleCodes, UUID courseId) {
-    boolean isAdmin = roleCodes.contains("ADMIN");
+      UUID userId, UUID courseId) {
     return jdbc.sql("""
         select
             r.id,
@@ -402,8 +394,7 @@ public class ClassWorkspaceQueries {
         where r.status = 'pending'
           and (cast(:courseId as uuid) is null or r.course_id = :courseId)
           and (
-            :isAdmin
-            or exists (
+            exists (
                 select 1 from course_admin ca
                 where ca.course_id = r.course_id and ca.user_id = :userId
             )
@@ -417,7 +408,6 @@ public class ClassWorkspaceQueries {
         order by r.created_at asc, r.id asc
         """)
         .param("courseId", courseId)
-        .param("isAdmin", isAdmin)
         .param("userId", userId)
         .query(
             (rs, row) ->

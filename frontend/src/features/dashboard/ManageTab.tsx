@@ -7,6 +7,7 @@ import type {
   LectureScheduleDto,
 } from "../../models/interfaces/dashboard.dto";
 import type { DashboardApiService } from "../../services/DashboardApiService";
+import type { ClassesApiService } from "../../services/ClassesApiService";
 import {
   dateKey,
   formatDateTime,
@@ -17,10 +18,12 @@ import {
   toLocalDateTimeInput,
 } from "./dashboardFormat";
 import type { DashboardStrings } from "./dashboard.strings";
+import { EnrollmentRequestsPanel } from "./EnrollmentRequestsPanel";
 import styles from "./DashboardPage.module.css";
 
 interface Props {
   readonly service: DashboardApiService;
+  readonly classesService: ClassesApiService;
   readonly courses: ReadonlyArray<CourseHealthDto>;
   readonly locale: SupportedLocale;
   readonly s: DashboardStrings;
@@ -39,7 +42,14 @@ function defaultStartInput(): string {
   );
 }
 
-export function ManageTab({ service, courses, locale, s, onRefresh }: Props) {
+export function ManageTab({
+  service,
+  classesService,
+  courses,
+  locale,
+  s,
+  onRefresh,
+}: Props) {
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
   const [schedules, setSchedules] = useState<ReadonlyArray<LectureScheduleDto>>(
     [],
@@ -362,6 +372,13 @@ export function ManageTab({ service, courses, locale, s, onRefresh }: Props) {
           </div>
         ) : null}
       </section>
+
+      <EnrollmentRequestsPanel
+        service={classesService}
+        courseId={courseId}
+        locale={locale}
+        s={s}
+      />
 
       <section
         className={styles.panel}

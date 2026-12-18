@@ -160,6 +160,25 @@ class ClassesIntegrationTest {
                 .content("{\"decision\":\"approved\"}"))
         .andExpect(status().isForbidden());
 
+    // A platform ADMIN without a class role cannot list or approve class requests.
+    UUID platformAdmin = user("join-platform-admin");
+    jdbc.sql("insert into app_user_role (user_id, role_code) values (?, 'ADMIN')")
+        .param(platformAdmin)
+        .update();
+    MockHttpSession platformAdminSession = login("join-platform-admin");
+    String platformAdminCsrf = csrf(platformAdminSession);
+    mvc.perform(get(BASE + "/enrollment-requests/pending").session(platformAdminSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.canManage").value(false))
+        .andExpect(jsonPath("$.items.length()").value(0));
+    mvc.perform(
+            patch(BASE + "/enrollment-requests/" + requestId)
+                .session(platformAdminSession)
+                .header("X-CSRF-TOKEN", platformAdminCsrf)
+                .contentType("application/json")
+                .content("{\"decision\":\"approved\"}"))
+        .andExpect(status().isForbidden());
+
     // Course admin sees and approves the pending request.
     MockHttpSession adminSession = login("join-admin");
     String adminCsrf = csrf(adminSession);

@@ -12,7 +12,6 @@ import { AppConfigProvider } from "../../controllers/AppConfigContext";
 import type {
   AdminAuditLogDto,
   AdminClassDto,
-  AdminEnrollmentRequestDto,
   AdminModerationDto,
   AdminOverviewDto,
   AdminResourceDto,
@@ -122,37 +121,6 @@ const classesFixture: ReadonlyArray<AdminClassDto> = [
   },
 ];
 
-const requestsFixture: ReadonlyArray<AdminEnrollmentRequestDto> = [
-  {
-    id: "req1",
-    courseId: "c1",
-    courseName: "Algorithms",
-    courseCode: "CSE301",
-    userId: "u2",
-    username: "omar",
-    email: "omar@example.test",
-    status: "pending",
-    note: "Please add me",
-    rejectionReason: null,
-    createdAt: "2026-01-05T10:00:00Z",
-    reviewedAt: null,
-  },
-  {
-    id: "req2",
-    courseId: "c1",
-    courseName: "Algorithms",
-    courseCode: "CSE301",
-    userId: "u3",
-    username: "nour",
-    email: "nour@example.test",
-    status: "pending",
-    note: null,
-    rejectionReason: null,
-    createdAt: "2026-01-06T10:00:00Z",
-    reviewedAt: null,
-  },
-];
-
 const resourcesFixture: ReadonlyArray<AdminResourceDto> = [
   {
     id: "res1",
@@ -257,7 +225,6 @@ const auditFixture: ReadonlyArray<AdminAuditLogDto> = [
 function setup() {
   const users = [...usersFixture];
   const classes = [...classesFixture];
-  const requests = [...requestsFixture];
   const resources = [...resourcesFixture];
   let moderation = moderationFixture;
 
@@ -294,15 +261,6 @@ function setup() {
             (!semesterFilter ||
               (course.semester ?? "").trim().toLowerCase() === semesterFilter),
         ),
-      };
-    }
-    if (path.startsWith("/admin/enrollment-requests")) {
-      const url = new URL(path, "https://example.test");
-      const statusFilter = url.searchParams.get("status");
-      return {
-        items: statusFilter
-          ? requests.filter((item) => item.status === statusFilter)
-          : [...requests],
       };
     }
     if (path.startsWith("/admin/resources")) return { items: [...resources] };
@@ -362,17 +320,6 @@ function setup() {
   });
 
   const patch = jest.fn(async (path: string, body: Record<string, unknown>) => {
-    if (path.startsWith("/admin/enrollment-requests/")) {
-      const requestId = path.split("/")[3];
-      const request = requests.find((item) => item.id === requestId);
-      if (!request) throw new Error("Missing request");
-      return {
-        ...request,
-        status: body.decision,
-        rejectionReason: body.rejectionReason ?? null,
-        reviewedAt: "2026-01-12T10:00:00Z",
-      };
-    }
     if (path.endsWith("/release")) {
       const resourceId = path.split("/")[3];
       const resource = resources.find((item) => item.id === resourceId);
@@ -455,6 +402,9 @@ it("renders overview metrics, recent audit, tabs, and the dashboard toggle", asy
   expect(
     screen.getByRole("link", { name: "Users & security" }),
   ).toHaveAttribute("href", "/admin?tab=users");
+  expect(
+    screen.queryByRole("link", { name: "Enrollment requests" }),
+  ).toBeNull();
   expect(
     screen.getByRole("link", { name: "Overview", current: "page" }),
   ).toBeVisible();
@@ -678,37 +628,6 @@ it("shows an empty state when no users match the class role search", async () =>
     expect(get).toHaveBeenCalledWith("/admin/users?q=zzz");
   });
   expect(await screen.findByText("No users match this search.")).toBeVisible();
-});
-
-it("approves and rejects enrollment requests", async () => {
-  const { service, patch } = setup();
-  renderPage(service, "/admin?tab=requests");
-
-  await screen.findByText("@nour");
-  const nourItem = itemByText(screen.getByRole("main"), "@nour");
-  fireEvent.change(within(nourItem).getByLabelText("Rejection reason"), {
-    target: { value: "Class is full" },
-  });
-  fireEvent.click(within(nourItem).getByRole("button", { name: "Reject" }));
-  await waitFor(() => {
-    expect(patch).toHaveBeenCalledWith("/admin/enrollment-requests/req2", {
-      decision: "rejected",
-      rejectionReason: "Class is full",
-    });
-  });
-  expect(await screen.findByText("Rejected @nour’s request.")).toBeVisible();
-
-  const omarItem = itemByText(screen.getByRole("main"), "@omar");
-  fireEvent.click(within(omarItem).getByRole("button", { name: "Approve" }));
-  await waitFor(() => {
-    expect(patch).toHaveBeenCalledWith("/admin/enrollment-requests/req1", {
-      decision: "approved",
-      rejectionReason: undefined,
-    });
-  });
-  expect(
-    await screen.findByText("Approved @omar to join the class."),
-  ).toBeVisible();
 });
 
 it("toggles resource release and purges the cached PDF", async () => {

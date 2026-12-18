@@ -100,23 +100,6 @@ public class AdminController {
     return privateResponse(service.assignClassRole(actorId, courseId, request));
   }
 
-  @GetMapping("/enrollment-requests")
-  public ResponseEntity<Items<AdminEnrollmentRequestItem>> listEnrollmentRequests(
-      @AuthenticationPrincipal AuthenticatedAccount account,
-      @RequestParam(required = false) String status) {
-    requireAdmin(account);
-    return privateResponse(new Items<>(service.listEnrollmentRequests(status)));
-  }
-
-  @PatchMapping("/enrollment-requests/{requestId}")
-  public ResponseEntity<AdminEnrollmentRequestItem> reviewEnrollmentRequest(
-      @AuthenticationPrincipal AuthenticatedAccount account,
-      @PathVariable UUID requestId,
-      @RequestBody ReviewEnrollmentRequest request) {
-    UUID actorId = requireAdmin(account).getUserId();
-    return privateResponse(service.reviewEnrollmentRequest(actorId, requestId, request));
-  }
-
   @GetMapping("/resources")
   public ResponseEntity<Items<AdminResourceItem>> listResources(
       @AuthenticationPrincipal AuthenticatedAccount account,

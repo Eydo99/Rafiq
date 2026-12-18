@@ -74,9 +74,6 @@ class AdminIntegrationTest {
     mvc.perform(get(ADMIN + "/classes").session(adminSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isArray());
-    mvc.perform(get(ADMIN + "/enrollment-requests").session(adminSession))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items").isArray());
     mvc.perform(get(ADMIN + "/resources").session(adminSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isArray());

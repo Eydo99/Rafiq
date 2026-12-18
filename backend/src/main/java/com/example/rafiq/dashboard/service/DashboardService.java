@@ -94,8 +94,7 @@ public class DashboardService {
               stats.assignmentsDone(),
               assessment.progressPercent(),
               assessment.health(),
-              classQueries.canManageCourse(
-                  account.getUserId(), account.getRoleCodes(), stats.id()),
+              classQueries.canManageCourse(account.getUserId(), stats.id()),
               stats.nextDeadlineAt(),
               stats.nextDeadlineTitle()));
     }

@@ -224,6 +224,21 @@ export interface DashboardStrings {
     readonly createAssignment: string;
     readonly updateAssignment: string;
     readonly saved: string;
+    readonly requestsHeading: string;
+    readonly requestsSubtitle: string;
+    readonly requestsEmpty: string;
+    readonly requestsLoadError: string;
+    readonly requestedLabel: string;
+    readonly requestNoteLabel: string;
+    readonly rejectionReason: string;
+    readonly rejectionReasonPlaceholder: string;
+    readonly approve: string;
+    readonly reject: string;
+    readonly approving: string;
+    readonly rejecting: string;
+    readonly requestApproved: (username: string) => string;
+    readonly requestRejected: (username: string) => string;
+    readonly reviewError: string;
   };
 }
 
@@ -499,6 +514,22 @@ const en: DashboardStrings = {
     createAssignment: "Create assignment",
     updateAssignment: "Update assignment",
     saved: "Saved.",
+    requestsHeading: "Enrollment requests",
+    requestsSubtitle:
+      "Approve or reject students who asked to join this class.",
+    requestsEmpty: "No pending enrollment requests for this class.",
+    requestsLoadError: "Could not load enrollment requests.",
+    requestedLabel: "Requested",
+    requestNoteLabel: "Student note",
+    rejectionReason: "Rejection reason",
+    rejectionReasonPlaceholder: "Optional reason for the student",
+    approve: "Approve",
+    reject: "Reject",
+    approving: "Approving…",
+    rejecting: "Rejecting…",
+    requestApproved: (username) => `Approved @${username} to join the class.`,
+    requestRejected: (username) => `Rejected @${username}’s request.`,
+    reviewError: "Could not review the enrollment request.",
   },
 };
 
@@ -770,6 +801,22 @@ const ar: DashboardStrings = {
     createAssignment: "إنشاء تكليف",
     updateAssignment: "تحديث التكليف",
     saved: "تم الحفظ.",
+    requestsHeading: "طلبات الالتحاق",
+    requestsSubtitle:
+      "وافق على الطلاب الذين طلبوا الانضمام إلى هذا الصف أو ارفض طلباتهم.",
+    requestsEmpty: "لا توجد طلبات التحاق معلقة لهذا الصف.",
+    requestsLoadError: "تعذّر تحميل طلبات الالتحاق.",
+    requestedLabel: "تاريخ الطلب",
+    requestNoteLabel: "ملاحظة الطالب",
+    rejectionReason: "سبب الرفض",
+    rejectionReasonPlaceholder: "سبب اختياري للطالب",
+    approve: "قبول",
+    reject: "رفض",
+    approving: "جارٍ القبول…",
+    rejecting: "جارٍ الرفض…",
+    requestApproved: (username) => `تم قبول @${username} للانضمام إلى الصف.`,
+    requestRejected: (username) => `تم رفض طلب @${username}.`,
+    reviewError: "تعذّر مراجعة طلب الالتحاق.",
   },
 };
 

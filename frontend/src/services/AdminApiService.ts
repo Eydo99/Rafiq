@@ -2,7 +2,6 @@ import type {
   AdminAuditLogDto,
   AdminClassDto,
   AdminCreateClassDto,
-  AdminEnrollmentRequestDto,
   AdminItemsDto,
   AdminModerationDto,
   AdminOverviewDto,
@@ -90,26 +89,6 @@ export class AdminApiService {
     return this.writer.put<AdminClassDto>(
       `/admin/classes/${encodeURIComponent(courseId)}/leader`,
       body,
-    );
-  }
-
-  listEnrollmentRequests(
-    status = "pending",
-  ): Promise<AdminItemsDto<AdminEnrollmentRequestDto>> {
-    const suffix = status ? `?status=${encodeURIComponent(status)}` : "";
-    return this.http.get<AdminItemsDto<AdminEnrollmentRequestDto>>(
-      `/admin/enrollment-requests${suffix}`,
-    );
-  }
-
-  reviewEnrollmentRequest(
-    requestId: string,
-    decision: "approved" | "rejected",
-    rejectionReason?: string,
-  ): Promise<AdminEnrollmentRequestDto> {
-    return this.writer.patch<AdminEnrollmentRequestDto>(
-      `/admin/enrollment-requests/${encodeURIComponent(requestId)}`,
-      { decision, rejectionReason },
     );
   }
 

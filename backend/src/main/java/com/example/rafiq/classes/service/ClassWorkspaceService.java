@@ -2,7 +2,6 @@ package com.example.rafiq.classes.service;
 
 import com.example.rafiq.classes.api.ClassWorkspaceDtos.*;
 import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -90,22 +89,21 @@ public class ClassWorkspaceService {
 
   @Transactional(readOnly = true)
   public PendingEnrollmentRequestsResponse listPendingEnrollmentRequests(
-      UUID userId, Set<String> roleCodes, UUID courseId) {
+      UUID userId, UUID courseId) {
     boolean canManage =
         courseId == null
-            ? queries.canManageAnyCourse(userId, roleCodes)
-            : queries.canManageCourse(userId, roleCodes, courseId);
+            ? queries.canManageAnyCourse(userId)
+            : queries.canManageCourse(userId, courseId);
     if (!canManage) {
       return new PendingEnrollmentRequestsResponse(false, java.util.List.of());
     }
     return new PendingEnrollmentRequestsResponse(
-        true, queries.pendingEnrollmentRequests(userId, roleCodes, courseId));
+        true, queries.pendingEnrollmentRequests(userId, courseId));
   }
 
   @Transactional
   public PendingEnrollmentRequest reviewEnrollmentRequest(
       UUID reviewerId,
-      Set<String> roleCodes,
       UUID requestId,
       String rawDecision,
       String rawRejectionReason) {
@@ -121,9 +119,9 @@ public class ClassWorkspaceService {
                 () ->
                     new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Enrollment request not found"));
-    if (!queries.canManageCourse(reviewerId, roleCodes, target.courseId())) {
+    if (!queries.canManageCourse(reviewerId, target.courseId())) {
       throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Only class admins can review enrollment requests");
+          HttpStatus.FORBIDDEN, "Only class leaders and moderators can review enrollment requests");
     }
     if (!"pending".equals(target.status())) {
       throw new ResponseStatusException(

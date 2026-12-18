@@ -37,7 +37,7 @@ public class ClassesController {
       @AuthenticationPrincipal AuthenticatedAccount account,
       @RequestParam(required = false) UUID courseId) {
     return privateResponse(
-        service.listPendingEnrollmentRequests(studentId(account), account.roleCodes(), courseId));
+        service.listPendingEnrollmentRequests(studentId(account), courseId));
   }
 
   @PostMapping("/{courseId}/enrollment-requests")
@@ -68,7 +68,6 @@ public class ClassesController {
     return privateResponse(
         service.reviewEnrollmentRequest(
             studentId(account),
-            account.roleCodes(),
             requestId,
             request == null ? null : request.decision(),
             request == null ? null : request.rejectionReason()));
