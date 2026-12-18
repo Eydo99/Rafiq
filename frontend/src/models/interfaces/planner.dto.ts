@@ -3,19 +3,10 @@ export interface ItemsDto<T> {
 }
 
 export type PlannerViewMode =
-  | "week"
-  | "day"
-  | "month"
-  | "agenda"
-  | "deadlines"
-  | "term";
+  "week" | "day" | "month" | "agenda" | "deadlines" | "term";
 
 export type SessionKind =
-  | "lecture"
-  | "section"
-  | "lab"
-  | "tutorial"
-  | "seminar";
+  "lecture" | "section" | "lab" | "tutorial" | "seminar";
 
 export type WeekPatternKind = "all" | "odd" | "even" | "custom";
 
@@ -135,9 +126,7 @@ export interface SaveSessionSeriesDto {
 
 export interface ClassConflictDto {
   readonly kind:
-    | "course_overlap"
-    | "room_double_booked"
-    | "instructor_double_booked";
+    "course_overlap" | "room_double_booked" | "instructor_double_booked";
   readonly dayOfWeek: number;
   readonly startTime: string;
   readonly endTime: string;
@@ -221,7 +210,10 @@ export interface ChecklistItemDto {
 
 export interface NoteContentStructure {
   readonly checklist?: ReadonlyArray<ChecklistItemDto>;
-  readonly links?: ReadonlyArray<{ readonly label: string; readonly url: string }>;
+  readonly links?: ReadonlyArray<{
+    readonly label: string;
+    readonly url: string;
+  }>;
 }
 
 export interface PlannerNoteDto {
@@ -231,11 +223,7 @@ export interface PlannerNoteDto {
   readonly courseId: string | null;
   readonly visibility: "private" | "class";
   readonly targetType:
-    | "series"
-    | "occurrence"
-    | "course_event"
-    | "assignment"
-    | "personal_event";
+    "series" | "occurrence" | "course_event" | "assignment" | "personal_event";
   readonly targetId: string;
   readonly occurrenceDate: string | null;
   readonly title: string | null;

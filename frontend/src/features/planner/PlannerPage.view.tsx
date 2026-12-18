@@ -569,19 +569,19 @@ export function PlannerPage({
             </div>
 
             <div className={styles.viewTabs} role="group" aria-label="Views">
-              {(
-                ["week", "day", "month", "agenda", "deadlines"] as const
-              ).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={styles.viewTabBtn}
-                  aria-pressed={view === mode}
-                  onClick={() => setView(mode)}
-                >
-                  {s.views[mode]}
-                </button>
-              ))}
+              {(["week", "day", "month", "agenda", "deadlines"] as const).map(
+                (mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={styles.viewTabBtn}
+                    aria-pressed={view === mode}
+                    onClick={() => setView(mode)}
+                  >
+                    {s.views[mode]}
+                  </button>
+                ),
+              )}
             </div>
           </div>
 
@@ -614,11 +614,7 @@ export function PlannerPage({
                       ? "busy"
                       : "calm";
                 return (
-                  <div
-                    key={key}
-                    className={styles.monthCell}
-                    data-heat={heat}
-                  >
+                  <div key={key} className={styles.monthCell} data-heat={heat}>
                     <button
                       type="button"
                       className={styles.tinyBtn}
@@ -651,9 +647,7 @@ export function PlannerPage({
               ) : (
                 Array.from(eventsByDay.entries()).map(([dayKey, dayList]) => (
                   <div key={dayKey} className={styles.agendaDayCard}>
-                    <h4>
-                      {formatFullDate(parseLocalDateKey(dayKey), locale)}
-                    </h4>
+                    <h4>{formatFullDate(parseLocalDateKey(dayKey), locale)}</h4>
                     <ul className={styles.compactList}>
                       {dayList.map((ev) => (
                         <li key={ev.occurrenceKey}>

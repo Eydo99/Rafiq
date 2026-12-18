@@ -243,10 +243,12 @@ const EN: PlannerStrings = {
     skipThis: "Skip this date only",
     skipFollowing: "Skip this & following",
     skipSeries: "Skip whole series",
-    skipReasonPlaceholder: "Optional private reason (e.g. work shift, self-study)",
+    skipReasonPlaceholder:
+      "Optional private reason (e.g. work shift, self-study)",
     undoSkip: "Undo skip",
     useThisTime: "Use this freed time →",
-    useTimeTitlePlaceholder: "What will you do in this slot? (e.g. Work shift / Sheet review)",
+    useTimeTitlePlaceholder:
+      "What will you do in this slot? (e.g. Work shift / Sheet review)",
     deleteEvent: "Delete personal event",
     cancelThisDate: "Skip this repeating date",
   },
@@ -280,8 +282,7 @@ const EN: PlannerStrings = {
     visibilityPrivate: "Private (only me)",
     visibilityClass: "Public class note (leader)",
     noteTitlePlaceholder: "Note headline (e.g. Stopped at slide 24)",
-    noteBodyPlaceholder:
-      "Write formatted notes, key formulas, or TA tips…",
+    noteBodyPlaceholder: "Write formatted notes, key formulas, or TA tips…",
     addChecklistItem: "+ Checklist item",
     checklistPlaceholder: "e.g. Bring calculator / Ask about Q3",
     addLink: "+ Link",

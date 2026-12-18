@@ -869,7 +869,9 @@
   font-size: 0.84rem;
 }
 
-:global([data-theme="dark"]) .page input:not([type="checkbox"]):not([type="radio"]),
+:global([data-theme="dark"])
+  .page
+  input:not([type="checkbox"]):not([type="radio"]),
 :global([data-theme="dark"]) .page select,
 :global([data-theme="dark"]) .page textarea {
   background: rgba(15, 23, 42, 0.85);

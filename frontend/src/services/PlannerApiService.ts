@@ -59,16 +59,12 @@ export class PlannerApiService {
   }
 
   getDeadlines(courseId?: string): Promise<DeadlinesBoardDto> {
-    const suffix = courseId
-      ? `?courseId=${encodeURIComponent(courseId)}`
-      : "";
+    const suffix = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
     return this.http.get<DeadlinesBoardDto>(`/planner/deadlines${suffix}`);
   }
 
   getTermOverview(courseId?: string): Promise<ItemsDto<TermWeekLoadDto>> {
-    const suffix = courseId
-      ? `?courseId=${encodeURIComponent(courseId)}`
-      : "";
+    const suffix = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
     return this.http.get<ItemsDto<TermWeekLoadDto>>(
       `/planner/term-overview${suffix}`,
     );
@@ -271,10 +267,12 @@ export class PlannerApiService {
     return this.http.get<ItemsDto<FreeSlotDto>>(`/planner/free-time${suffix}`);
   }
 
-  getSuggestions(params: {
-    readonly from?: string;
-    readonly to?: string;
-  } = {}): Promise<SuggestionsResponseDto> {
+  getSuggestions(
+    params: {
+      readonly from?: string;
+      readonly to?: string;
+    } = {},
+  ): Promise<SuggestionsResponseDto> {
     const q = new URLSearchParams();
     if (params.from) q.set("from", params.from);
     if (params.to) q.set("to", params.to);

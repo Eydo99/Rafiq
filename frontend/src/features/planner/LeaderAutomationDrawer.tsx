@@ -46,15 +46,14 @@ export function LeaderAutomationDrawer({
   const [selectedCourseId, setSelectedCourseId] = useState(
     managedCourses[0]?.id ?? "",
   );
-  const [seriesList, setSeriesList] = useState<
-    ReadonlyArray<SessionSeriesDto>
-  >([]);
+  const [seriesList, setSeriesList] = useState<ReadonlyArray<SessionSeriesDto>>(
+    [],
+  );
   const [conflicts, setConflicts] = useState<ReadonlyArray<ClassConflictDto>>(
     [],
   );
-  const [previewEvents, setPreviewEvents] = useState<
-    ReadonlyArray<PlannerEventDto> | null
-  >(null);
+  const [previewEvents, setPreviewEvents] =
+    useState<ReadonlyArray<PlannerEventDto> | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -523,8 +522,8 @@ export function LeaderAutomationDrawer({
               {activeClass ? (
                 <small className={styles.mutedSmall}>
                   Courses in {activeClass.name}:{" "}
-                  {activeClass.courses.map((c) => c.name).join(", ") || "None"} ·
-                  Leaders:{" "}
+                  {activeClass.courses.map((c) => c.name).join(", ") || "None"}{" "}
+                  · Leaders:{" "}
                   {activeClass.leaders
                     .map((l) => `${l.username} (${l.role})`)
                     .join(", ")}
@@ -559,8 +558,8 @@ export function LeaderAutomationDrawer({
               {activeClass?.activeTerm ? (
                 <div className={styles.stackSm}>
                   <small className={styles.mutedSmall}>
-                    Active term: <strong>{activeClass.activeTerm.name}</strong> (
-                    {activeClass.activeTerm.startsOn} →{" "}
+                    Active term: <strong>{activeClass.activeTerm.name}</strong>{" "}
+                    ({activeClass.activeTerm.startsOn} →{" "}
                     {activeClass.activeTerm.endsOn})
                   </small>
                   <form
@@ -631,8 +630,8 @@ export function LeaderAutomationDrawer({
                       {activeClass.activeTerm.blackouts.map((b) => (
                         <li key={b.id}>
                           <span>
-                            <strong>[{b.kind}]</strong> {b.label} ({b.fromDate} →{" "}
-                            {b.toDate})
+                            <strong>[{b.kind}]</strong> {b.label} ({b.fromDate}{" "}
+                            → {b.toDate})
                             {b.kind === "alt_timing"
                               ? ` · shift ${b.shiftMinutes}m, ${b.durationScalePct}% len`
                               : ""}
@@ -865,10 +864,7 @@ export function LeaderAutomationDrawer({
             {seriesList.map((item) => (
               <li key={item.id}>
                 <div>
-                  <span
-                    className={styles.kindPill}
-                    data-status={item.status}
-                  >
+                  <span className={styles.kindPill} data-status={item.status}>
                     {item.sessionType} · v{item.version}
                     {item.status === "draft" ? " · DRAFT" : ""}
                   </span>{" "}
@@ -922,9 +918,7 @@ export function LeaderAutomationDrawer({
                 <select
                   value={exAction}
                   onChange={(e) =>
-                    setExAction(
-                      e.target.value as "cancel" | "move" | "modify",
-                    )
+                    setExAction(e.target.value as "cancel" | "move" | "modify")
                   }
                 >
                   <option value="cancel">Cancel this date</option>
