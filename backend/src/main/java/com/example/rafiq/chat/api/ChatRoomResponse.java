@@ -16,6 +16,7 @@ public record ChatRoomResponse(
     boolean isMuted,
     boolean canPinAnnouncements,
     boolean canPostAnnouncements,
+    Integer announcementMemberCount,
     Instant createdAt) {
 
   public static ChatRoomResponse from(
@@ -23,7 +24,8 @@ public record ChatRoomResponse(
       int unreadCount,
       boolean muted,
       boolean canPinAnnouncements,
-      boolean canPostAnnouncements) {
+      boolean canPostAnnouncements,
+      Integer announcementMemberCount) {
     return new ChatRoomResponse(
         room.getId(),
         room.getClassId(),
@@ -34,6 +36,7 @@ public record ChatRoomResponse(
         muted,
         canPinAnnouncements,
         canPostAnnouncements,
+        announcementMemberCount,
         room.getCreatedAt());
   }
 }

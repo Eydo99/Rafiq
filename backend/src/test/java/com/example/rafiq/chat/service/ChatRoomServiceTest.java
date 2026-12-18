@@ -351,6 +351,8 @@ class ChatRoomServiceTest {
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
     when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.LEADER));
+    when(classMembershipChecker.getMemberIds(classId))
+        .thenReturn(List.of(userId, UUID.randomUUID(), userId));
     when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of());
     when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
             classId, ChatRoomType.GENERAL))
@@ -383,6 +385,7 @@ class ChatRoomServiceTest {
     assertFalse(announcementsResult.muted());
     assertTrue(announcementsResult.canPinAnnouncements());
     assertTrue(announcementsResult.canPostAnnouncements());
+    assertEquals(2, announcementsResult.announcementMemberCount());
   }
 
   @Test

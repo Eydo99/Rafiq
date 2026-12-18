@@ -7,4 +7,5 @@ public record ChatRoomWithUnreadCount(
     int unreadCount,
     boolean muted,
     boolean canPinAnnouncements,
-    boolean canPostAnnouncements) {}
+    boolean canPostAnnouncements,
+    Integer announcementMemberCount) {}

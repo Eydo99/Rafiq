@@ -28,7 +28,8 @@ public class ChatRoomController {
                     room.unreadCount(),
                     room.muted(),
                     room.canPinAnnouncements(),
-                    room.canPostAnnouncements()))
+                    room.canPostAnnouncements(),
+                    room.announcementMemberCount()))
         .toList();
   }
 }

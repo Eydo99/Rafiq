@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { appPaths } from "../../routing/appPaths";
 import { ChatRow } from "./components/ChatRow.view";
 import { ConnectionBanner } from "./components/ConnectionBanner.view";
+import { DeadlineAnnouncementSheet } from "./components/DeadlineAnnouncementSheet.view";
 import { MessageComposer } from "./components/MessageComposer.view";
 import { MessageList } from "./components/MessageList.view";
 import { MuteUserModal } from "./components/MuteUserModal.view";
@@ -74,6 +75,7 @@ export function ChatPage({
     {},
   );
   const [focusMode, setFocusMode] = useState(false);
+  const [deadlineRoomId, setDeadlineRoomId] = useState<string | null>(null);
   const [undoTarget, setUndoTarget] = useState<{
     roomId: string;
     messageId: string;
@@ -158,6 +160,7 @@ export function ChatPage({
   useEffect(() => {
     setRooms([]);
     setSelectedRoomId(null);
+    setDeadlineRoomId(null);
     setPinnedPanelRoomId(null);
     setRoomsError(null);
     setPreviews({});
@@ -277,6 +280,7 @@ export function ChatPage({
 
   const handleSelectRoom = useCallback((roomId: string) => {
     setSelectedRoomId(roomId);
+    setDeadlineRoomId(null);
     setPinnedPanelRoomId(null);
     setRooms((prev) =>
       prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
@@ -424,6 +428,12 @@ export function ChatPage({
   }
 
   const activeRoomName = selectedRoom ? getRoomName(selectedRoom) : t("chat");
+  const deadlineSubjects = rooms.flatMap((room) =>
+    room.classId === classId && room.roomType === "SUBJECT" && room.subjectId
+      ? [{ id: room.subjectId, name: getRoomName(room) }]
+      : [],
+  );
+  const announcementMemberCount = selectedRoom?.announcementMemberCount;
   const composerPlaceholder =
     selectedRoom?.roomType === "SUBJECT"
       ? t("messageRoomPlaceholder", { room: activeRoomName })
@@ -516,6 +526,41 @@ export function ChatPage({
               onSend={roomMessages.sendMessage}
             />
           )}
+          {announcementRoomId &&
+          selectedRoom?.canPostAnnouncements &&
+          !selectedRoom.isLocked &&
+          announcementMemberCount != null &&
+          deadlineSubjects.length > 0 ? (
+            <div className={styles.deadlineAction}>
+              <button
+                type="button"
+                disabled={connectionState === "offline"}
+                onClick={() => setDeadlineRoomId(announcementRoomId)}
+              >
+                {t("deadlineAnnouncement")}
+              </button>
+              {deadlineRoomId === announcementRoomId ? (
+                <DeadlineAnnouncementSheet
+                  subjects={deadlineSubjects}
+                  memberCount={announcementMemberCount}
+                  onClose={() => setDeadlineRoomId(null)}
+                  onSend={async (announcement) => {
+                    const message = await chatApi.sendDeadlineAnnouncement(
+                      announcementRoomId,
+                      announcement,
+                    );
+                    if (selectedRoomIdRef.current === announcementRoomId) {
+                      handleRoomEventBridge({
+                        eventType: "MESSAGE_CREATED",
+                        roomId: announcementRoomId,
+                        payload: message,
+                      });
+                    }
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </section>
         {pinnedPanelOpen ? (
           <PinnedAnnouncementsPanel
