@@ -10,6 +10,8 @@ public interface ApplicationUserRepository extends JpaRepository<ApplicationUser
 
   Optional<ApplicationUserEntity> findByCanonicalEmail(String canonicalEmail);
 
+  Optional<ApplicationUserEntity> findByUsername(String username);
+
   boolean existsByCanonicalEmail(String canonicalEmail);
 
   boolean existsByUsername(String username);

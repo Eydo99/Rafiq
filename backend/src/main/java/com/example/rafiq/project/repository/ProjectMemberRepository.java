@@ -8,12 +8,28 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, ProjectMemberId> {
 
   Optional<ProjectMember> findByIdProjectIdAndIdUserId(UUID projectId, UUID userId);
+
+  @Modifying
+  @Query(
+      value =
+          """
+          insert into project_member (project_id, user_id, role, status, invited_by)
+          values (:projectId, :userId, :role, 'PENDING', :invitedBy)
+          on conflict (project_id, user_id) do nothing
+          """,
+      nativeQuery = true)
+  int insertPendingInvitation(
+      @Param("projectId") UUID projectId,
+      @Param("userId") UUID userId,
+      @Param("role") String role,
+      @Param("invitedBy") UUID invitedBy);
 
   List<ProjectMember> findByIdUserIdAndStatus(UUID userId, ProjectMemberStatus status);
 
