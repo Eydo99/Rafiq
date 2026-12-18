@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -208,6 +209,292 @@ public class ClassWorkspaceQueries {
             .param("courseId", courseId)
             .update()
         > 0;
+  }
+
+  public List<CourseCatalogItem> courseCatalog(UUID student) {
+    return jdbc.sql("""
+        select
+            c.id,
+            c.name,
+            c.code,
+            c.academic_level,
+            c.bylaws_year,
+            c.semester,
+            c.academic_year,
+            c.status,
+            c.description,
+            c.lecturer_name,
+            c.teaching_assistants,
+            (select count(*) from resource r where r.course_id = c.id) as resource_count,
+            (sc.user_id is not null) as is_enrolled,
+            req.id as req_id,
+            req.status as req_status,
+            req.created_at as req_created_at,
+            req.rejection_reason as req_rejection_reason
+        from course c
+        left join student_course sc on sc.course_id = c.id and sc.user_id = :student
+        left join lateral (
+            select r.id, r.status, r.created_at, r.rejection_reason
+            from course_enrollment_request r
+            where r.course_id = c.id and r.user_id = :student
+            order by r.created_at desc, r.id desc
+            limit 1
+        ) req on true
+        where c.status <> 'archived'
+        order by (sc.user_id is not null) asc, lower(c.name), c.id
+        """)
+        .param("student", student)
+        .query(
+            (rs, row) -> {
+              boolean isEnrolled = rs.getBoolean("is_enrolled");
+              String reqStatus = rs.getString("req_status");
+              String enrollmentStatus =
+                  isEnrolled ? "enrolled" : (reqStatus != null ? reqStatus : "none");
+              return new CourseCatalogItem(
+                  rs.getObject("id", UUID.class),
+                  rs.getString("name"),
+                  rs.getString("code"),
+                  rs.getObject("academic_level", Short.class),
+                  rs.getObject("bylaws_year", Short.class),
+                  rs.getString("semester"),
+                  rs.getString("academic_year"),
+                  rs.getString("status"),
+                  rs.getString("description"),
+                  rs.getString("lecturer_name"),
+                  parseTeachingAssistants(rs.getString("teaching_assistants")),
+                  rs.getInt("resource_count"),
+                  enrollmentStatus,
+                  rs.getObject("req_id", UUID.class),
+                  time(rs, "req_created_at"),
+                  rs.getString("req_rejection_reason"));
+            })
+        .list();
+  }
+
+  public record CourseTarget(UUID id, String name, String code, String status) {}
+
+  public Optional<CourseTarget> findCourseTarget(UUID courseId) {
+    return jdbc.sql("select id, name, code, status from course where id = :courseId")
+        .param("courseId", courseId)
+        .query(
+            (rs, row) ->
+                new CourseTarget(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("name"),
+                    rs.getString("code"),
+                    rs.getString("status")))
+        .optional();
+  }
+
+  public boolean isEnrolled(UUID student, UUID courseId) {
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                "select exists (select 1 from student_course where user_id = :student and course_id = :courseId)")
+            .param("student", student)
+            .param("courseId", courseId)
+            .query(Boolean.class)
+            .single());
+  }
+
+  public boolean hasPendingEnrollmentRequest(UUID student, UUID courseId) {
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                """
+                select exists (
+                    select 1 from course_enrollment_request
+                    where user_id = :student and course_id = :courseId and status = 'pending'
+                )
+                """)
+            .param("student", student)
+            .param("courseId", courseId)
+            .query(Boolean.class)
+            .single());
+  }
+
+  public EnrollmentRequestItem createEnrollmentRequest(
+      UUID student, CourseTarget course, String note) {
+    UUID requestId = UUID.randomUUID();
+    OffsetDateTime createdAt =
+        jdbc.sql(
+                """
+                insert into course_enrollment_request (id, course_id, user_id, status, note)
+                values (:id, :courseId, :userId, 'pending', :note)
+                returning created_at
+                """)
+            .param("id", requestId)
+            .param("courseId", course.id())
+            .param("userId", student)
+            .param("note", note)
+            .query((rs, row) -> time(rs, "created_at"))
+            .single();
+    return new EnrollmentRequestItem(
+        requestId, course.id(), course.name(), course.code(), "pending", note, null, createdAt);
+  }
+
+  public boolean cancelPendingEnrollmentRequest(UUID student, UUID requestId) {
+    return jdbc.sql("""
+            delete from course_enrollment_request
+            where id = :requestId and user_id = :student and status = 'pending'
+            """)
+            .param("requestId", requestId)
+            .param("student", student)
+            .update()
+        > 0;
+  }
+
+  public boolean canManageAnyCourse(UUID userId, Set<String> roleCodes) {
+    if (roleCodes.contains("ADMIN")) {
+      return true;
+    }
+    return Boolean.TRUE.equals(
+        jdbc.sql("""
+                select exists (
+                    select 1 from course_admin where user_id = :userId
+                ) or exists (
+                    select 1 from student_course sc
+                    where sc.user_id = :userId
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                )
+                """)
+            .param("userId", userId)
+            .query(Boolean.class)
+            .single());
+  }
+
+  public boolean canManageCourse(UUID userId, Set<String> roleCodes, UUID courseId) {
+    if (roleCodes.contains("ADMIN")) {
+      return true;
+    }
+    return Boolean.TRUE.equals(
+        jdbc.sql("""
+                select exists (
+                    select 1 from course_admin where course_id = :courseId and user_id = :userId
+                ) or exists (
+                    select 1 from student_course sc
+                    where sc.course_id = :courseId
+                      and sc.user_id = :userId
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                )
+                """)
+            .param("courseId", courseId)
+            .param("userId", userId)
+            .query(Boolean.class)
+            .single());
+  }
+
+  public List<PendingEnrollmentRequest> pendingEnrollmentRequests(
+      UUID userId, Set<String> roleCodes, UUID courseId) {
+    boolean isAdmin = roleCodes.contains("ADMIN");
+    return jdbc.sql("""
+        select
+            r.id,
+            r.course_id,
+            c.name as course_name,
+            c.code as course_code,
+            r.user_id,
+            u.username,
+            r.status,
+            r.note,
+            r.created_at
+        from course_enrollment_request r
+        join course c on c.id = r.course_id
+        join app_user u on u.id = r.user_id
+        where r.status = 'pending'
+          and (cast(:courseId as uuid) is null or r.course_id = :courseId)
+          and (
+            :isAdmin
+            or exists (
+                select 1 from course_admin ca
+                where ca.course_id = r.course_id and ca.user_id = :userId
+            )
+            or exists (
+                select 1 from student_course sc
+                where sc.course_id = r.course_id
+                  and sc.user_id = :userId
+                  and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+            )
+          )
+        order by r.created_at asc, r.id asc
+        """)
+        .param("courseId", courseId)
+        .param("isAdmin", isAdmin)
+        .param("userId", userId)
+        .query(
+            (rs, row) ->
+                new PendingEnrollmentRequest(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("course_id", UUID.class),
+                    rs.getString("course_name"),
+                    rs.getString("course_code"),
+                    rs.getObject("user_id", UUID.class),
+                    rs.getString("username"),
+                    rs.getString("status"),
+                    rs.getString("note"),
+                    time(rs, "created_at")))
+        .list();
+  }
+
+  public Optional<PendingEnrollmentRequest> findEnrollmentRequest(UUID requestId) {
+    return jdbc.sql("""
+        select
+            r.id,
+            r.course_id,
+            c.name as course_name,
+            c.code as course_code,
+            r.user_id,
+            u.username,
+            r.status,
+            r.note,
+            r.created_at
+        from course_enrollment_request r
+        join course c on c.id = r.course_id
+        join app_user u on u.id = r.user_id
+        where r.id = :requestId
+        """)
+        .param("requestId", requestId)
+        .query(
+            (rs, row) ->
+                new PendingEnrollmentRequest(
+                    rs.getObject("id", UUID.class),
+                    rs.getObject("course_id", UUID.class),
+                    rs.getString("course_name"),
+                    rs.getString("course_code"),
+                    rs.getObject("user_id", UUID.class),
+                    rs.getString("username"),
+                    rs.getString("status"),
+                    rs.getString("note"),
+                    time(rs, "created_at")))
+        .optional();
+  }
+
+  public boolean markEnrollmentRequestReviewed(
+      UUID requestId, UUID reviewerId, String decision, String rejectionReason) {
+    return jdbc.sql("""
+            update course_enrollment_request
+            set status = :decision,
+                reviewed_by = :reviewerId,
+                reviewed_at = now(),
+                rejection_reason = :rejectionReason,
+                updated_at = now()
+            where id = :requestId and status = 'pending'
+            """)
+            .param("decision", decision)
+            .param("reviewerId", reviewerId)
+            .param("rejectionReason", rejectionReason)
+            .param("requestId", requestId)
+            .update()
+        > 0;
+  }
+
+  public void enrollStudent(UUID userId, UUID courseId) {
+    jdbc.sql("""
+        insert into student_course (user_id, course_id)
+        values (:userId, :courseId)
+        on conflict (user_id, course_id) do nothing
+        """)
+        .param("userId", userId)
+        .param("courseId", courseId)
+        .update();
   }
 
   public static List<String> parseTeachingAssistants(String raw) {

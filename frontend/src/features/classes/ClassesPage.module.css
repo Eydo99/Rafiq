@@ -354,6 +354,279 @@
   color: var(--color-ink-primary);
 }
 
+.enrollBtn,
+.requestJoinBtn,
+.approveBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 2px solid var(--stitch);
+  border-radius: 9px;
+  background: var(--color-primary-teal);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--stitch);
+}
+
+.enrollBtn:disabled,
+.requestJoinBtn:disabled,
+.approveBtn:disabled,
+.rejectBtn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.rejectBtn {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 2px solid var(--color-brick);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-brick);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pendingSection,
+.adminSection {
+  padding: 16px 18px;
+  margin-block-end: 20px;
+  background: var(--color-panel);
+  border: 2px solid var(--stitch);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--stitch);
+  display: grid;
+  gap: 12px;
+}
+
+.pendingSection h2,
+.adminSectionHead h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.adminSubtitle {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--color-ink-muted);
+}
+
+.pendingList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.pendingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-divider);
+  background: color-mix(in srgb, var(--color-papyrus) 45%, var(--color-panel));
+}
+
+.pendingMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.requestAuthor {
+  font-size: 0.85rem;
+  color: var(--color-ink-muted);
+}
+
+.reviewActions,
+.pendingActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.enrolledBadge,
+.pendingBadge,
+.rejectedBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.enrolledBadge {
+  background: color-mix(in srgb, var(--emerald) 18%, var(--color-panel));
+  border: 1px solid color-mix(in srgb, var(--emerald) 55%, transparent);
+}
+
+.pendingBadge {
+  background: color-mix(in srgb, var(--color-saffron) 24%, var(--color-panel));
+  border: 1px solid color-mix(in srgb, var(--color-saffron) 60%, transparent);
+}
+
+.rejectedBadge {
+  background: color-mix(in srgb, var(--color-brick) 12%, var(--color-panel));
+  border: 1px solid color-mix(in srgb, var(--color-brick) 45%, transparent);
+  color: var(--color-brick);
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 28, 0.56);
+}
+
+.modalDialog {
+  width: min(720px, 100%);
+  max-height: min(84vh, 720px);
+  padding: 20px;
+  background: var(--color-panel);
+  border: 2px solid var(--stitch);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--stitch);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.modalDialog > .modalHeader,
+.modalDialog > .modalSearch,
+.modalDialog > .errorBanner,
+.modalDialog > .modalMessage {
+  flex: 0 0 auto;
+}
+
+.modalDialog > .errorBanner {
+  margin-block-end: 0;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modalHeader h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.modalSubtitle {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--color-ink-muted);
+}
+
+.modalSearch {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.modalSearch input {
+  width: 100%;
+  min-height: 40px;
+  border: 2px solid var(--color-divider);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--color-ink-primary);
+  background: var(--color-panel);
+}
+
+.modalMessage {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--color-ink-muted);
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.catalogList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.catalogRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-papyrus) 35%, var(--color-panel));
+}
+
+.catalogInfo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+
+.catalogMeta {
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+}
+
+.rejectionReason {
+  color: var(--color-brick);
+  font-size: 0.8rem;
+}
+
+.catalogAction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.enrollBtn:focus-visible,
+.requestJoinBtn:focus-visible,
+.approveBtn:focus-visible,
+.rejectBtn:focus-visible,
+.modalSearch input:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: 2px;
+}
+
 @media (max-width: 900px) {
   .controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));

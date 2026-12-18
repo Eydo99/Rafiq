@@ -80,3 +80,57 @@ export interface PinClassResponseDto {
   readonly courseId: string;
   readonly isPinned: boolean;
 }
+
+export type CourseEnrollmentStatus =
+  "enrolled" | "pending" | "rejected" | "none";
+
+export interface CourseCatalogItemDto {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string | null;
+  readonly academicLevel: number | null;
+  readonly bylawsYear: number | null;
+  readonly semester: string | null;
+  readonly academicYear: string | null;
+  readonly status: CourseStatus;
+  readonly description: string | null;
+  readonly lecturerName: string | null;
+  readonly teachingAssistants: ReadonlyArray<string>;
+  readonly resourceCount: number;
+  readonly enrollmentStatus: CourseEnrollmentStatus;
+  readonly requestId: string | null;
+  readonly requestedAt: string | null;
+  readonly rejectionReason: string | null;
+}
+
+export interface CourseCatalogResponseDto {
+  readonly items: ReadonlyArray<CourseCatalogItemDto>;
+}
+
+export interface EnrollmentRequestDto {
+  readonly id: string;
+  readonly courseId: string;
+  readonly courseName: string;
+  readonly courseCode: string | null;
+  readonly status: "pending" | "approved" | "rejected";
+  readonly note: string | null;
+  readonly rejectionReason: string | null;
+  readonly createdAt: string;
+}
+
+export interface PendingEnrollmentRequestDto {
+  readonly id: string;
+  readonly courseId: string;
+  readonly courseName: string;
+  readonly courseCode: string | null;
+  readonly userId: string;
+  readonly username: string;
+  readonly status: "pending" | "approved" | "rejected";
+  readonly note: string | null;
+  readonly createdAt: string;
+}
+
+export interface PendingEnrollmentRequestsResponseDto {
+  readonly canManage: boolean;
+  readonly items: ReadonlyArray<PendingEnrollmentRequestDto>;
+}

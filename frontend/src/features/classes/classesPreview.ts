@@ -1,6 +1,7 @@
 import type {
   ClassCardDto,
   ClassDetailDto,
+  CourseCatalogItemDto,
 } from "../../models/interfaces/classes.dto";
 
 export const previewClasses: ReadonlyArray<ClassCardDto> = [
@@ -126,3 +127,42 @@ export function getPreviewClassDetail(courseId: string): ClassDetailDto | null {
     upcomingEvents: course.nextDeadline ? [course.nextDeadline] : [],
   };
 }
+
+export const previewCatalog: ReadonlyArray<CourseCatalogItemDto> = [
+  ...previewClasses.map((course) => ({
+    id: course.id,
+    name: course.name,
+    code: course.code,
+    academicLevel: course.academicLevel,
+    bylawsYear: course.bylawsYear,
+    semester: course.semester,
+    academicYear: course.academicYear,
+    status: course.status,
+    description: course.description,
+    lecturerName: course.lecturerName,
+    teachingAssistants: course.teachingAssistants,
+    resourceCount: course.resourceCount,
+    enrollmentStatus: "enrolled" as const,
+    requestId: null,
+    requestedAt: null,
+    rejectionReason: null,
+  })),
+  {
+    id: "course-compilers",
+    name: "Introduction to Compilers",
+    code: "CSE421",
+    academicLevel: 4,
+    bylawsYear: 2023,
+    semester: "Fall",
+    academicYear: "2026/2027",
+    status: "active",
+    description: "Lexical analysis, parsing, semantic analysis, and codegen.",
+    lecturerName: "Dr. Tarek Fathy",
+    teachingAssistants: ["Eng. Nourhan"],
+    resourceCount: 6,
+    enrollmentStatus: "none",
+    requestId: null,
+    requestedAt: null,
+    rejectionReason: null,
+  },
+];

@@ -105,6 +105,36 @@ export interface ClassesStrings {
     readonly levelValue: (level: number) => string;
     readonly groupValue: (group: number) => string;
   };
+  readonly enroll: {
+    readonly openButton: string;
+    readonly dialogTitle: string;
+    readonly dialogSubtitle: string;
+    readonly close: string;
+    readonly searchPlaceholder: string;
+    readonly searchLabel: string;
+    readonly loadingCatalog: string;
+    readonly catalogError: string;
+    readonly emptyCatalog: string;
+    readonly emptyCatalogFiltered: string;
+    readonly enrolledBadge: string;
+    readonly pendingBadge: string;
+    readonly rejectedBadge: string;
+    readonly requestJoin: string;
+    readonly requestAgain: string;
+    readonly requesting: string;
+    readonly cancelRequest: string;
+    readonly cancelling: string;
+    readonly requestError: string;
+    readonly pendingSectionTitle: string;
+    readonly adminSectionTitle: string;
+    readonly adminSectionSubtitle: string;
+    readonly requestedBy: (username: string) => string;
+    readonly approve: string;
+    readonly reject: string;
+    readonly approving: string;
+    readonly rejecting: string;
+    readonly reviewError: string;
+  };
 }
 
 const en: ClassesStrings = {
@@ -223,6 +253,38 @@ const en: ClassesStrings = {
     levelValue: (level) => `Level ${level}`,
     groupValue: (group) => `Group ${group}`,
   },
+  enroll: {
+    openButton: "Enroll in classes",
+    dialogTitle: "Enroll in classes",
+    dialogSubtitle:
+      "Request to join a class. Once a class admin approves your request, it appears in your classes.",
+    close: "Close",
+    searchPlaceholder: "Search available classes by name, code, or lecturer…",
+    searchLabel: "Search available classes",
+    loadingCatalog: "Loading available classes…",
+    catalogError: "Unable to load available classes right now.",
+    emptyCatalog: "No classes are open for enrollment right now.",
+    emptyCatalogFiltered: "No classes match your search.",
+    enrolledBadge: "Enrolled",
+    pendingBadge: "Awaiting admin approval",
+    rejectedBadge: "Declined",
+    requestJoin: "Request to join",
+    requestAgain: "Request again",
+    requesting: "Sending request…",
+    cancelRequest: "Cancel request",
+    cancelling: "Cancelling…",
+    requestError: "Could not update enrollment request. Please try again.",
+    pendingSectionTitle: "Awaiting admin approval",
+    adminSectionTitle: "Join requests awaiting your approval",
+    adminSectionSubtitle:
+      "Approve or decline student requests to join classes you manage.",
+    requestedBy: (username) => `Requested by ${username}`,
+    approve: "Approve",
+    reject: "Decline",
+    approving: "Approving…",
+    rejecting: "Declining…",
+    reviewError: "Could not review enrollment request. Please try again.",
+  },
 };
 
 const ar: ClassesStrings = {
@@ -339,6 +401,38 @@ const ar: ClassesStrings = {
     notSpecified: "غير محدد",
     levelValue: (level) => `المستوى ${level}`,
     groupValue: (group) => `مجموعة ${group}`,
+  },
+  enroll: {
+    openButton: "التسجيل في مقررات",
+    dialogTitle: "التسجيل في مقررات",
+    dialogSubtitle:
+      "أرسل طلب انضمام إلى مقرر، وبعد موافقة مسؤول المقرر سيظهر في قائمتك.",
+    close: "إغلاق",
+    searchPlaceholder: "ابحث في المقررات المتاحة بالاسم أو الكود أو المحاضر…",
+    searchLabel: "ابحث في المقررات المتاحة",
+    loadingCatalog: "جارٍ تحميل المقررات المتاحة…",
+    catalogError: "تعذّر تحميل المقررات المتاحة الآن.",
+    emptyCatalog: "لا توجد مقررات متاحة للتسجيل الآن.",
+    emptyCatalogFiltered: "لا توجد مقررات تطابق بحثك.",
+    enrolledBadge: "مسجّل",
+    pendingBadge: "بانتظار موافقة المسؤول",
+    rejectedBadge: "مرفوض",
+    requestJoin: "طلب الانضمام",
+    requestAgain: "إعادة الطلب",
+    requesting: "جارٍ إرسال الطلب…",
+    cancelRequest: "إلغاء الطلب",
+    cancelling: "جارٍ الإلغاء…",
+    requestError: "تعذّر تحديث طلب الانضمام. حاول مرة أخرى.",
+    pendingSectionTitle: "طلبات انضمام بانتظار موافقة المسؤول",
+    adminSectionTitle: "طلبات انضمام بانتظار مراجعتك",
+    adminSectionSubtitle:
+      "وافق على طلبات الطلاب أو ارفضها للمقررات التي تديرها.",
+    requestedBy: (username) => `طلب من ${username}`,
+    approve: "موافقة",
+    reject: "رفض",
+    approving: "جارٍ القبول…",
+    rejecting: "جارٍ الرفض…",
+    reviewError: "تعذّر مراجعة طلب الانضمام. حاول مرة أخرى.",
   },
 };
 
