@@ -19,6 +19,7 @@ import {
 } from "./dashboardFormat";
 import type { DashboardStrings } from "./dashboard.strings";
 import { EnrollmentRequestsPanel } from "./EnrollmentRequestsPanel";
+import { ClassMembersPanel } from "./ClassMembersPanel";
 import styles from "./DashboardPage.module.css";
 
 interface Props {
@@ -377,6 +378,12 @@ export function ManageTab({
         service={classesService}
         courseId={courseId}
         locale={locale}
+        s={s}
+      />
+
+      <ClassMembersPanel
+        service={classesService}
+        courseId={courseId}
         s={s}
       />
 

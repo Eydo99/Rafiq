@@ -79,6 +79,56 @@ public class ClassesController {
     return privateResponse(service.getClassDetail(studentId(account), courseId));
   }
 
+  @GetMapping("/{courseId}/members")
+  public ResponseEntity<ClassMembersResponse> listClassMembers(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID courseId) {
+    return privateResponse(service.listClassMembers(studentId(account), courseId));
+  }
+
+  @GetMapping("/{courseId}/members/search")
+  public ResponseEntity<ClassMembersResponse> searchAvailableStudents(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID courseId,
+      @RequestParam String q) {
+    return privateResponse(service.searchAvailableStudents(studentId(account), courseId, q));
+  }
+
+  @PostMapping("/{courseId}/members")
+  public ResponseEntity<ClassMembersResponse> addClassMember(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID courseId,
+      @RequestBody AddClassMemberRequest request) {
+    return privateResponse(service.addClassMember(
+        studentId(account), courseId, request == null ? null : request.userId()));
+  }
+
+  @DeleteMapping("/{courseId}/members/{userId}")
+  public ResponseEntity<ClassMembersResponse> removeClassStudent(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID courseId,
+      @PathVariable UUID userId) {
+    return privateResponse(service.removeClassStudent(studentId(account), courseId, userId));
+  }
+
+  @PatchMapping("/{courseId}/members/{userId}/role")
+  public ResponseEntity<ClassMembersResponse> makeClassModerator(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID courseId,
+      @PathVariable UUID userId,
+      @RequestBody ClassMemberRoleRequest request) {
+    String role = request == null || request.classRole() == null
+        ? ""
+        : request.classRole().strip().toUpperCase(java.util.Locale.ROOT);
+    if ("MODERATOR".equals(role)) {
+      return privateResponse(service.makeClassModerator(studentId(account), courseId, userId));
+    }
+    if ("STUDENT".equals(role)) {
+      return privateResponse(service.makeClassStudent(studentId(account), courseId, userId));
+    }
+    throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "Class role must be STUDENT or MODERATOR");
+  }
+
   @PatchMapping("/{courseId}/pin")
   public ResponseEntity<PinClassResponse> pinClass(
       @AuthenticationPrincipal AuthenticatedAccount account,

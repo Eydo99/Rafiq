@@ -345,11 +345,9 @@ public class ClassWorkspaceQueries {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
-                    select 1 from course_admin where user_id = :userId
-                ) or exists (
                     select 1 from student_course sc
                     where sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'MODERATOR')
+                      and sc.class_role = 'LEADER'
                 )
                 """)
             .param("userId", userId)
@@ -375,6 +373,137 @@ public class ClassWorkspaceQueries {
             .single());
   }
 
+  public boolean isClassLeader(UUID userId, UUID courseId) {
+    return Boolean.TRUE.equals(
+        jdbc.sql("""
+                select exists (
+                    select 1 from student_course
+                    where user_id = :userId and course_id = :courseId and class_role = 'LEADER'
+                )
+                """)
+            .param("userId", userId)
+            .param("courseId", courseId)
+            .query(Boolean.class)
+            .single());
+  }
+
+  public boolean courseExists(UUID courseId) {
+    return Boolean.TRUE.equals(jdbc.sql("select exists (select 1 from course where id = :courseId)")
+        .param("courseId", courseId).query(Boolean.class).single());
+  }
+
+  public boolean userExists(UUID userId) {
+    return Boolean.TRUE.equals(jdbc.sql("select exists (select 1 from app_user where id = :userId)")
+        .param("userId", userId).query(Boolean.class).single());
+  }
+
+  public Optional<String> classMemberRole(UUID courseId, UUID userId) {
+    return jdbc.sql("""
+        select coalesce(class_role, 'STUDENT') from student_course
+        where course_id = :courseId and user_id = :userId
+        """)
+        .param("courseId", courseId)
+        .param("userId", userId)
+        .query(String.class)
+        .optional();
+  }
+
+  public List<ClassMember> classMembers(UUID courseId) {
+    return jdbc.sql("""
+        select u.id, u.username, coalesce(sc.class_role, 'STUDENT') as class_role
+        from student_course sc
+        join app_user u on u.id = sc.user_id
+        where sc.course_id = :courseId
+        order by case sc.class_role when 'LEADER' then 0 when 'MODERATOR' then 1 else 2 end,
+                 lower(u.username), u.id
+        """)
+        .param("courseId", courseId)
+        .query((rs, row) -> new ClassMember(
+            rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("class_role")))
+        .list();
+  }
+
+  public List<ClassMember> searchAvailableStudents(UUID courseId, String query) {
+    return jdbc.sql("""
+        select u.id, u.username, 'STUDENT' as class_role
+        from app_user u
+        where lower(u.username) like :query
+          and not exists (
+              select 1 from student_course sc where sc.course_id = :courseId and sc.user_id = u.id
+          )
+        order by lower(u.username), u.id
+        limit 20
+        """)
+        .param("courseId", courseId)
+        .param("query", "%" + query.strip().toLowerCase() + "%")
+        .query((rs, row) -> new ClassMember(
+            rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("class_role")))
+        .list();
+  }
+
+  public boolean addClassMember(UUID courseId, UUID userId) {
+    return jdbc.sql("""
+        insert into student_course (user_id, course_id, class_role)
+        values (:userId, :courseId, 'STUDENT')
+        on conflict (user_id, course_id) do nothing
+        """)
+        .param("courseId", courseId)
+        .param("userId", userId)
+        .update() > 0;
+  }
+
+  public boolean removeClassStudent(UUID courseId, UUID userId) {
+    return jdbc.sql("""
+        delete from student_course
+        where course_id = :courseId and user_id = :userId and coalesce(class_role, 'STUDENT') = 'STUDENT'
+        """)
+        .param("courseId", courseId)
+        .param("userId", userId)
+        .update() > 0;
+  }
+
+  public boolean makeClassModerator(UUID courseId, UUID userId) {
+    int updated = jdbc.sql("""
+        update student_course set class_role = 'MODERATOR'
+        where course_id = :courseId and user_id = :userId
+          and coalesce(class_role, 'STUDENT') = 'STUDENT'
+        """)
+        .param("courseId", courseId)
+        .param("userId", userId)
+        .update();
+    if (updated > 0) {
+      jdbc.sql("""
+          insert into course_admin (course_id, user_id, role_label)
+          values (:courseId, :userId, 'Moderator')
+          on conflict (course_id, user_id) do update set role_label = excluded.role_label
+          """)
+          .param("courseId", courseId)
+          .param("userId", userId)
+          .update();
+    }
+    return updated > 0;
+  }
+
+  public boolean makeClassStudent(UUID courseId, UUID userId) {
+    int updated = jdbc.sql("""
+        update student_course set class_role = 'STUDENT'
+        where course_id = :courseId and user_id = :userId and class_role = 'MODERATOR'
+        """)
+        .param("courseId", courseId)
+        .param("userId", userId)
+        .update();
+    if (updated > 0) {
+      jdbc.sql("""
+          delete from course_admin
+          where course_id = :courseId and user_id = :userId and role_label = 'Moderator'
+          """)
+          .param("courseId", courseId)
+          .param("userId", userId)
+          .update();
+    }
+    return updated > 0;
+  }
+
   public List<PendingEnrollmentRequest> pendingEnrollmentRequests(
       UUID userId, UUID courseId) {
     return jdbc.sql("""
@@ -395,14 +524,10 @@ public class ClassWorkspaceQueries {
           and (cast(:courseId as uuid) is null or r.course_id = :courseId)
           and (
             exists (
-                select 1 from course_admin ca
-                where ca.course_id = r.course_id and ca.user_id = :userId
-            )
-            or exists (
                 select 1 from student_course sc
                 where sc.course_id = r.course_id
                   and sc.user_id = :userId
-                  and sc.class_role in ('LEADER', 'MODERATOR')
+                  and sc.class_role = 'LEADER'
             )
           )
         order by r.created_at asc, r.id asc

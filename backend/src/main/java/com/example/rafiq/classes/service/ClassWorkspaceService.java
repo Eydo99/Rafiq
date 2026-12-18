@@ -93,12 +93,92 @@ public class ClassWorkspaceService {
     boolean canManage =
         courseId == null
             ? queries.canManageAnyCourse(userId)
-            : queries.canManageCourse(userId, courseId);
+            : queries.isClassLeader(userId, courseId);
     if (!canManage) {
       return new PendingEnrollmentRequestsResponse(false, java.util.List.of());
     }
     return new PendingEnrollmentRequestsResponse(
         true, queries.pendingEnrollmentRequests(userId, courseId));
+  }
+
+  @Transactional(readOnly = true)
+  public ClassMembersResponse listClassMembers(UUID actorId, UUID courseId) {
+    boolean canManage = queries.canManageCourse(actorId, courseId);
+    boolean canManagePeople = queries.isClassLeader(actorId, courseId);
+    return new ClassMembersResponse(
+        canManage,
+        canManagePeople,
+        canManage ? queries.classMembers(courseId) : java.util.List.of());
+  }
+
+  @Transactional(readOnly = true)
+  public ClassMembersResponse searchAvailableStudents(UUID actorId, UUID courseId, String rawQuery) {
+    requireClassLeader(actorId, courseId);
+    String query = rawQuery == null ? "" : rawQuery.strip();
+    if (query.length() < 2) {
+      return new ClassMembersResponse(true, true, java.util.List.of());
+    }
+    return new ClassMembersResponse(
+        true, true, queries.searchAvailableStudents(courseId, query));
+  }
+
+  @Transactional
+  public ClassMembersResponse addClassMember(UUID actorId, UUID courseId, UUID userId) {
+    requireClassLeader(actorId, courseId);
+    if (userId == null || !queries.userExists(userId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found");
+    }
+    if (!queries.addClassMember(courseId, userId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Student is already in this class");
+    }
+    return listClassMembers(actorId, courseId);
+  }
+
+  @Transactional
+  public ClassMembersResponse removeClassStudent(UUID actorId, UUID courseId, UUID userId) {
+    requireClassLeader(actorId, courseId);
+    String role = queries.classMemberRole(courseId, userId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Class student not found"));
+    if (!"STUDENT".equals(role)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only students can be removed from this class");
+    }
+    if (!queries.removeClassStudent(courseId, userId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Class student not found");
+    }
+    return listClassMembers(actorId, courseId);
+  }
+
+  @Transactional
+  public ClassMembersResponse makeClassModerator(UUID actorId, UUID courseId, UUID userId) {
+    requireClassLeader(actorId, courseId);
+    String role = queries.classMemberRole(courseId, userId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Class student not found"));
+    if (!"STUDENT".equals(role)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a student can be made a moderator");
+    }
+    queries.makeClassModerator(courseId, userId);
+    return listClassMembers(actorId, courseId);
+  }
+
+  @Transactional
+  public ClassMembersResponse makeClassStudent(UUID actorId, UUID courseId, UUID userId) {
+    requireClassLeader(actorId, courseId);
+    String role = queries.classMemberRole(courseId, userId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Class student not found"));
+    if (!"MODERATOR".equals(role)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a moderator can be changed to a student");
+    }
+    queries.makeClassStudent(courseId, userId);
+    return listClassMembers(actorId, courseId);
+  }
+
+  private void requireClassLeader(UUID actorId, UUID courseId) {
+    if (!queries.courseExists(courseId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Class not found");
+    }
+    if (!queries.isClassLeader(actorId, courseId)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the class leader can manage class membership");
+    }
   }
 
   @Transactional
@@ -119,9 +199,9 @@ public class ClassWorkspaceService {
                 () ->
                     new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Enrollment request not found"));
-    if (!queries.canManageCourse(reviewerId, target.courseId())) {
+    if (!queries.isClassLeader(reviewerId, target.courseId())) {
       throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Only class leaders and moderators can review enrollment requests");
+          HttpStatus.FORBIDDEN, "Only the class leader can review enrollment requests");
     }
     if (!"pending".equals(target.status())) {
       throw new ResponseStatusException(
