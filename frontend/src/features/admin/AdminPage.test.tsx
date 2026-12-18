@@ -582,7 +582,7 @@ it("filters classes by semester from the classes toolbar", async () => {
 });
 
 it("creates a class and assigns a class leader", async () => {
-  const { service, post, put } = setup();
+  const { service, get, post, put } = setup();
   renderPage(service, "/admin?tab=classes");
 
   await screen.findByText("Algorithms");
@@ -610,12 +610,37 @@ it("creates a class and assigns a class leader", async () => {
   ).toBeVisible();
 
   const createdItem = itemByText(screen.getByRole("main"), "Discrete Math");
+  expect(
+    get.mock.calls.some(([path]) => String(path).startsWith("/admin/users")),
+  ).toBe(false);
   fireEvent.click(
     within(createdItem).getByRole("button", { name: "Assign class role" }),
   );
-  fireEvent.change(screen.getByLabelText("User"), {
-    target: { value: "u2" },
+  expect(
+    screen.getByText(
+      "Search by username or email, then pick the user from the results.",
+    ),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(
+    get.mock.calls.some(([path]) => String(path).startsWith("/admin/users")),
+  ).toBe(false);
+
+  fireEvent.change(screen.getByLabelText("Search users"), {
+    target: { value: "omar" },
   });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith("/admin/users?q=omar");
+  });
+  const omarResult = await screen.findByRole("button", {
+    name: "@omar · omar@example.test",
+  });
+  expect(
+    screen.getByRole("button", { name: "Save class role" }),
+  ).toBeDisabled();
+  fireEvent.click(omarResult);
+  expect(omarResult).toHaveAttribute("aria-pressed", "true");
   expect(
     within(screen.getByLabelText("Class role"))
       .getAllByRole("option")
@@ -633,6 +658,26 @@ it("creates a class and assigns a class leader", async () => {
   expect(
     await screen.findByText("Assigned @omar in Discrete Math."),
   ).toBeVisible();
+});
+
+it("shows an empty state when no users match the class role search", async () => {
+  const { service, get } = setup();
+  renderPage(service, "/admin?tab=classes");
+
+  await screen.findByText("Algorithms");
+  const algorithmsItem = itemByText(screen.getByRole("main"), "Algorithms");
+  fireEvent.click(
+    within(algorithmsItem).getByRole("button", { name: "Assign class role" }),
+  );
+  fireEvent.change(screen.getByLabelText("Search users"), {
+    target: { value: "zzz" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith("/admin/users?q=zzz");
+  });
+  expect(await screen.findByText("No users match this search.")).toBeVisible();
 });
 
 it("approves and rejects enrollment requests", async () => {

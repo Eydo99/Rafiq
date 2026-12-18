@@ -469,6 +469,26 @@
   border-color: var(--color-primary-teal);
 }
 
+.userResultList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.userResultBtn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.secondaryBtn.userResultSelected {
+  border-color: var(--color-primary-teal);
+  background: color-mix(in srgb, var(--color-primary-teal) 12%, transparent);
+}
+
 .primaryBtn:focus-visible,
 .secondaryBtn:focus-visible,
 .dangerBtn:focus-visible {

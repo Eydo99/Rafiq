@@ -116,7 +116,6 @@ function mergeSemesters(
 
 export function AdminClassesSection({ service, locale, s }: Props) {
   const [classes, setClasses] = useState<ReadonlyArray<AdminClassDto>>([]);
-  const [users, setUsers] = useState<ReadonlyArray<AdminUserDto>>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -129,7 +128,14 @@ export function AdminClassesSection({ service, locale, s }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ClassFormState>(emptyForm);
   const [roleCourseId, setRoleCourseId] = useState<string | null>(null);
-  const [roleUserId, setRoleUserId] = useState("");
+  const [roleUserSearch, setRoleUserSearch] = useState("");
+  const [roleUserResults, setRoleUserResults] = useState<
+    ReadonlyArray<AdminUserDto>
+  >([]);
+  const [roleUserStatus, setRoleUserStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [selectedUser, setSelectedUser] = useState<AdminUserDto | null>(null);
   const [roleValue, setRoleValue] = useState<ClassRole>("LEADER");
   const [roleReason, setRoleReason] = useState("");
 
@@ -159,11 +165,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
 
   useEffect(() => {
     void loadClasses("", "", "");
-    void service
-      .listUsers({ limit: 200 })
-      .then((response) => setUsers(response.items))
-      .catch(() => setUsers([]));
-  }, [loadClasses, service]);
+  }, [loadClasses]);
 
   function handleSearch(event: React.FormEvent) {
     event.preventDefault();
@@ -240,28 +242,59 @@ export function AdminClassesSection({ service, locale, s }: Props) {
     }
   }
 
+  function resetRolePanel() {
+    setRoleUserSearch("");
+    setRoleUserResults([]);
+    setRoleUserStatus("idle");
+    setSelectedUser(null);
+    setRoleValue("LEADER");
+    setRoleReason("");
+  }
+
+  async function runUserSearch(rawQuery: string) {
+    const query = rawQuery.trim();
+    if (!query) {
+      setRoleUserResults([]);
+      setRoleUserStatus("idle");
+      setSelectedUser(null);
+      return;
+    }
+    setRoleUserStatus("loading");
+    setSelectedUser(null);
+    setActionError(null);
+    try {
+      const response = await service.listUsers({ q: query });
+      setRoleUserResults(response.items);
+      setRoleUserStatus("ready");
+    } catch {
+      setRoleUserStatus("error");
+    }
+  }
+
+  function handleUserSearch(event: React.FormEvent) {
+    event.preventDefault();
+    void runUserSearch(roleUserSearch);
+  }
+
   async function assignRole(courseItem: AdminClassDto) {
-    if (!roleUserId) return;
+    if (!selectedUser) return;
     setBusy(true);
     setActionError(null);
     setFeedback(null);
     try {
       const updated = await service.assignClassRole(courseItem.id, {
-        userId: roleUserId,
+        userId: selectedUser.id,
         classRole: roleValue,
         reason: roleReason.trim() || undefined,
       });
       setClasses((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
       );
-      const assignedUser = users.find((user) => user.id === roleUserId);
       setFeedback(
-        s.classes.roleAssigned(assignedUser?.username ?? "", courseItem.name),
+        s.classes.roleAssigned(selectedUser.username, courseItem.name),
       );
       setRoleCourseId(null);
-      setRoleUserId("");
-      setRoleValue("LEADER");
-      setRoleReason("");
+      resetRolePanel();
     } catch (error) {
       setActionError(adminErrorMessage(error, s.actionError));
     } finally {
@@ -575,9 +608,7 @@ export function AdminClassesSection({ service, locale, s }: Props) {
                       setRoleCourseId(
                         roleCourseId === item.id ? null : item.id,
                       );
-                      setRoleUserId("");
-                      setRoleValue("LEADER");
-                      setRoleReason("");
+                      resetRolePanel();
                       setActionError(null);
                     }}
                   >
@@ -588,76 +619,129 @@ export function AdminClassesSection({ service, locale, s }: Props) {
                 {roleCourseId === item.id ? (
                   <div className={styles.subtleCard}>
                     <h3>{s.classes.assignRoleHeading(item.name)}</h3>
-                    {users.length === 0 ? (
-                      <p className={styles.emptyText}>{s.classes.noUsers}</p>
+                    <form
+                      className={styles.toolbar}
+                      onSubmit={handleUserSearch}
+                    >
+                      <label className={styles.field}>
+                        {s.classes.userSearchLabel}
+                        <input
+                          type="search"
+                          value={roleUserSearch}
+                          placeholder={s.classes.userSearchPlaceholder}
+                          onChange={(event) =>
+                            setRoleUserSearch(event.target.value)
+                          }
+                        />
+                      </label>
+                      <div className={styles.fieldActions}>
+                        <button
+                          type="submit"
+                          className={styles.secondaryBtn}
+                          disabled={roleUserStatus === "loading"}
+                        >
+                          {s.classes.userSearchSubmit}
+                        </button>
+                      </div>
+                    </form>
+
+                    {roleUserStatus === "idle" ? (
+                      <p className={styles.emptyText}>
+                        {s.classes.userSearchPrompt}
+                      </p>
+                    ) : roleUserStatus === "loading" ? (
+                      <AdminLoading label={s.loading} />
+                    ) : roleUserStatus === "error" ? (
+                      <AdminErrorState
+                        message={s.classes.userSearchError}
+                        retryLabel={s.retry}
+                        onRetry={() => void runUserSearch(roleUserSearch)}
+                      />
+                    ) : roleUserResults.length === 0 ? (
+                      <p className={styles.emptyText}>
+                        {s.classes.userSearchEmpty}
+                      </p>
                     ) : (
-                      <>
-                        <div className={styles.formGrid}>
-                          <label className={styles.field}>
-                            {s.classes.userLabel}
-                            <select
-                              className="themed-select"
-                              value={roleUserId}
-                              onChange={(event) =>
-                                setRoleUserId(event.target.value)
-                              }
-                            >
-                              <option value="">{s.classes.selectUser}</option>
-                              {users.map((user) => (
-                                <option key={user.id} value={user.id}>
-                                  @{user.username} · {user.email}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className={styles.field}>
-                            {s.classes.classRoleLabel}
-                            <select
-                              className="themed-select"
-                              value={roleValue}
-                              onChange={(event) =>
-                                setRoleValue(event.target.value as ClassRole)
-                              }
-                            >
-                              {ROLE_OPTIONS.map((option) => (
-                                <option key={option} value={option}>
-                                  {s.classes.roleOptions[option]}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label
-                            className={`${styles.field} ${styles.wideField}`}
-                          >
-                            {s.classes.reasonLabel}
-                            <input
-                              value={roleReason}
-                              onChange={(event) =>
-                                setRoleReason(event.target.value)
-                              }
-                            />
-                          </label>
-                        </div>
-                        <div className={styles.formActions}>
-                          <button
-                            type="button"
-                            className={styles.primaryBtn}
-                            disabled={busy || !roleUserId}
-                            onClick={() => void assignRole(item)}
-                          >
-                            {s.classes.assignSubmit}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.secondaryBtn}
-                            disabled={busy}
-                            onClick={() => setRoleCourseId(null)}
-                          >
-                            {s.cancel}
-                          </button>
-                        </div>
-                      </>
+                      <ul
+                        className={styles.userResultList}
+                        aria-label={s.classes.userResultsLabel}
+                      >
+                        {roleUserResults.map((user) => {
+                          const isSelected = selectedUser?.id === user.id;
+                          return (
+                            <li key={user.id}>
+                              <button
+                                type="button"
+                                className={`${styles.secondaryBtn} ${styles.userResultBtn}${
+                                  isSelected
+                                    ? ` ${styles.userResultSelected}`
+                                    : ""
+                                }`}
+                                aria-pressed={isSelected}
+                                onClick={() => setSelectedUser(user)}
+                              >
+                                @{user.username} · {user.email}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     )}
+
+                    {selectedUser ? (
+                      <div className={styles.itemMetaRow}>
+                        <strong>{s.classes.selectedUserLabel}:</strong>
+                        <AdminBadge tone="info">
+                          @{selectedUser.username} · {selectedUser.email}
+                        </AdminBadge>
+                      </div>
+                    ) : null}
+
+                    <div className={styles.formGrid}>
+                      <label className={styles.field}>
+                        {s.classes.classRoleLabel}
+                        <select
+                          className="themed-select"
+                          value={roleValue}
+                          onChange={(event) =>
+                            setRoleValue(event.target.value as ClassRole)
+                          }
+                        >
+                          {ROLE_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                              {s.classes.roleOptions[option]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={`${styles.field} ${styles.wideField}`}>
+                        {s.classes.reasonLabel}
+                        <input
+                          value={roleReason}
+                          onChange={(event) =>
+                            setRoleReason(event.target.value)
+                          }
+                        />
+                      </label>
+                    </div>
+                    <div className={styles.formActions}>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        disabled={busy || !selectedUser}
+                        onClick={() => void assignRole(item)}
+                      >
+                        {s.classes.assignSubmit}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        disabled={busy}
+                        onClick={() => setRoleCourseId(null)}
+                      >
+                        {s.cancel}
+                      </button>
+                    </div>
                   </div>
                 ) : null}
               </li>
