@@ -105,6 +105,8 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
                   (link.href === "/resources" || link.href === appPaths.classes)
                 ? `${link.href}?preview=1`
                 : link.href;
+          const showProjectBadge =
+            link.href === appPaths.projects && pendingProjectInvitesCount > 0;
           return (
             <AppLink
               key={link.id}
@@ -113,11 +115,17 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
               aria-current={
                 active ? (section ? "location" : "page") : undefined
               }
+              aria-label={
+                showProjectBadge
+                  ? locale === "ar"
+                    ? `${link.label}، الدعوات المعلّقة: ${pendingProjectInvitesCount}`
+                    : `${link.label}, pending invitations: ${pendingProjectInvitesCount}`
+                  : undefined
+              }
             >
               {link.label}
-              {link.href === appPaths.projects &&
-              pendingProjectInvitesCount > 0 ? (
-                <span className={styles.navBadge}>
+              {showProjectBadge ? (
+                <span className={styles.navBadge} aria-hidden="true">
                   {pendingProjectInvitesCount > 99
                     ? "99+"
                     : pendingProjectInvitesCount}
