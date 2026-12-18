@@ -353,7 +353,7 @@ public class ClassWorkspaceQueries {
                 ) or exists (
                     select 1 from student_course sc
                     where sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'MODERATOR')
                 )
                 """)
             .param("userId", userId)
@@ -373,7 +373,7 @@ public class ClassWorkspaceQueries {
                     select 1 from student_course sc
                     where sc.course_id = :courseId
                       and sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'MODERATOR')
                 )
                 """)
             .param("courseId", courseId)
@@ -411,7 +411,7 @@ public class ClassWorkspaceQueries {
                 select 1 from student_course sc
                 where sc.course_id = r.course_id
                   and sc.user_id = :userId
-                  and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                  and sc.class_role in ('LEADER', 'MODERATOR')
             )
           )
         order by r.created_at asc, r.id asc

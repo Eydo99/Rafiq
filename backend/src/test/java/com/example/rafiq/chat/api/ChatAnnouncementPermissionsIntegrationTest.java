@@ -88,7 +88,7 @@ class ChatAnnouncementPermissionsIntegrationTest {
   @ParameterizedTest
   @EnumSource(
       value = ClassRole.class,
-      names = {"LEADER", "CO_LEADER", "MODERATOR"})
+      names = {"LEADER", "MODERATOR"})
   void announcementManagersCanPostAnAnnouncement(ClassRole role) throws Exception {
     actAs(role);
 
@@ -185,7 +185,7 @@ class ChatAnnouncementPermissionsIntegrationTest {
   @ParameterizedTest
   @EnumSource(
       value = ClassRole.class,
-      names = {"LEADER", "CO_LEADER", "MODERATOR"})
+      names = {"LEADER", "MODERATOR"})
   void announcementManagersCanPinAndUnpinAndMembersCanSeeThePin(ClassRole role) throws Exception {
     UUID actorId = actAs(role);
     mvc.perform(post(PIN, announcementId))

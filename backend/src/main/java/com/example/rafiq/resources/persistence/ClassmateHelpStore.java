@@ -151,7 +151,7 @@ public class ClassmateHelpStore {
                     from student_course sc
                     where sc.user_id = :userId
                       and (cast(:courseId as uuid) is null or sc.course_id = :courseId)
-                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'MODERATOR')
                 )
                 """)
             .param("userId", userId)
@@ -213,7 +213,7 @@ public class ClassmateHelpStore {
                 :isAdmin
                 or (
                   sc.user_id is not null
-                  and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                  and sc.class_role in ('LEADER', 'MODERATOR')
                 )
               )
             order by h.created_at asc, h.id asc
