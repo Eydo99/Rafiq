@@ -5,7 +5,7 @@ export const appPaths = {
   admin: "/admin",
   chat: "/chat",
   classes: "/classes",
-  communities: "/communities",
+  projects: "/projects",
   login: "/login",
   signup: "/signup",
 } as const;
@@ -16,6 +16,7 @@ export function isAppHref(href: string): boolean {
   const path = href.split(/[?#]/, 1)[0].replace(/\/+$/, "") || "/";
   return (
     path.startsWith(`${appPaths.classes}/`) ||
+    path.startsWith(`${appPaths.projects}/`) ||
     Object.values(appPaths).some((knownPath) => knownPath === path)
   );
 }
@@ -24,7 +25,7 @@ export const workspacePages = [
   { path: appPaths.dashboard, en: "Dashboard", ar: "لوحة التحكم" },
   { path: appPaths.chat, en: "Chat", ar: "الدردشة" },
   { path: appPaths.classes, en: "Classes", ar: "الصفوف" },
-  { path: appPaths.communities, en: "Communities", ar: "المجتمعات" },
+  { path: appPaths.projects, en: "Projects", ar: "المشاريع" },
 ] as const;
 
 export function isWorkspaceHref(value: unknown): value is string {
@@ -34,6 +35,7 @@ export function isWorkspaceHref(value: unknown): value is string {
     path === appPaths.resources ||
     path === appPaths.admin ||
     path.startsWith(`${appPaths.classes}/`) ||
+    path.startsWith(`${appPaths.projects}/`) ||
     workspacePages.some((page) => page.path === path)
   );
 }

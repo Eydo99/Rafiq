@@ -1,0 +1,81 @@
+.workspace {
+  min-height: calc(100vh - 108px);
+  color: var(--color-ink-primary);
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 40px) 24px 56px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-end: 16px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-primary-teal);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.headerPanel {
+  padding: clamp(18px, 3vw, 26px);
+  margin-block-end: 20px;
+  background: var(--color-panel);
+  border: 2px solid var(--stitch);
+  border-radius: 15px;
+  box-shadow: 3px 3px 0 var(--stitch);
+  display: grid;
+  gap: 16px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-ink-muted);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block-start: 4px;
+  border-block-start: 1px dashed var(--color-divider);
+}
+
+.tabBtn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--color-ink-primary);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tabBtnActive {
+  background: var(--color-primary-teal);
+  color: var(--color-on-primary);
+  border-color: var(--stitch);
+}
+
+.tabPanel {
+  padding: clamp(18px, 3vw, 26px);
+  background: var(--color-panel);
+  border: 2px solid var(--stitch);
+  border-radius: 15px;
+  box-shadow: 3px 3px 0 var(--stitch);
+}

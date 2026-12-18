@@ -118,14 +118,19 @@ export interface AdminStrings {
     readonly noLeaders: string;
     readonly assignRole: string;
     readonly assignRoleHeading: (name: string) => string;
-    readonly userLabel: string;
-    readonly selectUser: string;
+    readonly userSearchLabel: string;
+    readonly userSearchPlaceholder: string;
+    readonly userSearchSubmit: string;
+    readonly userSearchPrompt: string;
+    readonly userSearchEmpty: string;
+    readonly userSearchError: string;
+    readonly userResultsLabel: string;
+    readonly selectedUserLabel: string;
     readonly classRoleLabel: string;
     readonly roleOptions: Record<"STUDENT" | "LEADER" | "MODERATOR", string>;
     readonly reasonLabel: string;
     readonly assignSubmit: string;
     readonly roleAssigned: (username: string, course: string) => string;
-    readonly noUsers: string;
   };
   readonly requests: {
     readonly heading: string;
@@ -336,8 +341,15 @@ const en: AdminStrings = {
     noLeaders: "No class leader assigned yet.",
     assignRole: "Assign class role",
     assignRoleHeading: (name) => `Assign a class role in ${name}`,
-    userLabel: "User",
-    selectUser: "Select a user",
+    userSearchLabel: "Search users",
+    userSearchPlaceholder: "Username or email",
+    userSearchSubmit: "Search",
+    userSearchPrompt:
+      "Search by username or email, then pick the user from the results.",
+    userSearchEmpty: "No users match this search.",
+    userSearchError: "Could not search users right now.",
+    userResultsLabel: "Matching users",
+    selectedUserLabel: "Selected user",
     classRoleLabel: "Class role",
     roleOptions: {
       STUDENT: "Student",
@@ -347,7 +359,6 @@ const en: AdminStrings = {
     reasonLabel: "Reason (optional)",
     assignSubmit: "Save class role",
     roleAssigned: (username, course) => `Assigned @${username} in ${course}.`,
-    noUsers: "No users available to assign.",
   },
   requests: {
     heading: "Enrollment requests",
@@ -558,8 +569,15 @@ const ar: AdminStrings = {
     noLeaders: "لم يُعيَّن رئيس صف بعد.",
     assignRole: "تعيين دور في الصف",
     assignRoleHeading: (name) => `تعيين دور في ${name}`,
-    userLabel: "المستخدم",
-    selectUser: "اختر مستخدمًا",
+    userSearchLabel: "البحث عن المستخدمين",
+    userSearchPlaceholder: "اسم المستخدم أو البريد الإلكتروني",
+    userSearchSubmit: "بحث",
+    userSearchPrompt:
+      "ابحث باسم المستخدم أو البريد الإلكتروني ثم اختر المستخدم من النتائج.",
+    userSearchEmpty: "لا يوجد مستخدمون يطابقون هذا البحث.",
+    userSearchError: "تعذّر البحث عن المستخدمين الآن.",
+    userResultsLabel: "المستخدمون المطابقون",
+    selectedUserLabel: "المستخدم المختار",
     classRoleLabel: "دور الصف",
     roleOptions: {
       STUDENT: "طالب",
@@ -569,7 +587,6 @@ const ar: AdminStrings = {
     reasonLabel: "السبب (اختياري)",
     assignSubmit: "حفظ دور الصف",
     roleAssigned: (username, course) => `تم تعيين @${username} في ${course}.`,
-    noUsers: "لا يوجد مستخدمون متاحون للتعيين.",
   },
   requests: {
     heading: "طلبات الالتحاق",
