@@ -1,6 +1,7 @@
 package com.example.rafiq.project.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
+import com.example.rafiq.project.dto.AttachProjectLinkRequest;
 import com.example.rafiq.project.dto.ProjectDocResponse;
 import com.example.rafiq.project.enums.ProjectDocTag;
 import com.example.rafiq.project.service.ProjectDocService;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -51,6 +53,15 @@ public class ProjectDocController {
       @RequestParam(required = false) ProjectDocTag tag) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(service.upload(projectId, userId(account), title, tag, file));
+  }
+
+  @PostMapping(value = "/link", consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<ProjectDocResponse> attachLink(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID projectId,
+      @RequestBody AttachProjectLinkRequest request) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(service.attachLink(projectId, userId(account), request));
   }
 
   @GetMapping("/{docId}/download")

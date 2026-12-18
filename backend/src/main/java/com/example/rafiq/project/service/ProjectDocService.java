@@ -2,6 +2,7 @@ package com.example.rafiq.project.service;
 
 import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.project.dto.AttachProjectLinkRequest;
 import com.example.rafiq.project.dto.ProjectDocResponse;
 import com.example.rafiq.project.entity.ProjectDoc;
 import com.example.rafiq.project.enums.ProjectMemberRole;
@@ -11,6 +12,8 @@ import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.storage.ProjectDocStorage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
@@ -121,6 +124,36 @@ public class ProjectDocService {
     doc.setOriginalFileName(name);
     doc.setContentType(contentType(extension));
     doc.setFileSizeBytes(file.getSize());
+    doc.setUploadedBy(userId);
+    ProjectDoc saved = documents.save(doc);
+    return response(saved, users.findById(userId).orElse(null), true);
+  }
+
+  @Transactional
+  public ProjectDocResponse attachLink(UUID projectId, UUID userId, AttachProjectLinkRequest request) {
+    access.requireMember(projectId, userId);
+    if (request == null || request.title() == null || request.title().isBlank()
+        || request.title().trim().length() > 255) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid document title");
+    }
+    String url = request.url() == null ? "" : request.url().trim();
+    try {
+      URI uri = new URI(url);
+      String scheme = uri.getScheme();
+      if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+          || uri.getHost() == null || uri.getPort() > 65535) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required");
+      }
+    } catch (URISyntaxException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required", ex);
+    }
+
+    ProjectDoc doc = new ProjectDoc();
+    doc.setProjectId(projectId);
+    doc.setTitle(request.title().trim());
+    doc.setDocType(ProjectDocType.LINK);
+    doc.setTag(request.tag() == null ? ProjectDocTag.OTHER : request.tag());
+    doc.setExternalUrl(url);
     doc.setUploadedBy(userId);
     ProjectDoc saved = documents.save(doc);
     return response(saved, users.findById(userId).orElse(null), true);
