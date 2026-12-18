@@ -21,6 +21,19 @@
   white-space: nowrap;
 }
 
+.classSelect {
+  padding-block: 6px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .titleGroup {
   display: flex;
   flex-direction: column;

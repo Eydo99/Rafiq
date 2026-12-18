@@ -8,6 +8,11 @@ import java.util.UUID;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+
+/**
+ * Real database-backed {@link ClassMembershipChecker} reading from {@code course},
+ * {@code student_course}, and {@code app_user_role}.
+ */
 @Component
 @Primary
 public class JdbcClassMembershipChecker implements ClassMembershipChecker {

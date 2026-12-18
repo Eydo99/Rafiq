@@ -6,8 +6,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import type { ClassCardDto } from "../../models/interfaces/classes.dto";
 import { appPaths } from "../../routing/appPaths";
+import { ClassesApiService } from "../../services/ClassesApiService";
 import { ChatRow } from "./components/ChatRow.view";
 import { ConnectionBanner } from "./components/ConnectionBanner.view";
 import { MessageComposer } from "./components/MessageComposer.view";
@@ -30,11 +32,7 @@ import {
   ChatConflictError,
   ChatUnauthorizedError,
 } from "./services/chatApi";
-import {
-  DEFAULT_CLASS_ID,
-  SUBJECT_NAMES,
-  useChatSession,
-} from "./services/chatAuth";
+import { useChatSession } from "./services/chatAuth";
 import type {
   ChatRole,
   ChatRoom,
@@ -56,14 +54,83 @@ export interface ChatPageProps {
   readonly memberCount?: number;
 }
 
+const classesApiService = new ClassesApiService();
+
 export function ChatPage({
-  classId = DEFAULT_CLASS_ID,
-  className,
+  classId: propClassId,
+  className: propClassName,
   memberCount,
 }: ChatPageProps) {
   const { t, locale, dir } = useChatT();
   const { user, isLoading: isSessionLoading } = useChatSession();
   const userId = user?.userId ?? null;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClassId = searchParams.get("classId");
+
+  const [enrolledClasses, setEnrolledClasses] = useState<
+    ReadonlyArray<ClassCardDto>
+  >([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(
+    propClassId ?? queryClassId ?? null,
+  );
+
+  // Fetch the logged-in user's real enrolled courses from student_course
+  useEffect(() => {
+    if (!userId) {
+      setEnrolledClasses([]);
+      setClassesLoaded(false);
+      return;
+    }
+
+    let cancelled = false;
+    classesApiService
+      .listClasses()
+      .then((res) => {
+        if (cancelled) return;
+        const items = res.items ?? [];
+        setEnrolledClasses(items);
+        setClassesLoaded(true);
+        setSelectedClassId((curr) => {
+          if (propClassId) return propClassId;
+          if (queryClassId && items.some((c) => c.id === queryClassId)) {
+            return queryClassId;
+          }
+          if (curr && items.some((c) => c.id === curr)) return curr;
+          return items[0]?.id ?? null;
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setEnrolledClasses([]);
+        setClassesLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, propClassId, queryClassId]);
+
+  const classId = selectedClassId ?? "";
+  const activeClass = useMemo(
+    () => enrolledClasses.find((c) => c.id === selectedClassId) ?? null,
+    [enrolledClasses, selectedClassId],
+  );
+  const className =
+    propClassName ??
+    (activeClass
+      ? activeClass.code
+        ? `${activeClass.code} · ${activeClass.name}`
+        : activeClass.name
+      : undefined);
+
+  const handleSelectClass = useCallback(
+    (nextClassId: string) => {
+      setSelectedClassId(nextClassId);
+      setSearchParams({ classId: nextClassId }, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [roomsError, setRoomsError] = useState<
@@ -169,17 +236,27 @@ export function ChatPage({
     setRoomsError(null);
     setPreviews({});
 
-    if (!userId) return;
+    if (!userId || !classId) return;
 
     let cancelled = false;
     chatApi
       .getRooms(classId)
       .then((list) => {
         if (cancelled) return;
-        setRooms(list);
         const general =
           list.find((r) => r.roomType === "GENERAL") ?? list[0] ?? null;
-        setSelectedRoomId(general ? general.id : null);
+        const initialRoomId = general ? general.id : null;
+        setRooms(
+          initialRoomId
+            ? list.map((r) =>
+                r.id === initialRoomId ? { ...r, unreadCount: 0 } : r,
+              )
+            : list,
+        );
+        setSelectedRoomId(initialRoomId);
+        if (initialRoomId) {
+          void chatApi.markRoomRead(initialRoomId).catch(() => {});
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -243,10 +320,13 @@ export function ChatPage({
         setPreviews((prev) => ({
           ...prev,
           [event.roomId]: {
-            preview: event.payload.body,
-            createdAt: event.payload.createdAt,
+            preview: event.payload!.body,
+            createdAt: event.payload!.createdAt,
           },
         }));
+        if (event.roomId === selectedRoomIdRef.current) {
+          void chatApi.markRoomRead(event.roomId).catch(() => {});
+        }
       }
     },
     [refreshPins],
@@ -288,6 +368,7 @@ export function ChatPage({
     setRooms((prev) =>
       prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
     );
+    void chatApi.markRoomRead(roomId).catch(() => {});
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -370,12 +451,13 @@ export function ChatPage({
     (room: ChatRoom): string => {
       if (room.roomType === "ANNOUNCEMENTS") return t("announcements");
       if (room.roomType === "GENERAL") return t("general");
-      if (room.subjectId && SUBJECT_NAMES[room.subjectId]) {
-        return SUBJECT_NAMES[room.subjectId];
+      if (room.subjectId) {
+        const matched = enrolledClasses.find((c) => c.id === room.subjectId);
+        if (matched) return matched.name;
       }
       return t("subjectRoom");
     },
-    [t],
+    [t, enrolledClasses],
   );
 
   const sidebarItems: RoomDisplayItem[] = useMemo(() => {
@@ -420,6 +502,16 @@ export function ChatPage({
     );
   }
 
+  if (classesLoaded && !classId) {
+    return (
+      <main className={styles.page} dir={dir}>
+        <div className={styles.stateCard}>
+          <p>{t("notMember")}</p>
+        </div>
+      </main>
+    );
+  }
+
   if (roomsError) {
     return (
       <main className={styles.page} dir={dir}>
@@ -440,6 +532,9 @@ export function ChatPage({
     <main className={styles.page} dir={dir}>
       <ChatRow
         className={className}
+        classes={enrolledClasses}
+        selectedClassId={selectedClassId}
+        onSelectClass={handleSelectClass}
         roomTitle={activeRoomName}
         memberCount={memberCount}
         isMuted={selectedRoom?.isMuted ?? false}
