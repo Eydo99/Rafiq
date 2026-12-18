@@ -44,6 +44,12 @@ public class ChatRoomService {
     this.currentUserProvider = currentUserProvider;
   }
 
+  @Transactional(readOnly = true)
+  public ClassRole getCurrentUserRole(UUID classId) {
+    UUID userId = currentUserProvider.getCurrentUserId();
+    return classMembershipChecker.getRole(classId, userId).orElse(ClassRole.MEMBER);
+  }
+
   @Transactional
   public ChatRoomEntity getOrCreateGeneralRoom(UUID classId) {
     if (classId == null) {
@@ -81,7 +87,7 @@ public class ChatRoomService {
     return rooms;
   }
 
-  /** Returns the provisioned class rooms with unread counts for the signed-in member. */
+  /** Returns the provisioned with unread counts for the signed-in member. */
   @Transactional
   public List<ChatRoomWithUnreadCount> listRoomsWithUnreadCounts(UUID classId) {
     List<ChatRoomEntity> rooms = listRooms(classId);

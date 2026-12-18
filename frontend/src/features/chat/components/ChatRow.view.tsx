@@ -2,8 +2,17 @@ import { useChatT } from "../i18n/chat.strings";
 import { ChatIcon } from "./ChatIcons";
 import styles from "./ChatRow.module.css";
 
+export interface ClassOption {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string | null;
+}
+
 interface ChatRowProps {
   readonly className?: string;
+  readonly classes?: ReadonlyArray<ClassOption>;
+  readonly selectedClassId?: string | null;
+  readonly onSelectClass?: (classId: string) => void;
   readonly roomTitle: string;
   readonly memberCount?: number;
   readonly isMuted: boolean;
@@ -14,6 +23,9 @@ interface ChatRowProps {
 
 export function ChatRow({
   className,
+  classes,
+  selectedClassId,
+  onSelectClass,
   roomTitle,
   memberCount,
   isMuted,
@@ -25,7 +37,20 @@ export function ChatRow({
 
   return (
     <header className={styles.row}>
-      {className ? (
+      {classes && classes.length > 1 && onSelectClass ? (
+        <select
+          className={styles.classSelect}
+          aria-label={t("chat")}
+          value={selectedClassId ?? classes[0].id}
+          onChange={(e) => onSelectClass(e.target.value)}
+        >
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code ? `${c.code} · ${c.name}` : c.name}
+            </option>
+          ))}
+        </select>
+      ) : className ? (
         <span className={styles.classBadge}>{className}</span>
       ) : null}
 

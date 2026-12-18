@@ -124,6 +124,7 @@ export interface ChatApiClient {
     request: ChatMuteRequest,
   ): Promise<ChatMuteResponse>;
   unmuteUser(classId: string, userId: string): Promise<void>;
+  markRoomRead(roomId: string): Promise<void>;
 }
 
 interface RawMessagePageResponse {
@@ -264,6 +265,13 @@ export const chatApi: ChatApiClient = {
     await requestWithCsrf<void>(
       "DELETE",
       `/classes/${encodeURIComponent(classId)}/chat/mutes/${encodeURIComponent(userId)}`,
+    );
+  },
+
+  async markRoomRead(roomId: string): Promise<void> {
+    await requestWithCsrf<unknown>(
+      "POST",
+      `/chat/rooms/${encodeURIComponent(roomId)}/read`,
     );
   },
 };

@@ -62,13 +62,3 @@ export function useChatSession(): ChatSessionState {
     user,
   };
 }
-
-/** Default class context until class selection is wired in the frontend. */
-export const DEFAULT_CLASS_ID = "11111111-1111-1111-1111-111111111111";
-
-/** Known subject display names keyed by subject UUID. */
-export const SUBJECT_NAMES: Record<string, string> = {
-  "bbbb0001-0000-0000-0000-000000000001": "Algorithms",
-  "bbbb0002-0000-0000-0000-000000000002": "Operating Systems",
-  "bbbb0003-0000-0000-0000-000000000003": "Databases",
-};

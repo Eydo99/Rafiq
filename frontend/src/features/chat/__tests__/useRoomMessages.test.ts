@@ -48,6 +48,7 @@ function makeMockApi(overrides: Partial<ChatApiClient> = {}): ChatApiClient {
       reason: null,
     }),
     unmuteUser: jest.fn().mockResolvedValue(undefined),
+    markRoomRead: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }

@@ -1,10 +1,14 @@
 package com.example.rafiq.chat.websocket;
 
+import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
+import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.chat.dto.WsClassSummaryEvent;
 import com.example.rafiq.chat.dto.WsErrorEvent;
 import com.example.rafiq.chat.dto.WsMessagePayload;
 import com.example.rafiq.chat.dto.WsRoomEvent;
+import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
+import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.service.ChatPinService.RoomPinsChanged;
 import java.time.Instant;
 import java.util.UUID;
@@ -22,6 +26,8 @@ public class ChatBroadcaster {
   private static final int PREVIEW_MAX_LENGTH = 80;
 
   private final SimpMessagingTemplate messagingTemplate;
+  private final ApplicationUserRepository applicationUserRepository;
+  private final ClassMembershipChecker classMembershipChecker;
 
   @TransactionalEventListener
   public void broadcastPinsChanged(RoomPinsChanged event) {
@@ -40,7 +46,18 @@ public class ChatBroadcaster {
    */
   public void broadcastMessageCreated(
       UUID classId, ChatMessageEntity saved, String clientMessageId) {
-    WsMessagePayload payload = WsMessagePayload.from(saved, clientMessageId);
+    String senderUsername =
+        applicationUserRepository
+            .findById(saved.getUserId())
+            .map(ApplicationUserEntity::getUsername)
+            .orElse("Unknown User");
+    String senderRole =
+        classMembershipChecker
+            .getRole(classId, saved.getUserId())
+            .orElse(ClassRole.MEMBER)
+            .name();
+    WsMessagePayload payload =
+        WsMessagePayload.from(saved, clientMessageId, senderUsername, senderRole);
 
     WsRoomEvent roomEvent =
         WsRoomEvent.builder()

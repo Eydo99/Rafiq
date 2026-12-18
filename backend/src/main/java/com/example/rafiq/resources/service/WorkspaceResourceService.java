@@ -265,7 +265,6 @@ public class WorkspaceResourceService {
       return false;
     }
     return "LEADER".equals(target.classRole())
-        || "CO_LEADER".equals(target.classRole())
         || "MODERATOR".equals(target.classRole());
   }
 

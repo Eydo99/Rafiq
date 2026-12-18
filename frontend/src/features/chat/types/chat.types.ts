@@ -35,6 +35,7 @@ export interface ChatRoom {
   readonly isMuted: boolean;
   readonly canPinAnnouncements?: boolean;
   readonly canPostAnnouncements?: boolean;
+  readonly currentUserRole?: ChatRole | "MEMBER";
   readonly announcementMemberCount?: number | null;
   readonly createdAt: string;
 }
@@ -71,8 +72,9 @@ export interface ChatMessage {
   readonly id: string;
   readonly roomId: string;
   readonly senderId: string;
+  readonly senderUsername?: string;
   readonly senderName?: string;
-  readonly senderRole?: ChatRole | null;
+  readonly senderRole?: ChatRole | "MEMBER" | null;
   readonly kind?: ChatMessageKind;
   readonly body: string;
   readonly status?: ChatMessageStatus;
@@ -150,6 +152,7 @@ export function normalizeMessage(raw: RawMessage): ChatMessage & {
   return {
     ...raw,
     senderId: raw.senderId ?? raw.userId ?? "",
+    senderUsername: raw.senderUsername ?? raw.senderName,
     body: raw.body ?? "",
   };
 }
