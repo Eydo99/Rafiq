@@ -3,11 +3,15 @@ package com.example.rafiq.project.service;
 import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.project.dto.InviteProjectMemberRequest;
+import com.example.rafiq.project.dto.PendingProjectInvitation;
 import com.example.rafiq.project.dto.ProjectMemberInvitation;
 import com.example.rafiq.project.entity.ProjectMember;
+import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.exception.InvitationException;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +31,38 @@ public class ProjectMemberService {
     this.accessService = access;
     this.userRepo = users;
     this.memberRepo = members;
+  }
+
+  // get all pending invitations for a user
+  @Transactional(readOnly = true)
+  public List<PendingProjectInvitation> listPendingInvitations(UUID userId) {
+    return memberRepo.findPendingInvitations(userId).stream()
+        .map(
+            invitation ->
+                new PendingProjectInvitation(
+                    invitation.getProjectId(),
+                    invitation.getProjectTitle(),
+                    invitation.getCourseCode(),
+                    invitation.getInvitedByUsername(),
+                    ProjectMemberRole.valueOf(invitation.getRole())))
+        .toList();
+  }
+
+  @Transactional
+  public void acceptInvitation(UUID projectId, UUID userId) {
+    requireUpdatedInvitation(memberRepo.acceptPendingInvitation(projectId, userId, Instant.now()));
+  }
+
+  @Transactional
+  public void declineInvitation(UUID projectId, UUID userId) {
+    requireUpdatedInvitation(memberRepo.declinePendingInvitation(projectId, userId));
+  }
+
+  private static void requireUpdatedInvitation(int changedRows) {
+    if (changedRows == 0) {
+      throw new InvitationException(
+          HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND", "No pending invitation found");
+    }
   }
 
   // invite a member to a project

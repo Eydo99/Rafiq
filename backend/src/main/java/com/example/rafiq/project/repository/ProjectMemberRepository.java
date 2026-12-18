@@ -4,6 +4,7 @@ import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +31,45 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
       @Param("userId") UUID userId,
       @Param("role") String role,
       @Param("invitedBy") UUID invitedBy);
+
+  @Query(
+      value =
+          """
+          select p.id as "projectId", p.title as "projectTitle", c.code as "courseCode",
+                 inviter.username as "invitedByUsername", m.role as "role"
+          from project_member m
+          join project p on p.id = m.project_id
+          left join course c on c.id = p.course_id
+          left join app_user inviter on inviter.id = m.invited_by
+          where m.user_id = :userId and m.status = 'PENDING'
+          order by m.invited_at desc, p.id
+          """,
+      nativeQuery = true)
+  List<PendingInvitation> findPendingInvitations(@Param("userId") UUID userId);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+          update project_member
+          set status = 'ACCEPTED', joined_at = :joinedAt
+          where project_id = :projectId and user_id = :userId and status = 'PENDING'
+          """,
+      nativeQuery = true)
+  int acceptPendingInvitation(
+      @Param("projectId") UUID projectId,
+      @Param("userId") UUID userId,
+      @Param("joinedAt") Instant joinedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+          delete from project_member
+          where project_id = :projectId and user_id = :userId and status = 'PENDING'
+          """,
+      nativeQuery = true)
+  int declinePendingInvitation(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
 
   List<ProjectMember> findByIdUserIdAndStatus(UUID userId, ProjectMemberStatus status);
 
@@ -60,5 +100,17 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     String getUsername();
 
     ProjectMemberRole getRole();
+  }
+
+  interface PendingInvitation {
+    UUID getProjectId();
+
+    String getProjectTitle();
+
+    String getCourseCode();
+
+    String getInvitedByUsername();
+
+    String getRole();
   }
 }

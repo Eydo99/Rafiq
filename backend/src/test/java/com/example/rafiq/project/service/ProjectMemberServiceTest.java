@@ -123,6 +123,90 @@ class ProjectMemberServiceTest {
   }
 
   @Test
+  void listsOnlyTheInviteesPendingInvitationsWithProjectAndCourseDetails() {
+    UUID courseId = UUID.randomUUID();
+    entityManager
+        .createNativeQuery(
+            "insert into course (id, name, code) values (:id, 'Invitations course', 'INV101')")
+        .setParameter("id", courseId)
+        .executeUpdate();
+    projects.findById(projectId).orElseThrow().setCourseId(courseId);
+    entityManager.flush();
+    inviteRecipient(ProjectMemberRole.MEMBER);
+
+    assertThat(service.listPendingInvitations(inviteeId))
+        .singleElement()
+        .satisfies(
+            invitation -> {
+              assertThat(invitation.projectId()).isEqualTo(projectId);
+              assertThat(invitation.projectTitle()).isEqualTo("Invitations test");
+              assertThat(invitation.courseCode()).isEqualTo("INV101");
+              assertThat(invitation.invitedByUsername()).isEqualTo("invite_test_owner");
+              assertThat(invitation.role()).isEqualTo(ProjectMemberRole.MEMBER);
+            });
+    assertThat(service.listPendingInvitations(ownerId)).isEmpty();
+  }
+
+  @Test
+  void acceptsInvitationAndGrantsMembershipWithTheInvitedRole() {
+    inviteRecipient(ProjectMemberRole.OWNER);
+
+    service.acceptInvitation(projectId, inviteeId);
+
+    ProjectMember accepted =
+        members.findByIdProjectIdAndIdUserId(projectId, inviteeId).orElseThrow();
+    assertThat(accepted.getStatus()).isEqualTo(ProjectMemberStatus.ACCEPTED);
+    assertThat(accepted.getRole()).isEqualTo(ProjectMemberRole.OWNER);
+    assertThat(accepted.getJoinedAt()).isNotNull();
+    assertThat(service.listPendingInvitations(inviteeId)).isEmpty();
+    assertThat(projects.findAllByAcceptedMember(inviteeId))
+        .extracting(Project::getId)
+        .containsExactly(projectId);
+
+    assertInvitationNotFound(() -> service.acceptInvitation(projectId, inviteeId));
+    assertInvitationNotFound(() -> service.declineInvitation(projectId, inviteeId));
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, inviteeId)).isPresent();
+  }
+
+  @Test
+  void declinesInvitationWithoutGrantingAccess() {
+    inviteRecipient(ProjectMemberRole.MEMBER);
+
+    service.declineInvitation(projectId, inviteeId);
+
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, inviteeId)).isEmpty();
+    assertThat(service.listPendingInvitations(inviteeId)).isEmpty();
+    assertThat(projects.findAllByAcceptedMember(inviteeId)).isEmpty();
+    assertInvitationNotFound(() -> service.declineInvitation(projectId, inviteeId));
+  }
+
+  @Test
+  void cannotRespondToAnotherUsersInvitation() {
+    inviteRecipient(ProjectMemberRole.MEMBER);
+    UUID unrelatedUser = createUser("invite_test_unrelated");
+
+    assertInvitationNotFound(() -> service.acceptInvitation(projectId, unrelatedUser));
+    assertInvitationNotFound(() -> service.declineInvitation(projectId, unrelatedUser));
+
+    assertThat(service.listPendingInvitations(inviteeId)).hasSize(1);
+  }
+
+  private void inviteRecipient(ProjectMemberRole role) {
+    service.invite(
+        projectId, ownerId, new InviteProjectMemberRequest("invite_test_recipient", role));
+  }
+
+  private static void assertInvitationNotFound(Runnable action) {
+    assertThatThrownBy(action::run)
+        .isInstanceOfSatisfying(
+            InvitationException.class,
+            exception -> {
+              assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(exception.getCode()).isEqualTo("INVITATION_NOT_FOUND");
+            });
+  }
+
+  @Test
   void rejectsAcceptedNonOwnersAndPendingOwners() {
     UUID pendingOwnerId = createUser("invite_test_pending_owner");
     addMembership(inviteeId, ProjectMemberRole.MEMBER, ProjectMemberStatus.ACCEPTED);
