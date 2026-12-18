@@ -88,7 +88,7 @@ it("shows workspace navigation on a signed-in Study deep link", async () => {
     "Study",
     "Chat",
     "Classes",
-    "Communities",
+    "Projects",
     "Account",
   ]);
   expect(within(navigation).queryByRole("link", { name: "Log in" })).toBeNull();
