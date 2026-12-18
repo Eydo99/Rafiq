@@ -21,6 +21,7 @@ export interface NavbarSectionProps {
   readonly signedIn: boolean;
   readonly locale: SupportedLocale;
   readonly isDark: boolean;
+  readonly pendingProjectInvitesCount?: number;
   readonly onToggleTheme: () => void;
   readonly onToggleLocale: () => void;
 }
@@ -31,6 +32,7 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
   signedIn,
   locale,
   isDark,
+  pendingProjectInvitesCount = 0,
   onToggleTheme,
   onToggleLocale,
 }) => {
@@ -45,14 +47,14 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
     process.env.NODE_ENV === "development" &&
     new URLSearchParams(search).get("preview") === "1";
 
-  const [dashboard, chat, classes, communities] = workspacePages;
+  const [dashboard, chat, classes, projects] = workspacePages;
   const workspaceLinks = [
     { path: appPaths.home, en: "Home", ar: "الرئيسية" },
     dashboard,
     { path: appPaths.resources, en: "Study", ar: "المذاكرة" },
     chat,
     classes,
-    communities,
+    projects,
   ];
   const links: ReadonlyArray<NavLinkDto> = signedIn
     ? workspaceLinks.map((link) => ({
@@ -93,7 +95,9 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
             ? path === "/" && (hash ? hash === link.href : link.isActive)
             : path === link.href ||
               (link.href === appPaths.classes &&
-                path.startsWith(`${appPaths.classes}/`));
+                path.startsWith(`${appPaths.classes}/`)) ||
+              (link.href === appPaths.projects &&
+                path.startsWith(`${appPaths.projects}/`));
           const href =
             section && path !== "/"
               ? `/${link.href}`
@@ -111,6 +115,14 @@ export const NavbarSection: React.FC<NavbarSectionProps> = ({
               }
             >
               {link.label}
+              {link.href === appPaths.projects &&
+              pendingProjectInvitesCount > 0 ? (
+                <span className={styles.navBadge}>
+                  {pendingProjectInvitesCount > 99
+                    ? "99+"
+                    : pendingProjectInvitesCount}
+                </span>
+              ) : null}
             </AppLink>
           );
         })}

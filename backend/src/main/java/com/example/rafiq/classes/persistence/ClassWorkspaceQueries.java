@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -345,6 +346,11 @@ public class ClassWorkspaceQueries {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
+                    select 1
+                    from course c
+                    join class_leader cl on cl.class_id = c.class_id
+                    where cl.user_id = :userId and cl.role = 'LEADER'
+                ) or exists (
                     select 1 from student_course sc
                     where sc.user_id = :userId
                       and sc.class_role = 'LEADER'
@@ -355,16 +361,25 @@ public class ClassWorkspaceQueries {
             .single());
   }
 
+  public boolean canManageAnyCourse(UUID userId, Set<String> roleCodes) {
+    return roleCodes != null && roleCodes.contains("ADMIN") || canManageAnyCourse(userId);
+  }
+
   public boolean canManageCourse(UUID userId, UUID courseId) {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
                     select 1 from course_admin where course_id = :courseId and user_id = :userId
                 ) or exists (
+                    select 1
+                    from course c
+                    join class_leader cl on cl.class_id = c.class_id
+                    where c.id = :courseId and cl.user_id = :userId
+                ) or exists (
                     select 1 from student_course sc
                     where sc.course_id = :courseId
                       and sc.user_id = :userId
-                      and sc.class_role in ('LEADER', 'MODERATOR')
+                      and sc.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
                 )
                 """)
             .param("courseId", courseId)
@@ -373,10 +388,19 @@ public class ClassWorkspaceQueries {
             .single());
   }
 
+  public boolean canManageCourse(UUID userId, Set<String> roleCodes, UUID courseId) {
+    return roleCodes != null && roleCodes.contains("ADMIN") || canManageCourse(userId, courseId);
+  }
+
   public boolean isClassLeader(UUID userId, UUID courseId) {
     return Boolean.TRUE.equals(
         jdbc.sql("""
                 select exists (
+                    select 1
+                    from course c
+                    join class_leader cl on cl.class_id = c.class_id
+                    where c.id = :courseId and cl.user_id = :userId and cl.role = 'LEADER'
+                ) or exists (
                     select 1 from student_course
                     where user_id = :userId and course_id = :courseId and class_role = 'LEADER'
                 )
@@ -528,6 +552,14 @@ public class ClassWorkspaceQueries {
                 where sc.course_id = r.course_id
                   and sc.user_id = :userId
                   and sc.class_role = 'LEADER'
+            )
+            or exists (
+                select 1
+                from course c
+                join class_leader cl on cl.class_id = c.class_id
+                where c.id = r.course_id
+                  and cl.user_id = :userId
+                  and cl.role = 'LEADER'
             )
           )
         order by r.created_at asc, r.id asc

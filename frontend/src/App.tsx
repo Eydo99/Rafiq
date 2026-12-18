@@ -14,6 +14,7 @@ import { ChatPage } from "./features/chat";
 import { DashboardPage } from "./features/dashboard";
 import { AdminPage, AdminRoute } from "./features/admin";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
+import { ProjectsPage, ProjectWorkspacePage } from "./features/projects";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
 import { appPaths, workspacePages } from "./routing/appPaths";
@@ -74,6 +75,18 @@ function AppRoutes() {
               </ClassesRoute>
             }
           />
+          <Route
+            path={`${appPaths.projects}/:projectId`}
+            element={
+              <WorkspaceGate
+                status={status}
+                locale={landing.locale}
+                title={landing.locale === "ar" ? "المشاريع" : "Projects"}
+              >
+                <ProjectWorkspacePage />
+              </WorkspaceGate>
+            }
+          />
           {workspacePages
             .filter((page) => page.path !== appPaths.classes)
             .map((page) => (
@@ -90,6 +103,8 @@ function AppRoutes() {
                       <DashboardPage isAdmin={isAdmin} />
                     ) : page.path === appPaths.chat ? (
                       <ChatPage />
+                    ) : page.path === appPaths.projects ? (
+                      <ProjectsPage />
                     ) : (
                       <main className={noticeStyles.notice}>
                         <h1>{page[landing.locale]}</h1>
