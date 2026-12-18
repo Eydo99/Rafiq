@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import type { SupportedLocale } from "../../../config/env.config";
 import type { ClassCardDto } from "../../../models/interfaces/classes.dto";
 import { appPaths } from "../../../routing/appPaths";
 import { ClassesApiService } from "../../../services/ClassesApiService";
 import { NewProjectModal } from "../components/NewProjectModal";
+import { ProjectInvitationsCard } from "../components/ProjectInvitationsCard";
+import type { useProjectInvitations } from "../hooks/useProjectInvitations";
 import { projectsApi } from "../services/projectsApi";
 import type { ProjectSort } from "../services/projectsApi";
 import type { ProjectStatus, ProjectSummary } from "../types/project.types";
@@ -86,7 +89,12 @@ function ProjectCard({
   );
 }
 
-export function ProjectsPage() {
+interface ProjectsPageProps {
+  locale: SupportedLocale;
+  invitations: ReturnType<typeof useProjectInvitations>;
+}
+
+export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
   const [courses, setCourses] = useState<readonly ClassCardDto[]>([]);
@@ -99,6 +107,13 @@ export function ProjectsPage() {
   const [listError, setListError] = useState(false);
   const [reload, setReload] = useState(0);
   const [showNewProject, setShowNewProject] = useState(false);
+  const [lastInvitationResponse, setLastInvitationResponse] = useState<
+    "accept" | "decline"
+  >();
+  const invitationMessages =
+    locale === "ar"
+      ? { accept: "تم قبول الدعوة.", decline: "تم رفض الدعوة." }
+      : { accept: "Invitation accepted.", decline: "Invitation declined." };
 
   useEffect(() => {
     let current = true;
@@ -170,6 +185,37 @@ export function ProjectsPage() {
           + New project
         </button>
       </header>
+
+      <ProjectInvitationsCard
+        locale={locale}
+        invitations={invitations.items}
+        onRespond={async (projectId, action) => {
+          await invitations.respond(projectId, action);
+          setLastInvitationResponse(action);
+          if (action === "accept") setReload((previous) => previous + 1);
+        }}
+      />
+      {lastInvitationResponse && (
+        <p className={styles.muted} role="status">
+          {invitationMessages[lastInvitationResponse]}
+        </p>
+      )}
+      {invitations.failed && (
+        <div className={styles.pills}>
+          <p role="alert" className={styles.muted}>
+            {locale === "ar"
+              ? "تعذّر تحميل دعوات المشاريع."
+              : "Project invitations couldn’t be loaded."}
+          </p>
+          <button
+            className={styles.secondaryButton}
+            type="button"
+            onClick={invitations.retry}
+          >
+            {locale === "ar" ? "إعادة المحاولة" : "Retry"}
+          </button>
+        </div>
+      )}
 
       <div
         className={styles.filters}
