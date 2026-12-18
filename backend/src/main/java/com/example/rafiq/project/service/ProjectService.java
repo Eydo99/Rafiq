@@ -5,9 +5,12 @@ import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
+import com.example.rafiq.project.dto.ProjectDetail;
 import com.example.rafiq.project.dto.ProjectSummary;
 import com.example.rafiq.project.dto.ProjectSummary.Collaborator;
+import com.example.rafiq.project.dto.UpdateProjectRequest;
 import com.example.rafiq.project.entity.Project;
+import com.example.rafiq.project.entity.ProjectDoc;
 import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
@@ -20,9 +23,11 @@ import com.example.rafiq.project.repository.ProjectMemberRepository.AcceptedColl
 import com.example.rafiq.project.repository.ProjectRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository.TaskCounts;
+import com.example.rafiq.project.storage.ProjectDocStorage;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.data.domain.Sort;
@@ -38,16 +43,136 @@ public class ProjectService {
   private final ProjectTaskRepository taskRepo;
   private final ProjectDocRepository docRepo;
   private final ProjectMemberRepository memberRepo;
+  private final ProjectAccessService accessService;
+  private final ProjectDocStorage docStorage;
 
   public ProjectService(
       ProjectRepository projects,
       ProjectTaskRepository taskRepo,
       ProjectDocRepository docs,
-      ProjectMemberRepository members) {
+      ProjectMemberRepository members,
+      ProjectAccessService accessService,
+      ProjectDocStorage docStorage) {
     this.projectRepo = projects;
     this.taskRepo = taskRepo;
     this.docRepo = docs;
     this.memberRepo = members;
+    this.accessService = accessService;
+    this.docStorage = docStorage;
+  }
+
+  // get the project details
+  @Transactional(readOnly = true)
+  public ProjectDetail getProject(UUID projectId, UUID userId) {
+
+    // get the member requesting the details
+    ProjectMember viewer = accessService.requireMember(projectId, userId);
+
+    // get the project that the member is requesting
+    Project project = projectRepo.findById(projectId).orElseThrow(ProjectService::projectNotFound);
+
+    // return the details of the project
+    return detail(project, viewer.getRole());
+  }
+
+  @Transactional
+  public ProjectDetail updateProject(UUID projectId, UUID userId, UpdateProjectRequest request) {
+
+    // get the project from the db
+    Project project =
+        projectRepo.findForUpdate(projectId).orElseThrow(ProjectService::projectNotFound);
+
+    // check that the member requesting the update is an owner
+    accessService.requireOwner(projectId, userId);
+
+    // change the title if required
+    if (request.title() != null) project.setTitle(request.title());
+
+    // change the description if required
+    if (request.hasDescription()) project.setDescription(request.description());
+
+    // change the course if required
+    if (request.hasCourseId()) {
+
+      // make sure that the course exists first
+      requireExistingCourse(request.courseId());
+      project.setCourseId(request.courseId());
+    }
+
+    // change the project status if required
+    if (request.status() != null) project.setStatus(request.status());
+
+    // change the due date if required
+    if (request.hasDueDate()) project.setDueDate(request.dueDate());
+
+    // return the new details
+    return detail(project, ProjectMemberRole.OWNER);
+  }
+
+  @Transactional
+  public void deleteProject(UUID projectId, UUID userId) {
+
+    // get the project to be deleted
+    Project project =
+        projectRepo.findForUpdate(projectId).orElseThrow(ProjectService::projectNotFound);
+
+    // check that the requester is an owner
+    accessService.requireOwner(projectId, userId);
+
+    // delete all the docs attached to the project
+    docRepo.findByProjectId(projectId).stream()
+        .map(ProjectDoc::getFilePath)
+        .filter(Objects::nonNull)
+        .filter(path -> !path.isBlank())
+        .forEach(docStorage::deleteAfterCommit);
+
+    // delete the project itself
+    projectRepo.delete(project);
+  }
+
+  // method that returns the details of a specific project according to the role of the viewer
+  private ProjectDetail detail(Project project, ProjectMemberRole viewerRole) {
+
+    // get the course code if exists
+    String courseCode =
+        project.getCourseId() == null
+            ? null
+            : projectRepo.findCourseCode(project.getCourseId()).orElse(null);
+
+    // get the members in the project including pending invitations if the viewer was the owner
+    List<ProjectDetail.Member> members =
+        memberRepo
+            .findProjectMemberDetails(project.getId(), viewerRole == ProjectMemberRole.OWNER)
+            .stream()
+            .map(
+                member ->
+                    new ProjectDetail.Member(
+                        member.getUserId(),
+                        member.getUsername(),
+                        member.getRole(),
+                        member.getStatus()))
+            .toList();
+
+    return new ProjectDetail(
+        project.getId(),
+        project.getTitle(),
+        project.getDescription(),
+        project.getCourseId(),
+        courseCode,
+        project.getStatus(),
+        project.getDueDate(),
+        viewerRole,
+        members);
+  }
+
+  private static ResponseStatusException projectNotFound() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found");
+  }
+
+  private void requireExistingCourse(UUID courseId) {
+    if (courseId != null && !projectRepo.courseExists(courseId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
+    }
   }
 
   // create a project for a user
@@ -56,9 +181,7 @@ public class ProjectService {
       UUID creatorId, String title, String description, UUID courseId, Instant dueDate) {
 
     // if project will be linked with a course check that the course exists
-    if (courseId != null && !projectRepo.courseExists(courseId)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found");
-    }
+    requireExistingCourse(courseId);
 
     // create a project entity with its attributes
     Project project = new Project(title, description, courseId, dueDate, creatorId);

@@ -4,9 +4,9 @@ import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.project.dto.ProjectDocResponse;
 import com.example.rafiq.project.entity.ProjectDoc;
-import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectDocTag;
 import com.example.rafiq.project.enums.ProjectDocType;
+import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.storage.ProjectDocStorage;
 import java.io.IOException;
@@ -63,8 +63,13 @@ public class ProjectDocService {
         users.findAllById(uploaderIds).stream()
             .collect(Collectors.toMap(ApplicationUserEntity::getId, Function.identity()));
     return docs.stream()
-        .map(doc -> response(doc, uploaders.get(doc.getUploadedBy()),
-            userId.equals(doc.getUploadedBy()) || member.getRole() == ProjectMemberRole.OWNER))
+        .map(
+            doc ->
+                response(
+                    doc,
+                    uploaders.get(doc.getUploadedBy()),
+                    userId.equals(doc.getUploadedBy())
+                        || member.getRole() == ProjectMemberRole.OWNER))
         .toList();
   }
 
@@ -72,11 +77,11 @@ public class ProjectDocService {
   public ProjectDocResponse upload(
       UUID projectId, UUID userId, String title, ProjectDocTag tag, MultipartFile file) {
     access.requireMember(projectId, userId);
-    if (file == null || file.isEmpty() ) {
+    if (file == null || file.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is empty");
     }
-    if(file.getSize() > maxFileSize){
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File exceeds the size limit");
+    if (file.getSize() > maxFileSize) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File exceeds the size limit");
     }
     String name = file.getOriginalFilename();
     if (name == null) {
@@ -94,10 +99,12 @@ public class ProjectDocService {
           case "pdf" -> ProjectDocType.PDF;
           case "docx" -> ProjectDocType.DOCX;
           case "png", "jpg", "jpeg" -> ProjectDocType.IMAGE;
-          default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported file type");
+          default ->
+              throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported file type");
         };
     if (!matchesFormat(file, extension)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File contents do not match the file type");
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "File contents do not match the file type");
     }
     String resolvedTitle = title == null || title.isBlank() ? name : title.trim();
     if (resolvedTitle.isBlank() || resolvedTitle.length() > 255) {
@@ -129,21 +136,17 @@ public class ProjectDocService {
   @Transactional
   public void delete(UUID projectId, UUID docId, UUID userId) {
     ProjectDoc doc =
-        documents.findByIdAndProjectId(docId, projectId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+        documents
+            .findByIdAndProjectId(docId, projectId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
     if (!userId.equals(doc.getUploadedBy())) {
       access.requireOwner(projectId, userId);
     }
     String path = doc.getFilePath();
     documents.delete(doc);
     if (path != null && !path.isBlank()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              storage.deleteQuietly(path);
-            }
-          });
+      storage.deleteAfterCommit(path);
     }
   }
 
@@ -153,7 +156,8 @@ public class ProjectDocService {
     ProjectDoc doc =
         documents
             .findByIdAndProjectId(docId, projectId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
     if (doc.getFilePath() == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document has no file");
     }
@@ -177,7 +181,8 @@ public class ProjectDocService {
         default -> false;
       };
     } catch (IOException ex) {
-      throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not read the file", ex);
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "Could not read the file", ex);
     }
   }
 
@@ -191,7 +196,8 @@ public class ProjectDocService {
     };
   }
 
-  private ProjectDocResponse response(ProjectDoc doc, ApplicationUserEntity uploader, boolean canDelete) {
+  private ProjectDocResponse response(
+      ProjectDoc doc, ApplicationUserEntity uploader, boolean canDelete) {
     return new ProjectDocResponse(
         doc.getId(),
         doc.getTitle(),

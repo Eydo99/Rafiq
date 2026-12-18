@@ -1,16 +1,24 @@
 package com.example.rafiq.project.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.rafiq.auth.config.SecurityConfig;
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
+import com.example.rafiq.project.dto.ProjectDetail;
+import com.example.rafiq.project.dto.UpdateProjectRequest;
 import com.example.rafiq.project.entity.Project;
+import com.example.rafiq.project.enums.ProjectMemberRole;
+import com.example.rafiq.project.enums.ProjectStatus;
 import com.example.rafiq.project.service.ProjectService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -105,6 +113,39 @@ class ProjectControllerTest {
         .andExpect(
             jsonPath("$.fieldErrors.dueDate").value("Deadline must be in the present or future"));
     verifyNoInteractions(service);
+  }
+
+  @Test
+  void patchDistinguishesExplicitNullFromOmittedFields() throws Exception {
+    UUID projectId = UUID.randomUUID();
+    when(service.updateProject(eq(projectId), eq(CREATOR_ID), any()))
+        .thenAnswer(
+            invocation -> {
+              UpdateProjectRequest request = invocation.getArgument(2);
+              assertThat(request.hasDueDate()).isTrue();
+              assertThat(request.dueDate()).isNull();
+              assertThat(request.hasDescription()).isFalse();
+              return new ProjectDetail(
+                  projectId,
+                  "Project",
+                  "Description",
+                  null,
+                  null,
+                  ProjectStatus.ACTIVE,
+                  null,
+                  ProjectMemberRole.OWNER,
+                  List.of());
+            });
+
+    mockMvc
+        .perform(
+            patch(PROJECTS + "/" + projectId)
+                .with(authentication(creatorAuthentication()))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dueDate\":null}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(projectId.toString()));
   }
 
   @Test

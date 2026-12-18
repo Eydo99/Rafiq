@@ -92,6 +92,30 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
       """)
   List<AcceptedCollaborator> findAcceptedCollaborators(@Param("projectIds") List<UUID> projectIds);
 
+  @Query(
+      """
+      select account.id as userId, account.username as username,
+             member.role as role, member.status as status
+      from ProjectMember member, ApplicationUserEntity account
+      where account.id = member.id.userId
+        and member.id.projectId = :projectId
+        and (:includePending = true
+          or member.status = com.example.rafiq.project.enums.ProjectMemberStatus.ACCEPTED)
+      order by account.username, account.id
+      """)
+  List<ProjectMemberDetails> findProjectMemberDetails(
+      @Param("projectId") UUID projectId, @Param("includePending") boolean includePending);
+
+  interface ProjectMemberDetails {
+    UUID getUserId();
+
+    String getUsername();
+
+    ProjectMemberRole getRole();
+
+    ProjectMemberStatus getStatus();
+  }
+
   interface AcceptedCollaborator {
     UUID getProjectId();
 

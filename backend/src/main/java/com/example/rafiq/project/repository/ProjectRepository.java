@@ -2,10 +2,13 @@ package com.example.rafiq.project.repository;
 
 import com.example.rafiq.project.entity.Project;
 import com.example.rafiq.project.enums.ProjectStatus;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +16,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
   @Query(value = "select exists (select 1 from course where id = :courseId)", nativeQuery = true)
   boolean courseExists(@Param("courseId") UUID courseId);
+
+  @Query(value = "select code from course where id = :courseId", nativeQuery = true)
+  Optional<String> findCourseCode(@Param("courseId") UUID courseId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select project from Project project where project.id = :projectId")
+  Optional<Project> findForUpdate(@Param("projectId") UUID projectId);
 
   // return only projects where the given user has an ACCEPTED membership
   default List<Project> findAllByAcceptedMember(UUID userId) {
