@@ -1,5 +1,6 @@
 package com.example.rafiq.chat.service;
 
+import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.chat.api.MessagePageResponse;
 import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
@@ -50,6 +51,9 @@ class ChatHistoryServiceTest {
 
     @Mock
     private CurrentUserProvider currentUserProvider;
+
+    @Mock
+    private ApplicationUserRepository applicationUserRepository;
 
     @InjectMocks
     private ChatHistoryService chatHistoryService;

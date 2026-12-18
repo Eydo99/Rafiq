@@ -22,6 +22,11 @@ class JdbcClassMembershipCheckerTest {
     private static final UUID COURSE_ID = UUID.randomUUID();
     private static final UUID USER_ID = UUID.randomUUID();
 
+    private static final String CLASS_ROLE_SQL =
+            "SELECT class_role FROM student_course WHERE course_id = ? AND user_id = ?";
+    private static final String APP_ROLE_SQL =
+            "SELECT role_code FROM app_user_role WHERE user_id = ?";
+
     @Mock private JdbcTemplate jdbcTemplate;
 
     private JdbcClassMembershipChecker checker;
@@ -33,34 +38,38 @@ class JdbcClassMembershipCheckerTest {
 
     @Test
     void enrolledStudent_returnsMemberRoleAndIsMemberTrue() {
-        when(jdbcTemplate.queryForObject(
-                        eq("SELECT COUNT(*) FROM student_course WHERE course_id = ? AND user_id = ?"),
-                        eq(Integer.class),
-                        eq(COURSE_ID),
-                        eq(USER_ID)))
-                .thenReturn(1);
         when(jdbcTemplate.queryForList(
-                        eq("SELECT role_code FROM app_user_role WHERE user_id = ?"),
-                        eq(String.class),
-                        eq(USER_ID)))
-                .thenReturn(List.of("STUDENT"));
+                        eq(CLASS_ROLE_SQL), eq(String.class), eq(COURSE_ID), eq(USER_ID)))
+                .thenReturn(List.of("MEMBER"));
 
         assertThat(checker.getRole(COURSE_ID, USER_ID)).contains(ClassRole.MEMBER);
         assertThat(checker.isMember(COURSE_ID, USER_ID)).isTrue();
     }
 
     @Test
-    void adminUser_onExistingCourse_returnsLeaderRole() {
-        when(jdbcTemplate.queryForObject(
-                        eq("SELECT COUNT(*) FROM student_course WHERE course_id = ? AND user_id = ?"),
-                        eq(Integer.class),
-                        eq(COURSE_ID),
-                        eq(USER_ID)))
-                .thenReturn(0);
+    void enrolledLeader_returnsLeaderRole() {
         when(jdbcTemplate.queryForList(
-                        eq("SELECT role_code FROM app_user_role WHERE user_id = ?"),
-                        eq(String.class),
-                        eq(USER_ID)))
+                        eq(CLASS_ROLE_SQL), eq(String.class), eq(COURSE_ID), eq(USER_ID)))
+                .thenReturn(List.of("LEADER"));
+
+        assertThat(checker.getRole(COURSE_ID, USER_ID)).contains(ClassRole.LEADER);
+    }
+
+    @Test
+    void enrolledModerator_returnsModeratorRole() {
+        when(jdbcTemplate.queryForList(
+                        eq(CLASS_ROLE_SQL), eq(String.class), eq(COURSE_ID), eq(USER_ID)))
+                .thenReturn(List.of("MODERATOR"));
+
+        assertThat(checker.getRole(COURSE_ID, USER_ID)).contains(ClassRole.MODERATOR);
+    }
+
+    @Test
+    void adminUser_onExistingCourse_returnsLeaderRole() {
+        when(jdbcTemplate.queryForList(
+                        eq(CLASS_ROLE_SQL), eq(String.class), eq(COURSE_ID), eq(USER_ID)))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(eq(APP_ROLE_SQL), eq(String.class), eq(USER_ID)))
                 .thenReturn(List.of("ADMIN"));
         when(jdbcTemplate.queryForObject(
                         eq("SELECT COUNT(*) FROM course WHERE id = ?"),
@@ -73,16 +82,10 @@ class JdbcClassMembershipCheckerTest {
 
     @Test
     void unenrolledStudent_returnsEmptyRoleAndIsMemberFalse() {
-        when(jdbcTemplate.queryForObject(
-                        eq("SELECT COUNT(*) FROM student_course WHERE course_id = ? AND user_id = ?"),
-                        eq(Integer.class),
-                        eq(COURSE_ID),
-                        eq(USER_ID)))
-                .thenReturn(0);
         when(jdbcTemplate.queryForList(
-                        eq("SELECT role_code FROM app_user_role WHERE user_id = ?"),
-                        eq(String.class),
-                        eq(USER_ID)))
+                        eq(CLASS_ROLE_SQL), eq(String.class), eq(COURSE_ID), eq(USER_ID)))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(eq(APP_ROLE_SQL), eq(String.class), eq(USER_ID)))
                 .thenReturn(List.of("STUDENT"));
 
         assertThat(checker.getRole(COURSE_ID, USER_ID)).isEmpty();
@@ -117,4 +120,3 @@ class JdbcClassMembershipCheckerTest {
         assertThat(checker.getMemberIds(null)).isEmpty();
     }
 }
-
