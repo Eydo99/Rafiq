@@ -54,7 +54,11 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             authorize ->
                 authorize
-                    .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/signup/google")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/auth/csrf",
+                        "/api/auth/signup/google",
+                        "/api/v1/planner/ics/*")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.POST,
@@ -86,6 +90,10 @@ public class SecurityConfig {
                             path.equals("/api/auth/session")
                                 || path.startsWith("/api/v1/resources/")
                                 || path.startsWith("/api/v1/dashboard/")
+                                || path.startsWith("/api/v1/planner/")
+                                || path.startsWith("/api/v1/courses/")
+                                || path.equals("/api/v1/academic-classes")
+                                || path.startsWith("/api/v1/academic-classes/")
                                 || path.startsWith("/api/v1/admin/")
                                 || path.equals("/api/v1/classes")
                                 || path.startsWith("/api/v1/classes/")
