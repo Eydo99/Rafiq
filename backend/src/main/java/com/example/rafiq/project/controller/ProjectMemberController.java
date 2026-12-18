@@ -52,6 +52,15 @@ public class ProjectMemberController {
         .body(service.listPendingInvitations(userId(account)));
   }
 
+  @DeleteMapping("/{projectId}/members/{userId}")
+  public ResponseEntity<Void> removeMember(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID projectId,
+      @PathVariable("userId") UUID targetUserId) {
+    service.removeMember(projectId, userId(account), targetUserId);
+    return ResponseEntity.noContent().cacheControl(CacheControl.noStore().cachePrivate()).build();
+  }
+
   @PostMapping("/{projectId}/invitations/accept")
   public ResponseEntity<Void> acceptInvitation(
       @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID projectId) {

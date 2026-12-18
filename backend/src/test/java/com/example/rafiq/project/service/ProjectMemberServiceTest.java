@@ -207,6 +207,65 @@ class ProjectMemberServiceTest {
   }
 
   @Test
+  void ownerCanRemoveAnAcceptedMemberAndCancelAPendingOwnerInvite() {
+    addMembership(inviteeId, ProjectMemberRole.MEMBER, ProjectMemberStatus.ACCEPTED);
+    service.removeMember(projectId, ownerId, inviteeId);
+    assertThat(projects.findAllByAcceptedMember(inviteeId)).isEmpty();
+
+    inviteRecipient(ProjectMemberRole.OWNER);
+    service.removeMember(projectId, ownerId, inviteeId);
+    assertThat(service.listPendingInvitations(inviteeId)).isEmpty();
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, inviteeId)).isEmpty();
+  }
+
+  @Test
+  void acceptedMemberCanLeaveButCannotRemoveAnotherMember() {
+    UUID otherMemberId = createUser("removal_other_member");
+    addMembership(inviteeId, ProjectMemberRole.MEMBER, ProjectMemberStatus.ACCEPTED);
+    addMembership(otherMemberId, ProjectMemberRole.MEMBER, ProjectMemberStatus.ACCEPTED);
+
+    assertRemovalStatus(
+        () -> service.removeMember(projectId, inviteeId, otherMemberId), HttpStatus.FORBIDDEN);
+    service.removeMember(projectId, inviteeId, inviteeId);
+
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, otherMemberId)).isPresent();
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, inviteeId)).isEmpty();
+  }
+
+  @Test
+  void pendingOwnerCannotRemoveMembersOrLeaveAsAnAcceptedMember() {
+    inviteRecipient(ProjectMemberRole.OWNER);
+
+    assertRemovalStatus(
+        () -> service.removeMember(projectId, inviteeId, ownerId), HttpStatus.FORBIDDEN);
+    assertRemovalStatus(
+        () -> service.removeMember(projectId, inviteeId, inviteeId), HttpStatus.FORBIDDEN);
+    assertThat(service.listPendingInvitations(inviteeId)).hasSize(1);
+  }
+
+  @Test
+  void lastOwnerCannotLeaveUntilAnotherOwnerAccepts() {
+    inviteRecipient(ProjectMemberRole.OWNER);
+    assertRemovalStatus(
+        () -> service.removeMember(projectId, ownerId, ownerId), HttpStatus.CONFLICT);
+
+    service.acceptInvitation(projectId, inviteeId);
+    service.removeMember(projectId, ownerId, ownerId);
+
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, ownerId)).isEmpty();
+    assertRemovalStatus(
+        () -> service.removeMember(projectId, inviteeId, inviteeId), HttpStatus.CONFLICT);
+    assertThat(members.findByIdProjectIdAndIdUserId(projectId, inviteeId)).isPresent();
+  }
+
+  private static void assertRemovalStatus(Runnable action, HttpStatus status) {
+    assertThatThrownBy(action::run)
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
+            exception -> assertThat(exception.getStatusCode()).isEqualTo(status));
+  }
+
+  @Test
   void rejectsAcceptedNonOwnersAndPendingOwners() {
     UUID pendingOwnerId = createUser("invite_test_pending_owner");
     addMembership(inviteeId, ProjectMemberRole.MEMBER, ProjectMemberStatus.ACCEPTED);
