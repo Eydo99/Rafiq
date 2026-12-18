@@ -39,6 +39,12 @@
   cursor: pointer;
 }
 
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .primary,
 .secondary {
   padding: 9px 15px;

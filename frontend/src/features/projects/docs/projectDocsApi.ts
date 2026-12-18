@@ -38,6 +38,26 @@ async function requireSuccess(response: Response): Promise<void> {
 }
 
 export const projectDocsApi = {
+  async attachLink(
+    projectId: string,
+    title: string,
+    url: string,
+    tag: ProjectDocTag,
+  ): Promise<ProjectDocSummary> {
+    const response = await fetch(`${apiBase}${docsPath(projectId)}/link`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(await session.csrfHeaders()),
+      },
+      body: JSON.stringify({ title, url, tag }),
+    });
+    await requireSuccess(response);
+    return (await response.json()) as ProjectDocSummary;
+  },
+
   async delete(projectId: string, docId: string): Promise<void> {
     const response = await fetch(
       `${apiBase}${docsPath(projectId)}/${encodeURIComponent(docId)}`,

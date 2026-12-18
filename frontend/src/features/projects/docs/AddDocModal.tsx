@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import type { ProjectDocTag } from "../types/project.types";
 import { projectDocsApi } from "./projectDocsApi";
+import { isHttpUrl } from "./projectDocLinks";
 import styles from "./ProjectDocsTab.module.css";
 
 export const DOC_TAGS: ReadonlyArray<{ value: ProjectDocTag; label: string }> =
@@ -26,6 +27,8 @@ export function AddDocModal({
   onClose,
   onUploaded,
 }: AddDocModalProps) {
+  const [mode, setMode] = useState<"upload" | "link">("upload");
+  const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [titleEdited, setTitleEdited] = useState(false);
@@ -62,18 +65,31 @@ export function AddDocModal({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!file) {
+    if (mode === "upload" && !file) {
       setError("Choose a file to upload.");
+      return;
+    }
+    if (mode === "link" && (!title.trim() || !isHttpUrl(url.trim()))) {
+      setError("Enter a title and a valid HTTP or HTTPS URL.");
       return;
     }
     setSubmitting(true);
     setError("");
     try {
-      await projectDocsApi.upload(projectId, file, title.trim(), tag);
+      if (mode === "link") {
+        await projectDocsApi.attachLink(
+          projectId,
+          title.trim(),
+          url.trim(),
+          tag,
+        );
+      } else if (file) {
+        await projectDocsApi.upload(projectId, file, title.trim(), tag);
+      }
       onUploaded();
     } catch (err: unknown) {
       setError(
-        err instanceof Error ? err.message : "Could not upload the document.",
+        err instanceof Error ? err.message : "Could not add the document.",
       );
     } finally {
       setSubmitting(false);
@@ -91,6 +107,23 @@ export function AddDocModal({
         <h2 id="add-doc-title" className={styles.heading}>
           Add document
         </h2>
+        <div className={styles.filters} aria-label="Document type">
+          {(["upload", "link"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={styles.chip}
+              aria-pressed={mode === option}
+              disabled={submitting}
+              onClick={() => {
+                setMode(option);
+                setError("");
+              }}
+            >
+              {option === "upload" ? "Upload file" : "Attach link"}
+            </button>
+          ))}
+        </div>
         <form className={styles.form} onSubmit={(event) => void submit(event)}>
           <label className={styles.field}>
             Title
@@ -117,63 +150,76 @@ export function AddDocModal({
               ))}
             </select>
           </label>
-          <div
-            className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ""}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (
-                !event.currentTarget.contains(
-                  event.relatedTarget as Node | null,
-                )
-              ) {
-                setDragging(false);
-              }
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              selectFile(event.dataTransfer.files[0]);
-            }}
-          >
-            <span className={styles.uploadIcon} aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 16V4m-5 5 5-5 5 5" />
-                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
-              </svg>
-            </span>
-            <strong>Drop a file here</strong>
-            <span className={styles.fileHint}>
-              PDF, DOCX, PNG or JPG · up to 10 MB
-            </span>
-            <input
-              id={fileInputId}
-              className={styles.fileInput}
-              type="file"
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={(event) => {
-                selectFile(event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-            <label className={styles.chooseFile} htmlFor={fileInputId}>
-              Choose file
+          {mode === "link" ? (
+            <label className={styles.field}>
+              URL
+              <input
+                type="url"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://example.com"
+                required
+              />
             </label>
-            {file && (
-              <span className={styles.selectedFile} aria-live="polite">
-                {file.name}
+          ) : (
+            <div
+              className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ""}`}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={(event) => {
+                if (
+                  !event.currentTarget.contains(
+                    event.relatedTarget as Node | null,
+                  )
+                ) {
+                  setDragging(false);
+                }
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                selectFile(event.dataTransfer.files[0]);
+              }}
+            >
+              <span className={styles.uploadIcon} aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 16V4m-5 5 5-5 5 5" />
+                  <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                </svg>
               </span>
-            )}
-          </div>
+              <strong>Drop a file here</strong>
+              <span className={styles.fileHint}>
+                PDF, DOCX, PNG or JPG · up to 10 MB
+              </span>
+              <input
+                id={fileInputId}
+                className={styles.fileInput}
+                type="file"
+                accept=".pdf,.docx,.png,.jpg,.jpeg"
+                onChange={(event) => {
+                  selectFile(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+              <label className={styles.chooseFile} htmlFor={fileInputId}>
+                Choose file
+              </label>
+              {file && (
+                <span className={styles.selectedFile} aria-live="polite">
+                  {file.name}
+                </span>
+              )}
+            </div>
+          )}
           {error && (
             <p className={styles.error} role="alert">
               {error}
@@ -191,9 +237,15 @@ export function AddDocModal({
             <button
               type="submit"
               className={styles.primary}
-              disabled={submitting || !file}
+              disabled={submitting || (mode === "upload" && !file)}
             >
-              {submitting ? "Uploading…" : "Upload"}
+              {submitting
+                ? mode === "link"
+                  ? "Attaching…"
+                  : "Uploading…"
+                : mode === "link"
+                  ? "Attach link"
+                  : "Upload"}
             </button>
           </div>
         </form>

@@ -4,6 +4,7 @@ import { AddDocModal, DOC_TAGS } from "./AddDocModal";
 import { DeleteDocDialog } from "./DeleteDocDialog";
 import { projectDocsApi } from "./projectDocsApi";
 import type { ProjectDocSummary } from "./projectDocsApi";
+import { isHttpUrl } from "./projectDocLinks";
 import styles from "./ProjectDocsTab.module.css";
 
 export interface ProjectDocsTabProps {
@@ -161,6 +162,18 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
                     {downloading === doc.id ? "Downloading…" : "Download"}
                   </button>
                 )}
+                {doc.docType === "LINK" &&
+                  doc.externalUrl &&
+                  isHttpUrl(doc.externalUrl) && (
+                    <a
+                      className={styles.secondary}
+                      href={doc.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open
+                    </a>
+                  )}
                 {doc.canDelete && (
                   <button
                     type="button"
