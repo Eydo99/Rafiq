@@ -10,7 +10,8 @@ import java.util.UUID;
 public interface AnnouncementPublisher {
 
   /**
-   * Creates a class item from a leader's deadline announcement.
+   * Creates a class item from an authorized user's deadline announcement. Implementations that
+   * persist a class item must join the caller's transaction so both records commit together.
    *
    * @param request announcement details including the deadline
    * @return the newly created class_item_id to store on the chat message

@@ -26,6 +26,8 @@ interface MessageListProps {
   readonly onDeleteMessage?: (messageId: string) => void;
   readonly onMuteUser?: (userId: string, displayName: string) => void;
   readonly onUnmuteUser?: (userId: string) => void;
+  readonly pinnedIds?: ReadonlySet<string>;
+  readonly onTogglePin?: (messageId: string, pinned: boolean) => void;
 }
 
 function dayKey(iso: string): string {
@@ -47,6 +49,8 @@ export function MessageList({
   onDeleteMessage,
   onMuteUser,
   onUnmuteUser,
+  pinnedIds,
+  onTogglePin,
 }: MessageListProps) {
   const { t, locale } = useChatT();
   const listRef = useRef<HTMLDivElement>(null);
@@ -225,6 +229,8 @@ export function MessageList({
                     onDelete={onDeleteMessage}
                     onMuteUser={onMuteUser}
                     onUnmuteUser={onUnmuteUser}
+                    isPinned={pinnedIds?.has(msg.id)}
+                    onTogglePin={onTogglePin}
                   />
                 </div>
               );

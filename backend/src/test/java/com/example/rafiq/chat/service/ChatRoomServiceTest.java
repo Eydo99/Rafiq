@@ -18,14 +18,14 @@ import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
-import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.persistence.ChatReadStateEntity;
+import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
-import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -347,8 +347,10 @@ class ChatRoomServiceTest {
     ChatRoomUnreadCountProjection generalState = mock(ChatRoomUnreadCountProjection.class);
     when(generalRoom.getId()).thenReturn(roomId);
     when(announcementsRoom.getId()).thenReturn(UUID.randomUUID());
+    when(announcementsRoom.getRoomType()).thenReturn(ChatRoomType.ANNOUNCEMENTS);
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.LEADER));
     when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of());
     when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
             classId, ChatRoomType.GENERAL))
@@ -375,8 +377,12 @@ class ChatRoomServiceTest {
             .orElseThrow();
     assertEquals(100, generalResult.unreadCount());
     assertTrue(generalResult.muted());
+    assertFalse(generalResult.canPinAnnouncements());
+    assertFalse(generalResult.canPostAnnouncements());
     assertEquals(0, announcementsResult.unreadCount());
     assertFalse(announcementsResult.muted());
+    assertTrue(announcementsResult.canPinAnnouncements());
+    assertTrue(announcementsResult.canPostAnnouncements());
   }
 
   @Test

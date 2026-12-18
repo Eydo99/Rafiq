@@ -106,7 +106,7 @@ paths:
 
   /chat/rooms/{roomId}/pinned:
     get:
-      summary: List all pinned messages in a room
+      summary: List visible pinned announcements in a room (class members)
       tags: [Announcements]
       parameters:
         - name: roomId
@@ -156,7 +156,7 @@ paths:
 
   /chat/messages/{messageId}/pin:
     post:
-      summary: Pin a message (leader/co-leader only)
+      summary: Pin a visible announcement (class leaders, co-leaders, and moderators)
       tags: [Announcements]
       parameters:
         - name: messageId
@@ -174,8 +174,10 @@ paths:
                 $ref: '#/components/schemas/ChatMessageResponse'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The message is not a visible announcement
     delete:
-      summary: Unpin a message (leader/co-leader only)
+      summary: Unpin an announcement (class leaders, co-leaders, and moderators)
       tags: [Announcements]
       parameters:
         - name: messageId
@@ -374,6 +376,12 @@ components:
           example: 4
         isMuted:
           type: boolean
+        canPinAnnouncements:
+          type: boolean
+          description: Whether the signed-in class leader, co-leader, or moderator can pin and unpin announcements in this room
+        canPostAnnouncements:
+          type: boolean
+          description: Whether the signed-in class leader, co-leader, or moderator can post announcements in this room
         createdAt:
           type: string
           format: date-time
@@ -396,12 +404,17 @@ components:
         announcementTitle:
           type: string
           nullable: true
-          description: Optional; used when leader posts a deadline announcement
+          description: Required with subjectId and deadline for a confirmed deadline announcement
+        subjectId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Subject in the same class as the announcement
         deadline:
           type: string
           format: date-time
           nullable: true
-          description: Optional; triggers AnnouncementPublisher if provided
+          description: When supplied with announcementTitle and subjectId, publishes the class item before saving the announcement
 
     ChatMessageResponse:
       type: object

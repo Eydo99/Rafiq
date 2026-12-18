@@ -19,6 +19,8 @@ export interface MessageBubbleProps {
   readonly onDelete?: (messageId: string) => void;
   readonly onMuteUser?: (userId: string, displayName: string) => void;
   readonly onUnmuteUser?: (userId: string) => void;
+  readonly isPinned?: boolean;
+  readonly onTogglePin?: (messageId: string, pinned: boolean) => void;
 }
 
 function getInitials(name: string): string {
@@ -39,6 +41,8 @@ export function MessageBubble({
   onDelete,
   onMuteUser,
   onUnmuteUser,
+  isPinned = false,
+  onTogglePin,
 }: MessageBubbleProps) {
   const { t, locale } = useChatT();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -150,7 +154,12 @@ export function MessageBubble({
     ((currentUserRole === "LEADER" && targetRole !== "LEADER") ||
       (currentUserRole === "MODERATOR" && targetRole === "MEMBER"));
 
-  const hasActions = canDelete || canMuteOrUnmute;
+  const canTogglePin =
+    Boolean(onTogglePin) &&
+    !message.id.startsWith("optimistic:") &&
+    !message.replyToId &&
+    !message.replyTo;
+  const hasActions = canDelete || canMuteOrUnmute || canTogglePin;
 
   return (
     <article
@@ -215,6 +224,13 @@ export function MessageBubble({
               {message.body}
             </p>
 
+            {isAnnouncement && message.classItemId ? (
+              <p className={styles.planConfirmation}>
+                <ChatIcon name="check" size={14} />
+                <span>{t("addedToEveryonePlan")}</span>
+              </p>
+            ) : null}
+
             {message.attachedItem ? (
               <VaultCard item={message.attachedItem} />
             ) : null}
@@ -242,6 +258,19 @@ export function MessageBubble({
                   style={menuStyle}
                   role="menu"
                 >
+                  {canTogglePin ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.actionItem}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onTogglePin?.(message.id, !isPinned);
+                      }}
+                    >
+                      {t(isPinned ? "unpinAnnouncement" : "pinAnnouncement")}
+                    </button>
+                  ) : null}
                   {canDelete ? (
                     <button
                       type="button"

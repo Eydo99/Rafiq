@@ -10,6 +10,7 @@
 }
 
 .workspace {
+  position: relative;
   display: flex;
   flex: 1;
   gap: 16px;
@@ -27,6 +28,20 @@
   background: var(--surface);
   box-shadow: 3px 3px 0 var(--stitch);
   overflow: hidden;
+}
+
+.pinNotice {
+  margin: 0;
+  padding: 8px 14px;
+  border-block-end: 1px solid var(--stitch);
+  color: var(--text);
+}
+
+.postingNotice {
+  margin: 0;
+  padding: 12px 14px;
+  border-block-start: 1px solid var(--stitch);
+  color: var(--muted);
 }
 
 .stateCard {

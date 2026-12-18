@@ -16,6 +16,7 @@ import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.port.AnnouncementPublisher;
 import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
@@ -47,6 +48,8 @@ class ChatMessageServiceTest {
   @Mock private ChatRateLimitService chatRateLimitService;
 
   @Mock private ChatLinkFilterService chatLinkFilterService;
+
+  @Mock private AnnouncementPublisher announcementPublisher;
 
   @InjectMocks private ChatMessageService chatMessageService;
 

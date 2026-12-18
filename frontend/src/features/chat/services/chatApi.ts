@@ -90,6 +90,9 @@ async function requestWithCsrf<T>(
 
 export interface ChatApiClient {
   getRooms(classId: string): Promise<ChatRoom[]>;
+  getPinned(roomId: string): Promise<ChatMessage[]>;
+  pinMessage(messageId: string): Promise<void>;
+  unpinMessage(messageId: string): Promise<void>;
   getHistory(
     roomId: string,
     before?: string | null,
@@ -143,6 +146,31 @@ export const chatApi: ChatApiClient = {
     } catch (err: unknown) {
       rethrowAuthError(err);
     }
+  },
+
+  async getPinned(roomId) {
+    try {
+      const raw = await httpClient.get<
+        Array<Parameters<typeof normalizeMessage>[0]>
+      >(`/chat/rooms/${encodeURIComponent(roomId)}/pinned`);
+      return raw.map(normalizeMessage);
+    } catch (err: unknown) {
+      rethrowAuthError(err);
+    }
+  },
+
+  async pinMessage(messageId) {
+    await requestWithCsrf(
+      "POST",
+      `/chat/messages/${encodeURIComponent(messageId)}/pin`,
+    );
+  },
+
+  async unpinMessage(messageId) {
+    await requestWithCsrf(
+      "DELETE",
+      `/chat/messages/${encodeURIComponent(messageId)}/pin`,
+    );
   },
 
   async getHistory(

@@ -33,6 +33,8 @@ export interface ChatRoom {
   readonly isLocked: boolean;
   readonly unreadCount: number;
   readonly isMuted: boolean;
+  readonly canPinAnnouncements?: boolean;
+  readonly canPostAnnouncements?: boolean;
   readonly createdAt: string;
 }
 
@@ -67,9 +69,11 @@ export interface ChatMessage {
   readonly body: string;
   readonly status?: ChatMessageStatus;
   readonly replyTo?: ChatReplyRef | null;
+  readonly replyToId?: string | null;
   readonly replyCount?: number;
   readonly attachedItem?: ChatAttachedItem | null;
   readonly pinnedAt?: string | null;
+  readonly classItemId?: string | null;
   readonly createdAt: string;
 }
 
