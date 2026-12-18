@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ProjectDocTag } from "../types/project.types";
 import { AddDocModal, DOC_TAGS } from "./AddDocModal";
+import { DeleteDocDialog } from "./DeleteDocDialog";
 import { projectDocsApi } from "./projectDocsApi";
 import type { ProjectDocSummary } from "./projectDocsApi";
 import styles from "./ProjectDocsTab.module.css";
@@ -24,6 +25,11 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProjectDocSummary | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -59,6 +65,23 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
       );
     } finally {
       setDownloading(null);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await projectDocsApi.delete(projectId, deleteTarget.id);
+      setDeleteTarget(null);
+      setRevision((n) => n + 1);
+    } catch (err: unknown) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete the document.",
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -127,16 +150,30 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
                 {doc.uploadedByUsername ? `@${doc.uploadedByUsername} · ` : ""}
                 {formatDate(doc.createdAt)}
               </p>
-              {doc.docType !== "LINK" && (
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={downloading === doc.id}
-                  onClick={() => void download(doc)}
-                >
-                  {downloading === doc.id ? "Downloading…" : "Download"}
-                </button>
-              )}
+              <div className={styles.cardActions}>
+                {doc.docType !== "LINK" && (
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={downloading === doc.id}
+                    onClick={() => void download(doc)}
+                  >
+                    {downloading === doc.id ? "Downloading…" : "Download"}
+                  </button>
+                )}
+                {doc.canDelete && (
+                  <button
+                    type="button"
+                    className={styles.deleteButton}
+                    onClick={() => {
+                      setDeleteError("");
+                      setDeleteTarget(doc);
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </div>
@@ -150,6 +187,15 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
             setTag(undefined);
             setRevision((n) => n + 1);
           }}
+        />
+      )}
+      {deleteTarget && (
+        <DeleteDocDialog
+          title={deleteTarget.title}
+          busy={deleting}
+          error={deleteError}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDelete()}
         />
       )}
     </section>

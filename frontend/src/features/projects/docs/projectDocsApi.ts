@@ -15,6 +15,7 @@ export interface ProjectDocSummary {
   readonly uploadedByUsername: string | null;
   readonly externalUrl: string | null;
   readonly createdAt: string;
+  readonly canDelete: boolean;
 }
 
 const http = new HttpClient();
@@ -37,6 +38,21 @@ async function requireSuccess(response: Response): Promise<void> {
 }
 
 export const projectDocsApi = {
+  async delete(projectId: string, docId: string): Promise<void> {
+    const response = await fetch(
+      `${apiBase}${docsPath(projectId)}/${encodeURIComponent(docId)}`,
+      {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          ...(await session.csrfHeaders()),
+        },
+      },
+    );
+    await requireSuccess(response);
+  },
+
   list(projectId: string, tag?: ProjectDocTag): Promise<ProjectDocSummary[]> {
     const query = tag ? `?tag=${encodeURIComponent(tag)}` : "";
     return http.get<ProjectDocSummary[]>(`${docsPath(projectId)}${query}`);

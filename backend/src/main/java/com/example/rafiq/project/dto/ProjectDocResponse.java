@@ -16,4 +16,5 @@ public record ProjectDocResponse(
     UUID uploadedBy,
     String uploadedByUsername,
     String externalUrl,
-    Instant createdAt) {}
+    Instant createdAt,
+    boolean canDelete) {}

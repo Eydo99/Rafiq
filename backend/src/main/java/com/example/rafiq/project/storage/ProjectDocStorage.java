@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -14,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Stores document contents on the backend's local disk. */
 @Component
 public class ProjectDocStorage {
+  private static final Logger logger = LoggerFactory.getLogger(ProjectDocStorage.class);
   private final Path directory;
 
   public ProjectDocStorage(
@@ -48,8 +51,8 @@ public class ProjectDocStorage {
   public void deleteQuietly(String relativePath) {
     try {
       Files.deleteIfExists(resolve(relativePath));
-    } catch (IOException ignored) {
-      // Best effort cleanup if saving the database record fails
+    } catch (IOException ex) {
+      logger.warn("Could not remove stored project document {}", relativePath, ex);
     }
   }
 }

@@ -92,8 +92,22 @@
   overflow-wrap: anywhere;
 }
 
-.card .secondary {
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-block-start: auto;
+}
+
+.deleteButton {
+  padding: 9px 15px;
+  border: 2px solid #9d3531;
+  border-radius: 10px;
+  background: var(--surface);
+  color: #b54740;
+  font-family: var(--font-body);
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .cardTitle {
@@ -180,24 +194,110 @@
 }
 
 .dropzone {
-  padding: 18px;
-  border: 2px dashed var(--stitch);
-  border-radius: 12px;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  text-align: center;
+  border: 2px dashed var(--color-divider);
+  border-radius: 14px;
   background: var(--color-panel);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
 }
 
-.dropzone span {
+.dropzoneActive {
+  border-color: var(--color-primary-teal);
+  background: color-mix(
+    in srgb,
+    var(--color-primary-teal) 10%,
+    var(--color-panel)
+  );
+}
+
+.uploadIcon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-block-end: 2px;
+  border-radius: 12px;
+  color: var(--color-primary-teal);
+  background: color-mix(in srgb, var(--color-primary-teal) 14%, var(--surface));
+}
+
+.uploadIcon svg {
+  width: 23px;
+  height: 23px;
+}
+
+.fileHint {
   color: var(--color-ink-muted);
   font-size: 0.85rem;
 }
 
-.dropzone input {
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chooseFile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-block-start: 4px;
+  padding: 8px 16px;
+  border: 2px solid var(--color-primary-teal);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--color-primary-teal);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chooseFile:hover {
+  background: color-mix(in srgb, var(--color-primary-teal) 12%, var(--surface));
+}
+
+.fileInput:focus-visible + .chooseFile {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: 3px;
+}
+
+.selectedFile {
   max-width: 100%;
-  font: inherit;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .actions {
   justify-content: flex-end;
+}
+
+.danger {
+  padding: 9px 15px;
+  border: 2px solid #9d3531;
+  border-radius: 10px;
+  background: #b54740;
+  color: white;
+  font-family: var(--font-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @media (max-width: 850px) {

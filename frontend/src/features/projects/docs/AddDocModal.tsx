@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import type { ProjectDocTag } from "../types/project.types";
 import { projectDocsApi } from "./projectDocsApi";
@@ -32,6 +32,8 @@ export function AddDocModal({
   const [tag, setTag] = useState<ProjectDocTag>("OTHER");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInputId = useId();
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
@@ -115,24 +117,63 @@ export function AddDocModal({
               ))}
             </select>
           </label>
-          <label
-            className={styles.dropzone}
-            onDragOver={(event) => event.preventDefault()}
+          <div
+            className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null,
+                )
+              ) {
+                setDragging(false);
+              }
+            }}
             onDrop={(event) => {
               event.preventDefault();
+              setDragging(false);
               selectFile(event.dataTransfer.files[0]);
             }}
           >
-            <strong>
-              {file ? file.name : "Drop a file here or choose a file"}
-            </strong>
-            <span>PDF, DOCX, PNG or JPG, up to 10 MB</span>
+            <span className={styles.uploadIcon} aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 16V4m-5 5 5-5 5 5" />
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+              </svg>
+            </span>
+            <strong>Drop a file here</strong>
+            <span className={styles.fileHint}>
+              PDF, DOCX, PNG or JPG · up to 10 MB
+            </span>
             <input
+              id={fileInputId}
+              className={styles.fileInput}
               type="file"
               accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={(event) => selectFile(event.target.files?.[0])}
+              onChange={(event) => {
+                selectFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
             />
-          </label>
+            <label className={styles.chooseFile} htmlFor={fileInputId}>
+              Choose file
+            </label>
+            {file && (
+              <span className={styles.selectedFile} aria-live="polite">
+                {file.name}
+              </span>
+            )}
+          </div>
           {error && (
             <p className={styles.error} role="alert">
               {error}

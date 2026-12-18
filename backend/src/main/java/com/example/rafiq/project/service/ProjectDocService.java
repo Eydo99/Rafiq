@@ -4,6 +4,7 @@ import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.project.dto.ProjectDocResponse;
 import com.example.rafiq.project.entity.ProjectDoc;
+import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectDocTag;
 import com.example.rafiq.project.enums.ProjectDocType;
 import com.example.rafiq.project.repository.ProjectDocRepository;
@@ -51,7 +52,7 @@ public class ProjectDocService {
 
   @Transactional(readOnly = true)
   public List<ProjectDocResponse> list(UUID projectId, UUID userId, ProjectDocTag tag) {
-    access.requireMember(projectId, userId);
+    var member = access.requireMember(projectId, userId);
     List<ProjectDoc> docs =
         tag == null
             ? documents.findByProjectId(projectId)
@@ -62,7 +63,8 @@ public class ProjectDocService {
         users.findAllById(uploaderIds).stream()
             .collect(Collectors.toMap(ApplicationUserEntity::getId, Function.identity()));
     return docs.stream()
-        .map(doc -> response(doc, uploaders.get(doc.getUploadedBy())))
+        .map(doc -> response(doc, uploaders.get(doc.getUploadedBy()),
+            userId.equals(doc.getUploadedBy()) || member.getRole() == ProjectMemberRole.OWNER))
         .toList();
   }
 
@@ -121,7 +123,28 @@ public class ProjectDocService {
     doc.setFileSizeBytes(file.getSize());
     doc.setUploadedBy(userId);
     ProjectDoc saved = documents.save(doc);
-    return response(saved, users.findById(userId).orElse(null));
+    return response(saved, users.findById(userId).orElse(null), true);
+  }
+
+  @Transactional
+  public void delete(UUID projectId, UUID docId, UUID userId) {
+    ProjectDoc doc =
+        documents.findByIdAndProjectId(docId, projectId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+    if (!userId.equals(doc.getUploadedBy())) {
+      access.requireOwner(projectId, userId);
+    }
+    String path = doc.getFilePath();
+    documents.delete(doc);
+    if (path != null && !path.isBlank()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              storage.deleteQuietly(path);
+            }
+          });
+    }
   }
 
   @Transactional(readOnly = true)
@@ -168,7 +191,7 @@ public class ProjectDocService {
     };
   }
 
-  private ProjectDocResponse response(ProjectDoc doc, ApplicationUserEntity uploader) {
+  private ProjectDocResponse response(ProjectDoc doc, ApplicationUserEntity uploader, boolean canDelete) {
     return new ProjectDocResponse(
         doc.getId(),
         doc.getTitle(),
@@ -180,6 +203,7 @@ public class ProjectDocService {
         doc.getUploadedBy(),
         uploader == null ? null : uploader.getUsername(),
         doc.getExternalUrl(),
-        doc.getCreatedAt());
+        doc.getCreatedAt(),
+        canDelete);
   }
 }
