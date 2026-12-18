@@ -382,6 +382,10 @@ components:
         canPostAnnouncements:
           type: boolean
           description: Whether the signed-in class leader, co-leader, or moderator can post announcements in this room
+        announcementMemberCount:
+          type: integer
+          nullable: true
+          description: Approved class member count for the announcement review sheet
         createdAt:
           type: string
           format: date-time
@@ -414,7 +418,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When supplied with announcementTitle and subjectId, publishes the class item before saving the announcement
+          description: Future deadline. Supply with announcementTitle and subjectId to publish the class item before saving the announcement.
 
     ChatMessageResponse:
       type: object

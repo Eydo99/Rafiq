@@ -35,6 +35,7 @@ export interface ChatRoom {
   readonly isMuted: boolean;
   readonly canPinAnnouncements?: boolean;
   readonly canPostAnnouncements?: boolean;
+  readonly announcementMemberCount?: number | null;
   readonly createdAt: string;
 }
 
@@ -42,6 +43,13 @@ export interface ChatReplyRef {
   readonly id: string;
   readonly authorName: string;
   readonly snippet: string;
+}
+
+export interface DeadlineAnnouncement {
+  readonly announcementTitle: string;
+  readonly subjectId: string;
+  readonly deadline: string;
+  readonly body: string;
 }
 
 export interface ChatAttachedItem {

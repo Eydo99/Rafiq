@@ -6,6 +6,7 @@ import type {
   ChatMuteRequest,
   ChatMuteResponse,
   ChatRoom,
+  DeadlineAnnouncement,
   MessagePageResponse,
 } from "../types/chat.types";
 import { normalizeMessage } from "../types/chat.types";
@@ -93,6 +94,10 @@ export interface ChatApiClient {
   getPinned(roomId: string): Promise<ChatMessage[]>;
   pinMessage(messageId: string): Promise<void>;
   unpinMessage(messageId: string): Promise<void>;
+  sendDeadlineAnnouncement(
+    roomId: string,
+    announcement: DeadlineAnnouncement,
+  ): Promise<ChatMessage>;
   getHistory(
     roomId: string,
     before?: string | null,
@@ -157,6 +162,15 @@ export const chatApi: ChatApiClient = {
     } catch (err: unknown) {
       rethrowAuthError(err);
     }
+  },
+
+  async sendDeadlineAnnouncement(roomId, announcement) {
+    const raw = await requestWithCsrf<Parameters<typeof normalizeMessage>[0]>(
+      "POST",
+      `/chat/rooms/${encodeURIComponent(roomId)}/messages`,
+      announcement,
+    );
+    return normalizeMessage(raw);
   },
 
   async pinMessage(messageId) {

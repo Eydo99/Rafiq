@@ -21,6 +21,7 @@ import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class ChatMessageServiceTest {
   @Mock private ChatLinkFilterService chatLinkFilterService;
 
   @Mock private AnnouncementPublisher announcementPublisher;
+  @Mock private Clock clock;
 
   @InjectMocks private ChatMessageService chatMessageService;
 
