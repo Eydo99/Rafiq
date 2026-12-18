@@ -66,5 +66,7 @@ test("keeps the confirmation open and shows a deletion error", async () => {
   await screen.findByRole("heading", { name: "Report" });
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   fireEvent.click(withinDialogDelete(screen.getByRole("dialog")));
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Delete failed"));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe("Delete failed"),
+  );
 });
