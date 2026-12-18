@@ -12,6 +12,7 @@ import { AuthExperience } from "./features/auth/AuthExperience";
 import "./features/auth/auth-generated.css";
 import { ChatPage } from "./features/chat";
 import { DashboardPage } from "./features/dashboard";
+import { PlannerPage } from "./features/planner";
 import { AdminPage, AdminRoute } from "./features/admin";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ProjectsPage, ProjectWorkspacePage } from "./features/projects";
@@ -58,6 +59,20 @@ function AppRoutes() {
           <Route
             path={appPaths.resources}
             element={<ResourcesRoute status={status} locale={landing.locale} />}
+          />
+          <Route
+            path={appPaths.planner}
+            element={
+              <WorkspaceGate
+                status={status}
+                locale={landing.locale}
+                title={
+                  landing.locale === "ar" ? "المخطط الذكي" : "Smart Planner"
+                }
+              >
+                <PlannerPage isAdmin={isAdmin} />
+              </WorkspaceGate>
+            }
           />
           <Route
             path={appPaths.classes}

@@ -1,0 +1,819 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useAppConfig } from "../../controllers/AppConfigContext";
+import type { CourseHealthDto } from "../../models/interfaces/dashboard.dto";
+import type {
+  DeadlinesBoardDto,
+  PlannerEventDto,
+  PlannerSettingsDto,
+} from "../../models/interfaces/planner.dto";
+import { DashboardApiService } from "../../services/DashboardApiService";
+import { PlannerApiService } from "../../services/PlannerApiService";
+import { LeaderAutomationDrawer } from "./LeaderAutomationDrawer";
+import { getPlannerStrings } from "./planner.strings";
+import {
+  addDaysLocal,
+  addMonthsLocal,
+  customMonthGridDates,
+  customWeekDates,
+  endOfDayLocal,
+  layoutDayTimedEvents,
+  localDateKey,
+  parseLocalDateKey,
+  startOfDayLocal,
+} from "./plannerLayout";
+import styles from "./PlannerPage.module.css";
+
+const defaultPlannerService = new PlannerApiService();
+const defaultDashboardService = new DashboardApiService();
+
+type CalendarViewMode = "week" | "day" | "month" | "agenda" | "deadlines";
+
+function parseViewParam(raw: string | null): CalendarViewMode {
+  if (
+    raw === "week" ||
+    raw === "day" ||
+    raw === "month" ||
+    raw === "agenda" ||
+    raw === "deadlines"
+  ) {
+    return raw;
+  }
+  return "week";
+}
+
+function formatShortTime(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+function formatDayShort(d: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+    weekday: "short",
+  }).format(d);
+}
+
+function formatFullDate(d: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(d);
+}
+
+interface Props {
+  readonly plannerService?: PlannerApiService;
+  readonly dashboardService?: DashboardApiService;
+  readonly isAdmin?: boolean;
+}
+
+export function PlannerPage({
+  plannerService = defaultPlannerService,
+  dashboardService = defaultDashboardService,
+  isAdmin = false,
+}: Props) {
+  const { locale, direction } = useAppConfig();
+  const s = getPlannerStrings(locale);
+  const location = useLocation();
+  const initialSearch = useMemo(
+    () => new URLSearchParams(location.search),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const [view, setView] = useState<CalendarViewMode>(() =>
+    parseViewParam(initialSearch.get("view")),
+  );
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const raw = initialSearch.get("date");
+    return raw ? parseLocalDateKey(raw) : startOfDayLocal(new Date());
+  });
+  const [leaderOpen, setLeaderOpen] = useState(
+    () => initialSearch.get("mode") === "manage",
+  );
+
+  const [courses, setCourses] = useState<ReadonlyArray<CourseHealthDto>>([]);
+  const [events, setEvents] = useState<ReadonlyArray<PlannerEventDto>>([]);
+  const [settings, setSettings] = useState<PlannerSettingsDto>({
+    weekStartDay: 6,
+    dayStartHour: 8,
+    dayEndHour: 22,
+    travelBufferMin: 15,
+    defaultView: "week",
+    activeProfile: "full_week",
+    profilesJson: "[]",
+  });
+  const [deadlinesBoard, setDeadlinesBoard] =
+    useState<DeadlinesBoardDto | null>(null);
+
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const [courseFilter, setCourseFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
+
+  const bumpRefresh = useCallback(() => {
+    setRefreshTick((v) => v + 1);
+  }, []);
+
+  useEffect(() => {
+    dashboardService
+      .getOverview()
+      .then((res) => setCourses(res.courses ?? []))
+      .catch(() => setCourses([]));
+  }, [dashboardService, refreshTick]);
+
+  const weekDays = useMemo(
+    () => customWeekDates(selectedDate, settings.weekStartDay),
+    [selectedDate, settings.weekStartDay],
+  );
+  const monthDays = useMemo(
+    () => customMonthGridDates(selectedDate, settings.weekStartDay),
+    [selectedDate, settings.weekStartDay],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    let rangeStart: Date;
+    let rangeEnd: Date;
+    if (view === "month") {
+      rangeStart = monthDays[0];
+      rangeEnd = endOfDayLocal(monthDays[monthDays.length - 1]);
+    } else if (view === "day") {
+      rangeStart = startOfDayLocal(selectedDate);
+      rangeEnd = endOfDayLocal(selectedDate);
+    } else if (view === "agenda") {
+      rangeStart = startOfDayLocal(selectedDate);
+      rangeEnd = endOfDayLocal(addDaysLocal(selectedDate, 21));
+    } else {
+      rangeStart = weekDays[0];
+      rangeEnd = endOfDayLocal(weekDays[6]);
+    }
+
+    setStatus("loading");
+    plannerService
+      .getCalendar({
+        from: rangeStart.toISOString(),
+        to: rangeEnd.toISOString(),
+        courseId: courseFilter || undefined,
+        types: typeFilter ? [typeFilter] : undefined,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setEvents(res.events ?? []);
+        if (res.settings) setSettings(res.settings);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    courseFilter,
+    monthDays,
+    plannerService,
+    refreshTick,
+    selectedDate,
+    typeFilter,
+    view,
+    weekDays,
+  ]);
+
+  useEffect(() => {
+    if (view === "deadlines") {
+      plannerService
+        .getDeadlines(courseFilter || undefined)
+        .then(setDeadlinesBoard)
+        .catch(() => setDeadlinesBoard(null));
+    }
+  }, [courseFilter, plannerService, refreshTick, view]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "t") setSelectedDate(startOfDayLocal(new Date()));
+      else if (key === "w") setView("week");
+      else if (key === "d") setView("day");
+      else if (key === "m") setView("month");
+      else if (key === "a") setView("agenda");
+      else if (e.key === "ArrowLeft") shiftPeriod(-1);
+      else if (e.key === "ArrowRight") shiftPeriod(1);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, view]);
+
+  function shiftPeriod(dir: -1 | 1) {
+    if (view === "month") {
+      setSelectedDate((d) => addMonthsLocal(d, dir));
+    } else if (view === "day") {
+      setSelectedDate((d) => addDaysLocal(d, dir));
+    } else {
+      setSelectedDate((d) => addDaysLocal(d, dir * 7));
+    }
+  }
+
+  const selectedEvent = useMemo(
+    () =>
+      events.find((e) => e.occurrenceKey === selectedEventKey) ??
+      (deadlinesBoard
+        ? [
+            ...deadlinesBoard.overdue,
+            ...deadlinesBoard.today,
+            ...deadlinesBoard.thisWeek,
+            ...deadlinesBoard.later,
+          ].find((e) => e.occurrenceKey === selectedEventKey)
+        : null) ??
+      null,
+    [deadlinesBoard, events, selectedEventKey],
+  );
+
+  const managedCourses = useMemo(
+    () => courses.filter((c) => c.canManage),
+    [courses],
+  );
+  const canOpenLeaderStudio = isAdmin || managedCourses.length > 0;
+
+  async function handleChangeWeekStart(day: number) {
+    const updated = await plannerService.updateSettings({ weekStartDay: day });
+    setSettings(updated);
+    bumpRefresh();
+  }
+
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, PlannerEventDto[]>();
+    for (const ev of events) {
+      const k = localDateKey(new Date(ev.startsAt));
+      const arr = map.get(k);
+      if (arr) arr.push(ev);
+      else map.set(k, [ev]);
+    }
+    return map;
+  }, [events]);
+
+  const hoursList = useMemo(() => {
+    const out: number[] = [];
+    for (let h = settings.dayStartHour; h < settings.dayEndHour; h++) {
+      out.push(h);
+    }
+    return out;
+  }, [settings.dayEndHour, settings.dayStartHour]);
+
+  const todayKey = localDateKey(new Date());
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const nowPct =
+    ((nowMinutes - settings.dayStartHour * 60) /
+      Math.max(60, (settings.dayEndHour - settings.dayStartHour) * 60)) *
+    100;
+
+  const periodLabel =
+    view === "month"
+      ? new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+          month: "long",
+          year: "numeric",
+        }).format(selectedDate)
+      : view === "day"
+        ? formatFullDate(selectedDate, locale)
+        : `${formatFullDate(weekDays[0], locale)} – ${formatFullDate(
+            weekDays[6],
+            locale,
+          )}`;
+
+  function renderTimeGrid(columns: ReadonlyArray<Date>) {
+    return (
+      <div
+        className={styles.timeGridWrap}
+        style={{ ["--cols" as string]: String(columns.length) }}
+      >
+        <div className={styles.timeGridHeader}>
+          <span />
+          {columns.map((day) => {
+            const key = localDateKey(day);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={styles.dayColHeader}
+                data-today={key === todayKey}
+                onClick={() => {
+                  setSelectedDate(day);
+                  setView("day");
+                }}
+              >
+                <span>{formatDayShort(day, locale)}</span>
+                <strong>{day.getDate()}</strong>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={styles.timeGridBody}>
+          <div className={styles.hourAxis}>
+            {hoursList.map((hr) => (
+              <div key={hr} className={styles.hourLabel}>
+                {String(hr).padStart(2, "0")}:00
+              </div>
+            ))}
+          </div>
+
+          {columns.map((day) => {
+            const key = localDateKey(day);
+            const dayEvents = eventsByDay.get(key) ?? [];
+            const positioned = layoutDayTimedEvents(
+              dayEvents,
+              settings.dayStartHour,
+              settings.dayEndHour,
+            );
+
+            return (
+              <div key={key} className={styles.dayTrack}>
+                {hoursList.map((hr) => (
+                  <div key={hr} className={styles.hourSlotCell} />
+                ))}
+
+                {key === todayKey && nowPct >= 0 && nowPct <= 100 ? (
+                  <div
+                    className={styles.nowLine}
+                    style={{ top: `${nowPct}%` }}
+                  />
+                ) : null}
+
+                {positioned.map((pos) => {
+                  const ev = pos.item;
+                  const widthPct = 100 / pos.colCount;
+                  const leftPct = pos.colIndex * widthPct;
+                  return (
+                    <button
+                      key={ev.occurrenceKey}
+                      type="button"
+                      className={styles.gridEventBlock}
+                      data-cancelled={ev.status === "cancelled"}
+                      style={{
+                        top: `${pos.topPct}%`,
+                        height: `${pos.heightPct}%`,
+                        insetInlineStart: `calc(${leftPct}% + 2px)`,
+                        width: `calc(${widthPct}% - 4px)`,
+                        backgroundColor: ev.color || "#0f766e",
+                      }}
+                      onClick={(clickEv) => {
+                        clickEv.stopPropagation();
+                        setSelectedEventKey(ev.occurrenceKey);
+                      }}
+                    >
+                      <span className={styles.eventBlockTitle}>{ev.title}</span>
+                      <span className={styles.eventBlockMeta}>
+                        {formatShortTime(ev.startsAt, locale)}
+                        {ev.location ? ` · ${ev.location}` : ""}
+                        {ev.courseName
+                          ? ` · ${ev.courseName}${
+                              ev.className ? ` (${ev.className})` : ""
+                            }`
+                          : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <main
+      className={styles.page}
+      dir={direction}
+      aria-labelledby="planner-page-title"
+    >
+      <header className={styles.topBar}>
+        <div>
+          <p className={styles.eyebrow}>{s.eyebrow}</p>
+          <h1 id="planner-page-title">{s.pageTitle}</h1>
+          <p className={styles.subtitle}>{s.subtitle}</p>
+        </div>
+        <div className={styles.topActions}>
+          <Link to="/dashboard" className={styles.secondaryBtn}>
+            {s.backToDashboard}
+          </Link>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={() => window.print()}
+          >
+            🖨 {s.printWeek}
+          </button>
+          {canOpenLeaderStudio ? (
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() => setLeaderOpen((v) => !v)}
+            >
+              {leaderOpen ? s.closeLeaderStudio : `⚙ ${s.leaderStudioBtn}`}
+            </button>
+          ) : null}
+        </div>
+      </header>
+
+      {leaderOpen && canOpenLeaderStudio ? (
+        <LeaderAutomationDrawer
+          service={plannerService}
+          managedCourses={managedCourses}
+          s={s}
+          onScheduleMutated={bumpRefresh}
+        />
+      ) : null}
+
+      <div className={styles.shell}>
+        {/* LEFT SIDEBAR */}
+        <aside className={styles.sidebar} aria-label="Planner controls">
+          <div className={styles.sideBlock}>
+            <div className={styles.miniMonthHead}>
+              <button
+                type="button"
+                className={styles.tinyBtn}
+                onClick={() => setSelectedDate((d) => addMonthsLocal(d, -1))}
+              >
+                ‹
+              </button>
+              <span>
+                {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+                  month: "short",
+                  year: "numeric",
+                }).format(selectedDate)}
+              </span>
+              <button
+                type="button"
+                className={styles.tinyBtn}
+                onClick={() => setSelectedDate((d) => addMonthsLocal(d, 1))}
+              >
+                ›
+              </button>
+            </div>
+            <div className={styles.miniMonthGrid}>
+              {monthDays.map((day) => {
+                const k = localDateKey(day);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={styles.miniDayBtn}
+                    data-outside={day.getMonth() !== selectedDate.getMonth()}
+                    data-today={k === todayKey}
+                    data-selected={k === localDateKey(selectedDate)}
+                    onClick={() => setSelectedDate(day)}
+                  >
+                    {day.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.sideBlock}>
+            <h3 className={styles.sideHeading}>{s.sidebar.filters}</h3>
+            <div className={styles.stackSm}>
+              <select
+                aria-label={s.sidebar.allCourses}
+                value={courseFilter}
+                onChange={(e) => setCourseFilter(e.target.value)}
+              >
+                <option value="">{s.sidebar.allCourses}</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={s.sidebar.allTypes}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="">{s.sidebar.allTypes}</option>
+                {Object.entries(s.eventTypes).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+
+              <label className={styles.compactLabel}>
+                <span>{s.sidebar.weekStart}</span>
+                <select
+                  value={settings.weekStartDay}
+                  onChange={(e) =>
+                    void handleChangeWeekStart(Number(e.target.value))
+                  }
+                >
+                  <option value={6}>{s.sidebar.saturday}</option>
+                  <option value={7}>{s.sidebar.sunday}</option>
+                  <option value={1}>{s.sidebar.monday}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        {/* CENTER CALENDAR STAGE */}
+        <section className={styles.mainStage} aria-label="Calendar stage">
+          <div className={styles.stageToolbar}>
+            <div className={styles.navBtns}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                aria-label={s.prev}
+                onClick={() => shiftPeriod(-1)}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setSelectedDate(startOfDayLocal(new Date()))}
+              >
+                {s.today}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                aria-label={s.next}
+                onClick={() => shiftPeriod(1)}
+              >
+                ›
+              </button>
+              <span className={styles.periodTitle}>{periodLabel}</span>
+            </div>
+
+            <div className={styles.viewTabs} role="group" aria-label="Views">
+              {(
+                ["week", "day", "month", "agenda", "deadlines"] as const
+              ).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={styles.viewTabBtn}
+                  aria-pressed={view === mode}
+                  onClick={() => setView(mode)}
+                >
+                  {s.views[mode]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {status === "loading" && events.length === 0 ? (
+            <p role="status">{s.loading}</p>
+          ) : status === "error" ? (
+            <div role="alert">
+              <p>{s.loadError}</p>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={bumpRefresh}
+              >
+                {s.retry}
+              </button>
+            </div>
+          ) : view === "week" ? (
+            renderTimeGrid(weekDays)
+          ) : view === "day" ? (
+            renderTimeGrid([selectedDate])
+          ) : view === "month" ? (
+            <div className={styles.monthGrid}>
+              {monthDays.map((day) => {
+                const key = localDateKey(day);
+                const list = eventsByDay.get(key) ?? [];
+                const heat =
+                  list.length >= 5
+                    ? "heavy"
+                    : list.length >= 3
+                      ? "busy"
+                      : "calm";
+                return (
+                  <div
+                    key={key}
+                    className={styles.monthCell}
+                    data-heat={heat}
+                  >
+                    <button
+                      type="button"
+                      className={styles.tinyBtn}
+                      onClick={() => {
+                        setSelectedDate(day);
+                        setView("day");
+                      }}
+                    >
+                      {day.getDate()}
+                    </button>
+                    {list.slice(0, 4).map((ev) => (
+                      <button
+                        key={ev.occurrenceKey}
+                        type="button"
+                        className={styles.monthChip}
+                        style={{ background: ev.color || "#0f766e" }}
+                        onClick={() => setSelectedEventKey(ev.occurrenceKey)}
+                      >
+                        {ev.title}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          ) : view === "agenda" ? (
+            <div className={styles.agendaList}>
+              {Array.from(eventsByDay.entries()).length === 0 ? (
+                <p className={styles.mutedSmall}>{s.popover.emptyHint}</p>
+              ) : (
+                Array.from(eventsByDay.entries()).map(([dayKey, dayList]) => (
+                  <div key={dayKey} className={styles.agendaDayCard}>
+                    <h4>
+                      {formatFullDate(parseLocalDateKey(dayKey), locale)}
+                    </h4>
+                    <ul className={styles.compactList}>
+                      {dayList.map((ev) => (
+                        <li key={ev.occurrenceKey}>
+                          <span>
+                            <strong>
+                              {formatShortTime(ev.startsAt, locale)}
+                            </strong>{" "}
+                            · {ev.title}
+                            {ev.courseName ? ` (${ev.courseName})` : ""}
+                          </span>
+                          <button
+                            type="button"
+                            className={styles.tinyBtn}
+                            onClick={() =>
+                              setSelectedEventKey(ev.occurrenceKey)
+                            }
+                          >
+                            Inspect
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <div className={styles.deadlinesBoard}>
+              {(
+                [
+                  ["overdue", s.deadlines.overdue, deadlinesBoard?.overdue],
+                  ["today", s.deadlines.today, deadlinesBoard?.today],
+                  ["thisWeek", s.deadlines.thisWeek, deadlinesBoard?.thisWeek],
+                  ["later", s.deadlines.later, deadlinesBoard?.later],
+                ] as const
+              ).map(([colKey, colTitle, items]) => (
+                <div key={colKey} className={styles.deadlineCol}>
+                  <h4>
+                    {colTitle} ({items?.length ?? 0})
+                  </h4>
+                  {!items || items.length === 0 ? (
+                    <small className={styles.mutedSmall}>
+                      {s.deadlines.empty}
+                    </small>
+                  ) : (
+                    items.map((ev) => (
+                      <button
+                        key={ev.occurrenceKey}
+                        type="button"
+                        className={styles.deadlineCard}
+                        onClick={() => setSelectedEventKey(ev.occurrenceKey)}
+                      >
+                        <strong>{ev.title}</strong>
+                        <div className={styles.mutedSmall}>
+                          {ev.courseName ?? ev.type} ·{" "}
+                          {new Date(ev.startsAt).toLocaleDateString()}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT INSPECTOR */}
+        <aside className={styles.inspector} aria-label={s.popover.heading}>
+          <div className={styles.inspectorHead}>
+            <h3>{s.popover.heading}</h3>
+            {selectedEvent && (
+              <button
+                type="button"
+                className={styles.tinyBtn}
+                onClick={() => setSelectedEventKey(null)}
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          {selectedEvent ? (
+            <div>
+              <div className={styles.badgeRow}>
+                <span className={styles.pill}>
+                  {s.eventTypes[selectedEvent.type] ?? selectedEvent.type}
+                </span>
+                {selectedEvent.status === "cancelled" ? (
+                  <span className={styles.clashPill}>
+                    {s.popover.cancelledBadge}
+                  </span>
+                ) : null}
+                {selectedEvent.exceptionAction === "move" ? (
+                  <span className={styles.pill}>{s.popover.movedBadge}</span>
+                ) : null}
+              </div>
+
+              <h4 style={{ margin: "0.2rem 0 0.4rem" }}>
+                {selectedEvent.title}
+              </h4>
+              <div className={styles.stackSm}>
+                <span className={styles.mutedSmall}>
+                  🕒 {new Date(selectedEvent.startsAt).toLocaleString()}
+                  {selectedEvent.endsAt
+                    ? ` – ${formatShortTime(selectedEvent.endsAt, locale)}`
+                    : ""}
+                </span>
+                {selectedEvent.courseName ? (
+                  <span className={styles.mutedSmall}>
+                    🎓 {selectedEvent.courseName}
+                    {selectedEvent.courseCode
+                      ? ` (${selectedEvent.courseCode})`
+                      : ""}
+                    {selectedEvent.className
+                      ? ` · ${selectedEvent.className}`
+                      : ""}
+                  </span>
+                ) : null}
+                {selectedEvent.location ? (
+                  <span className={styles.mutedSmall}>
+                    📍 {selectedEvent.location}
+                  </span>
+                ) : null}
+                {selectedEvent.instructor ? (
+                  <span className={styles.mutedSmall}>
+                    👤 {selectedEvent.instructor}
+                  </span>
+                ) : null}
+                {selectedEvent.exceptionReason ? (
+                  <span className={styles.mutedSmall}>
+                    ℹ {selectedEvent.exceptionReason}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className={styles.inlineRow} style={{ marginTop: "0.6rem" }}>
+                {selectedEvent.href ? (
+                  <Link to={selectedEvent.href} className={styles.secondaryBtn}>
+                    {selectedEvent.resourceId
+                      ? s.popover.openMaterial
+                      : s.popover.openClass}
+                  </Link>
+                ) : null}
+                {selectedEvent.onlineUrl ? (
+                  <a
+                    href={selectedEvent.onlineUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.secondaryBtn}
+                  >
+                    Join online
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <p className={styles.mutedSmall}>{s.popover.emptyHint}</p>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
