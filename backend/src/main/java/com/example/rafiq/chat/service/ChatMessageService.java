@@ -12,6 +12,7 @@ import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.port.portModels.DeadlineAnnouncementRequest;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ public class ChatMessageService {
   private final ChatRateLimitService chatRateLimitService;
   private final ChatLinkFilterService chatLinkFilterService;
   private final AnnouncementPublisher announcementPublisher;
+  private final Clock clock;
 
   public ChatMessageService(
       ChatMessageRepository chatMessageRepository,
@@ -41,7 +43,8 @@ public class ChatMessageService {
       ChatMuteService chatMuteService,
       ChatRateLimitService chatRateLimitService,
       ChatLinkFilterService chatLinkFilterService,
-      AnnouncementPublisher announcementPublisher) {
+      AnnouncementPublisher announcementPublisher,
+      Clock clock) {
     this.chatMessageRepository = chatMessageRepository;
     this.chatRoomRepository = chatRoomRepository;
     this.classMembershipChecker = classMembershipChecker;
@@ -50,6 +53,7 @@ public class ChatMessageService {
     this.chatRateLimitService = chatRateLimitService;
     this.chatLinkFilterService = chatLinkFilterService;
     this.announcementPublisher = announcementPublisher;
+    this.clock = clock;
   }
 
   @Transactional
@@ -147,6 +151,10 @@ public class ChatMessageService {
         || details.deadline() == null) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "An announcement title, subject and deadline are required");
+    }
+    if (!details.deadline().isAfter(clock.instant())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "The deadline must be in the future");
     }
     if (!classMembershipChecker.getSubjectIds(classId).contains(details.subjectId())) {
       throw new ResponseStatusException(

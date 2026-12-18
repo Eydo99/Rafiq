@@ -93,6 +93,11 @@ public class ChatRoomService {
     List<ChatRoomEntity> rooms = listRooms(classId);
     UUID userId = currentUserProvider.getCurrentUserId();
     ClassRole role = classMembershipChecker.getRole(classId, userId).orElse(ClassRole.MEMBER);
+    Integer announcementMemberCount =
+        role.canManageAnnouncements()
+            ? Math.toIntExact(
+                classMembershipChecker.getMemberIds(classId).stream().distinct().count())
+            : null;
     Map<UUID, ChatRoomUnreadCountProjection> roomReadStates =
         chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId).stream()
             .collect(Collectors.toMap(ChatRoomUnreadCountProjection::getRoomId, state -> state));
@@ -106,7 +111,12 @@ public class ChatRoomService {
               boolean canManageAnnouncements =
                   room.getRoomType() == ChatRoomType.ANNOUNCEMENTS && role.canManageAnnouncements();
               return new ChatRoomWithUnreadCount(
-                  room, unreadCount, muted, canManageAnnouncements, canManageAnnouncements);
+                  room,
+                  unreadCount,
+                  muted,
+                  canManageAnnouncements,
+                  canManageAnnouncements,
+                  canManageAnnouncements ? announcementMemberCount : null);
             })
         .toList();
   }

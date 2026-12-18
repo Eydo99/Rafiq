@@ -13,25 +13,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/classes/{classId}/chat/rooms")
 public class ChatRoomController {
 
-  private final ChatRoomService chatRoomService;
+    private final ChatRoomService chatRoomService;
 
-  public ChatRoomController(ChatRoomService chatRoomService) {
-    this.chatRoomService = chatRoomService;
-  }
+    public ChatRoomController(ChatRoomService chatRoomService) {
+        this.chatRoomService = chatRoomService;
+    }
 
-  @GetMapping
-  public List<ChatRoomResponse> listRooms(@PathVariable UUID classId) {
-    ClassRole currentUserRole = chatRoomService.getCurrentUserRole(classId);
-    return chatRoomService.listRoomsWithUnreadCounts(classId).stream()
-        .map(
-            room ->
-                ChatRoomResponse.from(
-                    room.room(),
-                    room.unreadCount(),
-                    room.muted(),
-                    room.canPinAnnouncements(),
-                    room.canPostAnnouncements(),
-                    currentUserRole))
-        .toList();
-  }
+    @GetMapping
+    public List<ChatRoomResponse> listRooms(@PathVariable UUID classId) {
+        ClassRole currentUserRole = chatRoomService.getCurrentUserRole(classId);
+        return chatRoomService.listRoomsWithUnreadCounts(classId).stream()
+                .map(
+                        room ->
+                                ChatRoomResponse.from(
+                                        room.room(),
+                                        room.unreadCount(),
+                                        room.muted(),
+                                        room.canPinAnnouncements(),
+                                        room.canPostAnnouncements(),
+                                        currentUserRole,
+                                        room.announcementMemberCount()))
+                .toList();
+    }
 }

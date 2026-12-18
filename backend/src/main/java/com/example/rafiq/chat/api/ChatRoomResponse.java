@@ -8,51 +8,89 @@ import java.util.UUID;
 
 /** API representation of a class chat room. */
 public record ChatRoomResponse(
-    UUID id,
-    UUID classId,
-    UUID subjectId,
-    ChatRoomType roomType,
-    boolean isLocked,
-    int unreadCount,
-    boolean isMuted,
-    boolean canPinAnnouncements,
-    boolean canPostAnnouncements,
-    ClassRole currentUserRole,
-    Instant createdAt) {
+        UUID id,
+        UUID classId,
+        UUID subjectId,
+        ChatRoomType roomType,
+        boolean isLocked,
+        int unreadCount,
+        boolean isMuted,
+        boolean canPinAnnouncements,
+        boolean canPostAnnouncements,
+        ClassRole currentUserRole,
+        Integer announcementMemberCount,
+        Instant createdAt) {
 
-  public static ChatRoomResponse from(
-      ChatRoomEntity room,
-      int unreadCount,
-      boolean muted,
-      boolean canPinAnnouncements,
-      boolean canPostAnnouncements) {
-    return from(
-        room,
-        unreadCount,
-        muted,
-        canPinAnnouncements,
-        canPostAnnouncements,
-        ClassRole.MEMBER);
-  }
+    public static ChatRoomResponse from(
+            ChatRoomEntity room,
+            int unreadCount,
+            boolean muted,
+            boolean canPinAnnouncements,
+            boolean canPostAnnouncements) {
+        return from(
+                room,
+                unreadCount,
+                muted,
+                canPinAnnouncements,
+                canPostAnnouncements,
+                ClassRole.MEMBER,
+                null);
+    }
 
-  public static ChatRoomResponse from(
-      ChatRoomEntity room,
-      int unreadCount,
-      boolean muted,
-      boolean canPinAnnouncements,
-      boolean canPostAnnouncements,
-      ClassRole currentUserRole) {
-    return new ChatRoomResponse(
-        room.getId(),
-        room.getClassId(),
-        room.getSubjectId(),
-        room.getRoomType(),
-        room.isLocked(),
-        unreadCount,
-        muted,
-        canPinAnnouncements,
-        canPostAnnouncements,
-        currentUserRole != null ? currentUserRole : ClassRole.MEMBER,
-        room.getCreatedAt());
-  }
+    public static ChatRoomResponse from(
+            ChatRoomEntity room,
+            int unreadCount,
+            boolean muted,
+            boolean canPinAnnouncements,
+            boolean canPostAnnouncements,
+            ClassRole currentUserRole) {
+        return from(
+                room,
+                unreadCount,
+                muted,
+                canPinAnnouncements,
+                canPostAnnouncements,
+                currentUserRole,
+                null);
+    }
+
+    public static ChatRoomResponse from(
+            ChatRoomEntity room,
+            int unreadCount,
+            boolean muted,
+            boolean canPinAnnouncements,
+            boolean canPostAnnouncements,
+            Integer announcementMemberCount) {
+        return from(
+                room,
+                unreadCount,
+                muted,
+                canPinAnnouncements,
+                canPostAnnouncements,
+                ClassRole.MEMBER,
+                announcementMemberCount);
+    }
+
+    public static ChatRoomResponse from(
+            ChatRoomEntity room,
+            int unreadCount,
+            boolean muted,
+            boolean canPinAnnouncements,
+            boolean canPostAnnouncements,
+            ClassRole currentUserRole,
+            Integer announcementMemberCount) {
+        return new ChatRoomResponse(
+                room.getId(),
+                room.getClassId(),
+                room.getSubjectId(),
+                room.getRoomType(),
+                room.isLocked(),
+                unreadCount,
+                muted,
+                canPinAnnouncements,
+                canPostAnnouncements,
+                currentUserRole != null ? currentUserRole : ClassRole.MEMBER,
+                announcementMemberCount,
+                room.getCreatedAt());
+    }
 }

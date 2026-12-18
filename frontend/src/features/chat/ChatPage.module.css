@@ -44,6 +44,28 @@
   color: var(--muted);
 }
 
+.deadlineAction {
+  padding: 0 14px 10px;
+  text-align: end;
+}
+
+.deadlineAction > button {
+  padding: 5px 8px;
+  border: 1px solid var(--stitch);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.deadlineAction > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .stateCard {
   display: flex;
   flex-direction: column;

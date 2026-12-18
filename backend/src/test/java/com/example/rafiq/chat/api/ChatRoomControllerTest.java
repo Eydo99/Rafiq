@@ -39,7 +39,7 @@ class ChatRoomControllerTest {
     when(room.getRoomType()).thenReturn(ChatRoomType.GENERAL);
     when(room.isLocked()).thenReturn(false);
     when(chatRoomService.listRoomsWithUnreadCounts(classId))
-        .thenReturn(List.of(new ChatRoomWithUnreadCount(room, 0, false, false, false)));
+        .thenReturn(List.of(new ChatRoomWithUnreadCount(room, 0, false, false, false, null)));
 
     mockMvc
         .perform(get("/api/v1/classes/{classId}/chat/rooms", classId))

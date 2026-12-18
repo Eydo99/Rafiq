@@ -309,12 +309,33 @@ class ChatAnnouncementPermissionsIntegrationTest {
     verifyNoInteractions(broadcaster);
   }
 
+  @Test
+  void pastDeadlineIsRejectedBeforePublishingOrBroadcasting() throws Exception {
+    actAs(ClassRole.LEADER);
+    UUID subject = UUID.randomUUID();
+    when(membership.getSubjectIds(classId)).thenReturn(List.of(subject));
+    long messageCount = messages.count();
+
+    mvc.perform(
+            post(MESSAGES, roomId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(deadlineRequest(subject, "2000-01-01T12:00:00Z")))
+        .andExpect(status().isBadRequest());
+
+    assertEquals(messageCount, messages.count());
+    verifyNoInteractions(publisher, broadcaster);
+  }
+
   private String deadlineRequest(UUID subjectId) {
+    return deadlineRequest(subjectId, "2099-01-20T12:00:00Z");
+  }
+
+  private String deadlineRequest(UUID subjectId, String deadline) {
     return """
     {"body":"Register this week","announcementTitle":"Exam registration",
-     "subjectId":"%s","deadline":"2099-01-20T12:00:00Z"}
+     "subjectId":"%s","deadline":"%s"}
     """
-        .formatted(subjectId);
+        .formatted(subjectId, deadline);
   }
 
   private UUID actAs(ClassRole role) {
