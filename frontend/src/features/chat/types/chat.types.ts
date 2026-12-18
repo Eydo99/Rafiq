@@ -63,6 +63,7 @@ export interface ChatMessage {
   readonly id: string;
   readonly roomId: string;
   readonly senderId: string;
+  readonly senderUsername?: string;
   readonly senderName?: string;
   readonly senderRole?: ChatRole | null;
   readonly kind?: ChatMessageKind;
@@ -142,6 +143,7 @@ export function normalizeMessage(raw: RawMessage): ChatMessage & {
   return {
     ...raw,
     senderId: raw.senderId ?? raw.userId ?? "",
+    senderUsername: raw.senderUsername ?? raw.senderName,
     body: raw.body ?? "",
   };
 }

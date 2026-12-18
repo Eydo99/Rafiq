@@ -125,7 +125,8 @@ export function MessageBubble({
     );
   }
 
-  const displayName = message.senderName ?? message.senderId.slice(0, 8);
+  const displayName =
+    message.senderUsername || message.senderName || "Unknown User";
   const role = message.senderRole ?? null;
 
   const formattedTime = new Date(message.createdAt).toLocaleTimeString(

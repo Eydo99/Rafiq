@@ -1,5 +1,7 @@
 package com.example.rafiq.chat.websocket;
 
+import com.example.rafiq.auth.persistence.entity.ApplicationUserEntity;
+import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.chat.dto.WsClassSummaryEvent;
 import com.example.rafiq.chat.dto.WsErrorEvent;
 import com.example.rafiq.chat.dto.WsMessagePayload;
@@ -22,6 +24,7 @@ public class ChatBroadcaster {
   private static final int PREVIEW_MAX_LENGTH = 80;
 
   private final SimpMessagingTemplate messagingTemplate;
+  private final ApplicationUserRepository applicationUserRepository;
 
   @TransactionalEventListener
   public void broadcastPinsChanged(RoomPinsChanged event) {
@@ -40,7 +43,12 @@ public class ChatBroadcaster {
    */
   public void broadcastMessageCreated(
       UUID classId, ChatMessageEntity saved, String clientMessageId) {
-    WsMessagePayload payload = WsMessagePayload.from(saved, clientMessageId);
+    String senderUsername =
+        applicationUserRepository
+            .findById(saved.getUserId())
+            .map(ApplicationUserEntity::getUsername)
+            .orElse("Unknown User");
+    WsMessagePayload payload = WsMessagePayload.from(saved, clientMessageId, senderUsername);
 
     WsRoomEvent roomEvent =
         WsRoomEvent.builder()
