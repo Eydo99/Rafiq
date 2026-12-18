@@ -1,0 +1,38 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 2px solid var(--stitch);
+  border-radius: 10px;
+  background: var(--color-panel);
+  color: var(--color-ink-primary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  box-shadow: 2px 2px 0 var(--stitch);
+}
+
+.toggle:hover {
+  border-color: var(--color-primary-teal);
+  color: var(--color-primary-teal);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: 2px;
+}
+
+.icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle {
+    transition: none;
+  }
+}

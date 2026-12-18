@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
+import { AdminApiService } from "./services/AdminApiService";
 import { AuthSessionService } from "./services/AuthSessionService";
 import { DashboardApiService } from "./services/DashboardApiService";
 import { ApiNetworkError } from "./services/HttpClient";
@@ -152,6 +153,51 @@ it("navigates through pages and resource tabs without remounting the shared navb
   ).toBeVisible();
   expect(window.location.pathname).toBe("/");
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBe(nav);
+});
+
+it("lets an admin switch between the admin console and the student dashboard", async () => {
+  jest.spyOn(AuthSessionService.prototype, "getSession").mockResolvedValue({
+    userId: "admin-1",
+    username: "sara",
+    roleCodes: ["ADMIN", "STUDENT"],
+  });
+  jest.spyOn(AdminApiService.prototype, "getOverview").mockResolvedValue({
+    metrics: {
+      totalUsers: 0,
+      adminCount: 0,
+      mfaEnabledUsers: 0,
+      totalCourses: 0,
+      activeCourses: 0,
+      pendingEnrollmentRequests: 0,
+      totalResources: 0,
+      unreleasedResources: 0,
+      cachedPdfCount: 0,
+      cachedPdfBytes: 0,
+      openChatReports: 0,
+      activeChatMutes: 0,
+      lockedChatRooms: 0,
+      studyMinutesLast7Days: 0,
+    },
+    recentAuditLogs: [],
+  });
+  window.history.replaceState(null, "", "/admin");
+  await renderApp();
+
+  expect(
+    await screen.findByRole("heading", { name: "Admin console" }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: "Student dashboard" }));
+
+  expect(
+    await screen.findByRole("heading", { name: "Dashboard" }),
+  ).toBeVisible();
+  expect(window.location.pathname).toBe("/dashboard");
+  fireEvent.click(screen.getByRole("link", { name: "Admin dashboard" }));
+
+  expect(
+    await screen.findByRole("heading", { name: "Admin console" }),
+  ).toBeVisible();
+  expect(window.location.pathname).toBe("/admin");
 });
 
 it("refreshes the navbar after sign-in and returns to the requested workspace route", async () => {

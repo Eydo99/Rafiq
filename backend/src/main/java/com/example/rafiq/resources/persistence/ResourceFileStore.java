@@ -63,4 +63,11 @@ public class ResourceFileStore {
         .param("size", sizeBytes)
         .update();
   }
+
+  public boolean deleteCache(UUID resourceId) {
+    return jdbc.sql("delete from resource_file_cache where resource_id = :resource")
+            .param("resource", resourceId)
+            .update()
+        > 0;
+  }
 }

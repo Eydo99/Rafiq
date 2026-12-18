@@ -2,6 +2,7 @@ export const appPaths = {
   home: "/",
   resources: "/resources",
   dashboard: "/dashboard",
+  admin: "/admin",
   chat: "/chat",
   classes: "/classes",
   communities: "/communities",
@@ -31,6 +32,7 @@ export function isWorkspaceHref(value: unknown): value is string {
   const [path] = value.split(/[?#]/, 1);
   return (
     path === appPaths.resources ||
+    path === appPaths.admin ||
     path.startsWith(`${appPaths.classes}/`) ||
     workspacePages.some((page) => page.path === path)
   );
