@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Properties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
@@ -17,8 +19,11 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 public final class GmailApiSignupMailTransport {
+
+  private static final Logger log = LoggerFactory.getLogger(GmailApiSignupMailTransport.class);
 
   private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
   private static final String SEND_URL =
@@ -38,17 +43,27 @@ public final class GmailApiSignupMailTransport {
   }
 
   public void send(SimpleMailMessage message) {
+    String raw;
     try {
-      String raw = encodeMessage(message);
+      raw = encodeMessage(message);
+    } catch (MessagingException | IOException exception) {
+      log.warn(
+          "Gmail signup email could not be encoded ({})", exception.getClass().getSimpleName());
+      throw new MailSendException("Could not encode signup email for Gmail");
+    }
+
+    String token = accessToken();
+    try {
       client
           .post()
           .uri(SEND_URL)
-          .headers(headers -> headers.setBearerAuth(accessToken()))
+          .headers(headers -> headers.setBearerAuth(token))
           .contentType(MediaType.APPLICATION_JSON)
           .body(Map.of("raw", raw))
           .retrieve()
           .toBodilessEntity();
-    } catch (MessagingException | IOException | RestClientException exception) {
+    } catch (RestClientException exception) {
+      logFailure("message send", exception);
       throw new MailSendException("Could not send signup email through the Gmail API");
     }
   }
@@ -60,20 +75,34 @@ public final class GmailApiSignupMailTransport {
     form.add("client_secret", clientSecret);
     form.add("refresh_token", refreshToken);
 
-    var response =
-        client
-            .post()
-            .uri(TOKEN_URL)
-            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-            .body(form)
-            .retrieve()
-            .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-    if (response != null
-        && response.get("access_token") instanceof String token
-        && !token.isBlank()) {
-      return token;
+    try {
+      var response =
+          client
+              .post()
+              .uri(TOKEN_URL)
+              .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+              .body(form)
+              .retrieve()
+              .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+      if (response != null
+          && response.get("access_token") instanceof String token
+          && !token.isBlank()) {
+        return token;
+      }
+    } catch (RestClientException exception) {
+      logFailure("token refresh", exception);
+      throw new MailSendException("Could not refresh Gmail signup email authorization");
     }
+    log.warn("Gmail signup email token refresh returned no access token");
     throw new MailSendException("Google did not return an access token for signup email");
+  }
+
+  private static void logFailure(String stage, RestClientException exception) {
+    if (exception instanceof RestClientResponseException response) {
+      log.warn("Gmail signup email {} failed (HTTP {})", stage, response.getStatusCode().value());
+      return;
+    }
+    log.warn("Gmail signup email {} failed ({})", stage, exception.getClass().getSimpleName());
   }
 
   private static String encodeMessage(SimpleMailMessage message)
