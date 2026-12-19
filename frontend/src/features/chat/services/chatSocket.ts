@@ -254,7 +254,7 @@ export class ChatSocketClient {
 
     const delay =
       BACKOFF_STEPS_MS[
-      Math.min(this.reconnectAttempt - 1, BACKOFF_STEPS_MS.length - 1)
+        Math.min(this.reconnectAttempt - 1, BACKOFF_STEPS_MS.length - 1)
       ];
 
     this.clearReconnectTimer();

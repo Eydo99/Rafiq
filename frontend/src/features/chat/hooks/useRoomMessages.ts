@@ -226,9 +226,9 @@ export function useRoomMessages({
       const sent = isOffline
         ? false
         : sendViaSocket(roomId, {
-          clientMessageId,
-          body,
-        });
+            clientMessageId,
+            body,
+          });
 
       const optimistic: LocalMessage = {
         id: `optimistic:${clientMessageId}`,
@@ -262,22 +262,22 @@ export function useRoomMessages({
       const sent = isOffline
         ? false
         : sendViaSocket(roomId, {
-          clientMessageId,
-          body: existing.body,
-        });
+            clientMessageId,
+            body: existing.body,
+          });
 
       setMessages((prev) =>
         prev.map((m) =>
           m.clientMessageId === clientMessageId
             ? {
-              ...m,
-              localState: sent ? "sending" : "failed",
-              failReason: sent
-                ? undefined
-                : isOffline
-                  ? "errOffline"
-                  : "errGeneric",
-            }
+                ...m,
+                localState: sent ? "sending" : "failed",
+                failReason: sent
+                  ? undefined
+                  : isOffline
+                    ? "errOffline"
+                    : "errGeneric",
+              }
             : m,
         ),
       );
@@ -311,12 +311,12 @@ export function useRoomMessages({
         prev.map((m) =>
           m.id === messageId
             ? {
-              ...m,
-              status: "VISIBLE",
-              deleted: false,
-              body: restoredMessage?.body ?? savedBody ?? m.body,
-              attachedItem: restoredMessage?.attachedItem ?? m.attachedItem,
-            }
+                ...m,
+                status: "VISIBLE",
+                deleted: false,
+                body: restoredMessage?.body ?? savedBody ?? m.body,
+                attachedItem: restoredMessage?.attachedItem ?? m.attachedItem,
+              }
             : m,
         ),
       );
@@ -441,10 +441,10 @@ export function useRoomMessages({
       prev.map((m) =>
         m.clientMessageId === event.clientMessageId
           ? {
-            ...m,
-            localState: "failed",
-            failReason: reasonKey,
-          }
+              ...m,
+              localState: "failed",
+              failReason: reasonKey,
+            }
           : m,
       ),
     );
