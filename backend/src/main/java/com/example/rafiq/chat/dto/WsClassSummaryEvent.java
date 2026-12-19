@@ -12,6 +12,8 @@ public class WsClassSummaryEvent {
     UUID roomId;
     UUID messageId;
     UUID senderId;
+    String senderUsername;
     String preview;
+    boolean hasAttachment;
     Instant createdAt;
 }

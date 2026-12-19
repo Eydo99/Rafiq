@@ -1,11 +1,11 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  min-height: 60px;
-  padding-block: 10px;
-  padding-inline: 12px;
+  min-height: 58px;
+  padding-block: 9px;
+  padding-inline: 10px;
   border-radius: 12px;
   border: 2px solid transparent;
   background: transparent;
@@ -42,9 +42,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   border: 2px solid var(--stitch);
   background: var(--bg);
   color: var(--text);
@@ -58,20 +58,37 @@
 .content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bottomRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 
 .nameRow {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
+  flex: 1;
 }
 
 .name {
-  font-size: 0.9375rem;
+  font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.35;
   color: var(--text);
@@ -90,26 +107,55 @@
 }
 
 .preview {
-  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.8rem;
   line-height: 1.35;
   color: var(--muted);
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.previewSender {
+  font-weight: 500;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
-.meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
+.previewText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.deletedText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: italic;
+}
+
+.deletedIcon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.badgeWrap {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 
 .time {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   color: var(--muted);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .unreadBadge {

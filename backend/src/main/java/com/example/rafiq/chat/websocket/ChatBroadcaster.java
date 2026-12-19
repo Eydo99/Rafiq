@@ -76,7 +76,9 @@ public class ChatBroadcaster {
             .roomId(saved.getRoomId())
             .messageId(saved.getId())
             .senderId(saved.getUserId())
+            .senderUsername(senderUsername)
             .preview(buildPreview(saved.getBody()))
+            .hasAttachment(saved.getAttachedItemId() != null)
             .createdAt(saved.getCreatedAt())
             .build();
 

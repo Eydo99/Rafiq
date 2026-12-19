@@ -4,6 +4,7 @@ import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
 
   List<ChatMessageEntity> findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
       UUID roomId, ChatMessageStatus status, Pageable pageable);
+
+  List<ChatMessageEntity> findByRoomIdOrderByCreatedAtDescIdDesc(UUID roomId, Pageable pageable);
 
   // SELECT *
   // FROM chat_messages
@@ -50,6 +53,21 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       @Param("messageId") UUID messageId,
       Pageable pageable);
 
+  @Query(
+      """
+      select message
+      from ChatMessageEntity message
+      where message.roomId = :roomId
+        and (message.createdAt < :createdAt
+             or (message.createdAt = :createdAt and message.id < :messageId))
+      order by message.createdAt desc, message.id desc
+      """)
+  List<ChatMessageEntity> findEarlierMessagesByRoomId(
+      @Param("roomId") UUID roomId,
+      @Param("createdAt") Instant createdAt,
+      @Param("messageId") UUID messageId,
+      Pageable pageable);
+
   Optional<ChatMessageEntity> findByIdAndRoomId(UUID id, UUID roomId);
 
   Optional<ChatMessageEntity> findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
@@ -65,6 +83,20 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       ORDER BY m.createdAt ASC, m.id ASC
       """)
   List<ChatMessageEntity> findVisibleMessagesAfter(
+      @Param("roomId") UUID roomId,
+      @Param("afterCreatedAt") Instant afterCreatedAt,
+      @Param("afterId") UUID afterId,
+      Pageable pageable);
+
+  @Query(
+      """
+      SELECT m FROM ChatMessageEntity m
+      WHERE m.roomId = :roomId
+        AND (m.createdAt > :afterCreatedAt
+             OR (m.createdAt = :afterCreatedAt AND m.id > :afterId))
+      ORDER BY m.createdAt ASC, m.id ASC
+      """)
+  List<ChatMessageEntity> findMessagesAfterByRoomId(
       @Param("roomId") UUID roomId,
       @Param("afterCreatedAt") Instant afterCreatedAt,
       @Param("afterId") UUID afterId,
@@ -101,4 +133,25 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       nativeQuery = true)
   List<ChatRoomUnreadCountProjection> findUnreadCountsByClassIdAndUserId(
       @Param("classId") UUID classId, @Param("userId") UUID userId);
+
+  @Query(
+      value =
+          """
+          SELECT DISTINCT ON (m.room_id)
+                 m.room_id AS "roomId",
+                 m.id AS "messageId",
+                 m.body AS "content",
+                 m.user_id AS "senderId",
+                 COALESCE(u.username, 'Unknown User') AS "senderUsername",
+                 m.created_at AS "createdAt",
+                 (m.status <> 'VISIBLE' OR m.deleted_at IS NOT NULL) AS "deleted",
+                 (m.attached_item_id IS NOT NULL) AS "hasAttachment"
+          FROM chat_messages m
+          LEFT JOIN app_user u ON u.id = m.user_id
+          WHERE m.room_id IN (:roomIds)
+          ORDER BY m.room_id, m.created_at DESC, m.id DESC
+          """,
+      nativeQuery = true)
+  List<ChatRoomLastMessageProjection> findLatestMessagesByRoomIds(
+      @Param("roomIds") Collection<UUID> roomIds);
 }

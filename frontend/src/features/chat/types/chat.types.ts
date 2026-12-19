@@ -25,6 +25,16 @@ export interface SendErrorBanner {
   readonly persistent: boolean;
 }
 
+export interface ChatRoomLastMessage {
+  readonly id: string;
+  readonly content: string | null;
+  readonly senderId: string;
+  readonly senderUsername: string;
+  readonly createdAt: string;
+  readonly deleted: boolean;
+  readonly hasAttachment?: boolean;
+}
+
 export interface ChatRoom {
   readonly id: string;
   readonly classId: string;
@@ -38,6 +48,7 @@ export interface ChatRoom {
   readonly currentUserRole?: ChatRole | "MEMBER";
   readonly announcementMemberCount?: number | null;
   readonly createdAt: string;
+  readonly lastMessage?: ChatRoomLastMessage | null;
 }
 
 export interface ChatReplyRef {
@@ -78,6 +89,7 @@ export interface ChatMessage {
   readonly kind?: ChatMessageKind;
   readonly body: string;
   readonly status?: ChatMessageStatus;
+  readonly deleted?: boolean;
   readonly replyTo?: ChatReplyRef | null;
   readonly replyToId?: string | null;
   readonly replyCount?: number;
@@ -116,13 +128,19 @@ export interface WsRoomEvent {
   readonly payload?: ChatMessage & { clientMessageId?: string };
   readonly messageId?: string;
   readonly status?: ChatMessageStatus;
+  readonly deleted?: boolean;
+  readonly body?: string;
+  readonly content?: string | null;
+  readonly hasAttachment?: boolean;
 }
 
 export interface WsClassSummaryEvent {
   readonly roomId: string;
   readonly messageId: string;
   readonly senderId: string;
+  readonly senderUsername?: string;
   readonly preview: string;
+  readonly hasAttachment?: boolean;
   readonly createdAt: string;
 }
 
@@ -149,10 +167,17 @@ type RawMessage = Partial<ChatMessage> & {
 export function normalizeMessage(raw: RawMessage): ChatMessage & {
   clientMessageId?: string;
 } {
+  const isDeleted = Boolean(
+    raw.deleted ||
+    raw.status === "DELETED_BY_AUTHOR" ||
+    raw.status === "REMOVED_BY_MODERATOR",
+  );
   return {
     ...raw,
     senderId: raw.senderId ?? raw.userId ?? "",
     senderUsername: raw.senderUsername ?? raw.senderName,
-    body: raw.body ?? "",
+    body: isDeleted ? "" : (raw.body ?? ""),
+    deleted: isDeleted,
+    attachedItem: isDeleted ? null : raw.attachedItem,
   };
 }

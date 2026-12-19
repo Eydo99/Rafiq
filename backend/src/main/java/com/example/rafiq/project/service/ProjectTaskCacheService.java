@@ -37,7 +37,7 @@ public class ProjectTaskCacheService {
         this.applicationUserRepository = applicationUserRepository;
     }
 
-    @Cacheable(value = "projectTasks", key = "#projectId")
+    @Cacheable(value = "projectTasks", key = "#projectId", sync = true)
     @Transactional(readOnly = true)
     public List<ProjectTaskResponse> getAllTasksForProject(UUID projectId) {
         List<ProjectTask> tasks = projectTaskRepository.findByProjectId(projectId);
@@ -82,7 +82,7 @@ public class ProjectTaskCacheService {
                 .toList();
     }
 
-    @Cacheable(value = "projectAssignees", key = "#projectId")
+    @Cacheable(value = "projectAssignees", key = "#projectId", sync = true)
     @Transactional(readOnly = true)
     public List<ProjectAssigneeDto> getAcceptedAssignees(UUID projectId) {
         List<ProjectMember> members =

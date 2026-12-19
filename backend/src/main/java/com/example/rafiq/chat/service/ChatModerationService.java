@@ -86,9 +86,13 @@ public class ChatModerationService {
                 "/topic/rooms/" + roomId,
                 (Object)
                         Map.of(
+                                "eventType", "MESSAGE_DELETED",
                                 "type", "MESSAGE_DELETED",
+                                "roomId", roomId,
                                 "messageId", messageId,
-                                "status", newStatus.name()));
+                                "status", newStatus.name(),
+                                "deleted", true,
+                                "hasAttachment", false));
     }
 
     @Transactional
@@ -130,9 +134,14 @@ public class ChatModerationService {
                 "/topic/rooms/" + roomId,
                 (Object)
                         Map.of(
+                                "eventType", "MESSAGE_RESTORED",
                                 "type", "MESSAGE_RESTORED",
+                                "roomId", roomId,
                                 "messageId", messageId,
-                                "status", ChatMessageStatus.VISIBLE.name()));
+                                "status", ChatMessageStatus.VISIBLE.name(),
+                                "deleted", false,
+                                "body", message.getBody() != null ? message.getBody() : "",
+                                "hasAttachment", message.getAttachedItemId() != null));
     }
 
     private ChatMessageEntity loadMessageInClass(UUID classId, UUID roomId, UUID messageId) {

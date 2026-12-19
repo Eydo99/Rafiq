@@ -51,9 +51,9 @@ export class ChatSocketClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
-  private currentRoomId: string | null = null;
+  private subscribedRoomIds = new Set<string>();
   private currentClassId: string | null = null;
-  private roomSub: StompSubscription | null = null;
+  private roomSubs = new Map<string, StompSubscription>();
   private summarySub: StompSubscription | null = null;
   private errorSub: StompSubscription | null = null;
 
@@ -97,7 +97,7 @@ export class ChatSocketClient {
   public deactivate(): void {
     this.disposed = true;
     this.clearReconnectTimer();
-    this.unsubscribeRoom();
+    this.unsubscribeAllRooms();
     this.summarySub?.unsubscribe();
     this.errorSub?.unsubscribe();
     this.clearSubscriptionRefs();
@@ -119,13 +119,31 @@ export class ChatSocketClient {
   }
 
   public subscribeRoom(roomId: string | null): void {
-    if (this.currentRoomId === roomId && (roomId === null || this.roomSub)) {
-      return;
+    this.subscribeRooms(roomId ? [roomId] : []);
+  }
+
+  public subscribeRooms(roomIds: ReadonlyArray<string>): void {
+    const nextIds = new Set(roomIds.filter(Boolean));
+
+    for (const [existingId, sub] of this.roomSubs.entries()) {
+      if (!nextIds.has(existingId)) {
+        try {
+          sub.unsubscribe();
+        } catch {
+          /* ignore if socket already closed */
+        }
+        this.roomSubs.delete(existingId);
+      }
     }
-    this.unsubscribeRoom();
-    this.currentRoomId = roomId;
-    if (roomId && this.client.connected) {
-      this.doSubscribeRoom(roomId);
+
+    this.subscribedRoomIds = nextIds;
+
+    if (this.client.connected) {
+      for (const roomId of nextIds) {
+        if (!this.roomSubs.has(roomId)) {
+          this.doSubscribeRoom(roomId);
+        }
+      }
     }
   }
 
@@ -147,17 +165,19 @@ export class ChatSocketClient {
     this.client.activate();
   }
 
-  private unsubscribeRoom(): void {
-    try {
-      this.roomSub?.unsubscribe();
-    } catch {
-      /* ignore if socket already closed */
+  private unsubscribeAllRooms(): void {
+    for (const sub of this.roomSubs.values()) {
+      try {
+        sub.unsubscribe();
+      } catch {
+        /* ignore if socket already closed */
+      }
     }
-    this.roomSub = null;
+    this.roomSubs.clear();
   }
 
   private clearSubscriptionRefs(): void {
-    this.roomSub = null;
+    this.roomSubs.clear();
     this.summarySub = null;
     this.errorSub = null;
   }
@@ -178,8 +198,8 @@ export class ChatSocketClient {
     if (this.currentClassId) {
       this.doSubscribeClass(this.currentClassId);
     }
-    if (this.currentRoomId) {
-      this.doSubscribeRoom(this.currentRoomId);
+    for (const roomId of this.subscribedRoomIds) {
+      this.doSubscribeRoom(roomId);
     }
   }
 
@@ -198,7 +218,7 @@ export class ChatSocketClient {
   }
 
   private doSubscribeRoom(roomId: string): void {
-    this.roomSub = this.client.subscribe(
+    const sub = this.client.subscribe(
       `/topic/rooms/${roomId}`,
       (frame: IMessage) => {
         try {
@@ -220,6 +240,7 @@ export class ChatSocketClient {
         }
       },
     );
+    this.roomSubs.set(roomId, sub);
   }
 
   private scheduleReconnect(): void {

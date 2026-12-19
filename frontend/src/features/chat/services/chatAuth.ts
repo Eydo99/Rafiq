@@ -1,7 +1,12 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { AuthSessionService } from "../../../services/AuthSessionService";
 import { ApiNetworkError } from "../../../services/HttpClient";
 import { useBrowserSession } from "../../auth/useBrowserSession";
+import {
+  clearChatCache,
+  getCachedChatUser,
+  setCachedChatUser,
+} from "../chatCache";
 
 export interface ChatUser {
   readonly userId: string;
@@ -46,7 +51,9 @@ export async function getCurrentSession(): Promise<ChatUser | null> {
  */
 export function useChatSession(): ChatSessionState {
   const { status, account } = useBrowserSession();
-  const user = useMemo<ChatUser | null>(
+  const cachedUser = getCachedChatUser();
+
+  const liveUser = useMemo<ChatUser | null>(
     () =>
       status === "signed-in" && account
         ? {
@@ -57,8 +64,24 @@ export function useChatSession(): ChatSessionState {
         : null,
     [status, account],
   );
+
+  useEffect(() => {
+    if (status === "signed-in" && liveUser) {
+      setCachedChatUser(liveUser);
+    } else if (status === "signed-out") {
+      clearChatCache();
+    }
+  }, [status, liveUser]);
+
+  if (status === "loading" && cachedUser) {
+    return {
+      isLoading: false,
+      user: cachedUser,
+    };
+  }
+
   return {
     isLoading: status === "loading",
-    user,
+    user: liveUser,
   };
 }

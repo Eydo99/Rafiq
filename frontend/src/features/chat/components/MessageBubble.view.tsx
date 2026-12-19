@@ -110,6 +110,7 @@ export function MessageBubble({
   }
 
   if (
+    message.deleted ||
     message.status === "DELETED_BY_AUTHOR" ||
     message.status === "REMOVED_BY_MODERATOR"
   ) {
@@ -119,7 +120,9 @@ export function MessageBubble({
       >
         <p className={styles.deletedMessage}>
           <ChatIcon name="ban" size={14} />
-          <span>{t("messageRemoved")}</span>
+          <span>
+            {isOwn ? "You deleted this message" : "This message was deleted"}
+          </span>
         </p>
       </div>
     );

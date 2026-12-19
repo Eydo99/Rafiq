@@ -31,6 +31,12 @@ public class CacheConfig {
                         .expireAfterWrite(60, TimeUnit.SECONDS)
                         .maximumSize(500)
                         .build());
+        manager.registerCustomCache(
+                "chatRooms",
+                Caffeine.newBuilder()
+                        .expireAfterWrite(10, TimeUnit.MINUTES)
+                        .maximumSize(500)
+                        .build());
         return manager;
     }
 }

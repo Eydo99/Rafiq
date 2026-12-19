@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ensureChatCacheUser,
+  getCachedMessages,
+  setCachedMessages,
+} from "../chatCache";
 import type { ChatApiClient } from "../services/chatApi";
 import { chatApi } from "../services/chatApi";
 import type { ChatUser } from "../services/chatAuth";
@@ -60,7 +65,10 @@ export interface UseRoomMessagesResult {
     messageId: string,
     status: ChatMessageStatus,
   ) => void;
-  readonly markMessageRestored: (messageId: string) => void;
+  readonly markMessageRestored: (
+    messageId: string,
+    restoredMessage?: LocalMessage | null,
+  ) => void;
   readonly handleRoomEvent: (event: WsRoomEvent) => void;
   readonly handleErrorEvent: (event: WsErrorEvent) => void;
   readonly catchUp: () => Promise<void>;
@@ -73,8 +81,14 @@ export function useRoomMessages({
   sendViaSocket,
   api = chatApi,
 }: UseRoomMessagesOptions): UseRoomMessagesResult {
-  const [messages, setMessages] = useState<LocalMessage[]>([]);
-  const [isLoadingInitial, setIsLoadingInitial] = useState(false);
+  const [messages, setMessages] = useState<LocalMessage[]>(() =>
+    roomId ? (getCachedMessages(roomId) ?? []) : [],
+  );
+  const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(() => {
+    if (!roomId || !user?.userId) return false;
+    const cached = getCachedMessages(roomId);
+    return !(cached && cached.length > 0);
+  });
   const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,33 +105,47 @@ export function useRoomMessages({
 
   const userId = user?.userId ?? null;
 
-  // Load initial history whenever roomId or userId changes
+  // Load initial history whenever roomId or userId changes (SWR with in-memory cache)
   useEffect(() => {
-    setMessages([]);
+    ensureChatCacheUser(userId);
     setError(null);
     setHasMore(false);
     nextCursorRef.current = null;
     loadingEarlierRef.current = false;
 
     if (!roomId || !userId) {
+      setMessages([]);
       setIsLoadingInitial(false);
       return;
     }
 
+    const cached = getCachedMessages(roomId);
+    const hasCache = Boolean(cached && cached.length > 0);
+    if (hasCache && cached) {
+      setMessages(cached);
+      setIsLoadingInitial(false);
+    } else {
+      setMessages([]);
+      setIsLoadingInitial(true);
+    }
+
     let cancelled = false;
-    setIsLoadingInitial(true);
 
     api
       .getHistory(roomId, null, 50)
       .then((page) => {
         if (cancelled) return;
-        setMessages(dedupeById(page.messages));
+        const fresh = dedupeById(page.messages);
+        setMessages(fresh);
+        setCachedMessages(roomId, fresh);
         nextCursorRef.current = page.nextCursor;
         setHasMore(page.hasMore);
       })
       .catch(() => {
         if (cancelled) return;
-        setError("historyError");
+        if (!hasCache) {
+          setError("historyError");
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingInitial(false);
@@ -127,6 +155,14 @@ export function useRoomMessages({
       cancelled = true;
     };
   }, [roomId, userId, api]);
+
+  // Keep in-memory message cache updated on live sends, receives, deletes, and restores
+  useEffect(() => {
+    if (!roomId || !userId || messages.length === 0) return;
+    if (messages[0].roomId === roomId) {
+      setCachedMessages(roomId, messages);
+    }
+  }, [roomId, userId, messages]);
 
   const loadEarlier = useCallback(async () => {
     if (
@@ -261,33 +297,41 @@ export function useRoomMessages({
           if (m.body && !deletedBodiesRef.current.has(messageId)) {
             deletedBodiesRef.current.set(messageId, m.body);
           }
-          return { ...m, status, body: "" };
+          return { ...m, status, deleted: true, body: "", attachedItem: null };
         }),
       );
     },
     [],
   );
 
-  const markMessageRestored = useCallback((messageId: string) => {
-    const savedBody = deletedBodiesRef.current.get(messageId);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === messageId
-          ? {
-              ...m,
-              status: "VISIBLE",
-              body: savedBody ?? m.body,
-            }
-          : m,
-      ),
-    );
-  }, []);
+  const markMessageRestored = useCallback(
+    (messageId: string, restoredMessage?: LocalMessage | null) => {
+      const savedBody = deletedBodiesRef.current.get(messageId);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                status: "VISIBLE",
+                deleted: false,
+                body: restoredMessage?.body ?? savedBody ?? m.body,
+                attachedItem: restoredMessage?.attachedItem ?? m.attachedItem,
+              }
+            : m,
+        ),
+      );
+    },
+    [],
+  );
 
   const handleRoomEvent = useCallback(
     (event: WsRoomEvent) => {
       if (event.roomId !== roomIdRef.current) return;
 
-      if (event.eventType === "MESSAGE_DELETED" && event.messageId) {
+      const eventType =
+        event.eventType ?? (event as { readonly type?: string }).type;
+
+      if (eventType === "MESSAGE_DELETED" && event.messageId) {
         markMessageDeleted(
           event.messageId,
           event.status ?? "DELETED_BY_AUTHOR",
@@ -295,12 +339,26 @@ export function useRoomMessages({
         return;
       }
 
-      if (event.eventType === "MESSAGE_RESTORED" && event.messageId) {
-        markMessageRestored(event.messageId);
+      if (eventType === "MESSAGE_RESTORED" && event.messageId) {
+        const restoredBody =
+          event.payload?.body ?? event.body ?? event.content ?? undefined;
+        markMessageRestored(
+          event.messageId,
+          restoredBody !== undefined
+            ? ({
+                id: event.messageId,
+                roomId: event.roomId,
+                senderId: event.payload?.senderId ?? "",
+                body: restoredBody,
+                createdAt: event.payload?.createdAt ?? "",
+                attachedItem: event.payload?.attachedItem ?? null,
+              } as LocalMessage)
+            : null,
+        );
         return;
       }
 
-      if (!event.payload || event.eventType !== "MESSAGE_CREATED") return;
+      if (!event.payload || eventType !== "MESSAGE_CREATED") return;
 
       const incoming: ChatMessage & { clientMessageId?: string } =
         event.payload;

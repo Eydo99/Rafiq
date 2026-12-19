@@ -5,6 +5,7 @@ import { resolveChatWsUrl } from "../../chat/services/chatSocket";
 type Notice =
   | { type: "INVITATIONS_CHANGED" }
   | { type: "PROJECT_CHANGED"; projectId: string }
+  | { type: "TASKS_CHANGED"; projectId: string }
   | { type: "RECONNECTED" };
 
 const listeners = new Set<(notice: Notice) => void>();
@@ -41,6 +42,11 @@ export function useProjectSocket(userId: string | undefined): boolean {
               typeof payload.projectId === "string"
             ) {
               notify({ type: "PROJECT_CHANGED", projectId: payload.projectId });
+            } else if (
+              payload?.type === "TASKS_CHANGED" &&
+              typeof payload.projectId === "string"
+            ) {
+              notify({ type: "TASKS_CHANGED", projectId: payload.projectId });
             }
           } catch {
             // Ignore malformed notifications.
@@ -67,7 +73,7 @@ export function useProjectSocket(userId: string | undefined): boolean {
 }
 
 export function useProjectEventRevision(
-  type: "INVITATIONS_CHANGED" | "PROJECT_CHANGED",
+  type: "INVITATIONS_CHANGED" | "PROJECT_CHANGED" | "TASKS_CHANGED",
   projectId?: string,
 ): number {
   const [revision, setRevision] = useState(0);
@@ -76,7 +82,7 @@ export function useProjectEventRevision(
       if (
         notice.type === "RECONNECTED" ||
         (notice.type === type &&
-          (notice.type !== "PROJECT_CHANGED" ||
+          (notice.type === "INVITATIONS_CHANGED" ||
             !projectId ||
             projectId === notice.projectId))
       ) {

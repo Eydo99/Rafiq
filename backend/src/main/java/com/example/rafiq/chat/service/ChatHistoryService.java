@@ -77,15 +77,13 @@ public class ChatHistoryService {
         List<ChatMessageEntity> fetchedMessages;
         if (before == null || before.isBlank()) {
             fetchedMessages = chatMessageRepository
-                    .findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
+                    .findByRoomIdOrderByCreatedAtDescIdDesc(
                             roomId,
-                            ChatMessageStatus.VISIBLE,
                             PageRequest.of(0, limit + 1));
         } else {
             MessageCursor cursor = decodeCursor(before);
-            fetchedMessages = chatMessageRepository.findEarlierMessages(
+            fetchedMessages = chatMessageRepository.findEarlierMessagesByRoomId(
                     roomId,
-                    ChatMessageStatus.VISIBLE,
                     cursor.createdAt(),
                     cursor.messageId(),
                     PageRequest.of(0, limit + 1));
@@ -152,7 +150,7 @@ public class ChatHistoryService {
                 : Math.min(Math.max(requestedLimit, 1), 50);
 
         // Fetch limit + 1 to detect if more messages exist (Scenario 7.6)
-        List<ChatMessageEntity> fetched = chatMessageRepository.findVisibleMessagesAfter(
+        List<ChatMessageEntity> fetched = chatMessageRepository.findMessagesAfterByRoomId(
                 roomId,
                 anchor.getCreatedAt(),
                 anchor.getId(),
