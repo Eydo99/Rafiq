@@ -363,6 +363,74 @@ class ProjectTaskServiceTest {
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
     }
 
+    @Test
+    void createTask_withPastDueDate_throwsBadRequest() {
+        Instant pastDue = Instant.now().minusSeconds(3600);
+        CreateProjectTaskRequest req =
+                new CreateProjectTaskRequest("Past task", null, null, null, pastDue);
+
+        assertThatThrownBy(() -> service.createTask(PROJECT_ID, USER_ID, req))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex -> {
+                            ResponseStatusException rse = (ResponseStatusException) ex;
+                            assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                            assertThat(rse.getReason()).isEqualTo("Due date cannot be in the past");
+                        });
+
+        verify(projectTaskRepository, never()).save(any());
+        verify(projectTaskCacheService, never()).evictProjectTasks(any());
+    }
+
+    @Test
+    void updateTask_whenChangingDueDateToPast_throwsBadRequest() {
+        ProjectTask existing = existingTask(PROJECT_ID, null, Instant.now().plusSeconds(86400));
+        when(projectTaskRepository.findById(TASK_ID)).thenReturn(Optional.of(existing));
+
+        Instant pastDue = Instant.now().minusSeconds(3600);
+        UpdateProjectTaskRequest req =
+                new UpdateProjectTaskRequest(null, null, null, null, null, pastDue, null);
+
+        assertThatThrownBy(() -> service.updateTask(PROJECT_ID, TASK_ID, USER_ID, req))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex -> {
+                            ResponseStatusException rse = (ResponseStatusException) ex;
+                            assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                            assertThat(rse.getReason()).isEqualTo("Due date cannot be in the past");
+                        });
+
+        verify(projectTaskRepository, never()).save(any());
+        verify(projectTaskCacheService, never()).evictProjectTasks(any());
+    }
+
+    @Test
+    void updateTask_whenEditingOtherFieldsOnAlreadyOverdueTask_succeeds() {
+        Instant overdueDate = Instant.now().minusSeconds(86400);
+        ProjectTask existing = existingTask(PROJECT_ID, null, overdueDate);
+        when(projectTaskRepository.findById(TASK_ID)).thenReturn(Optional.of(existing));
+        when(projectTaskRepository.save(any(ProjectTask.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateProjectTaskRequest req =
+                new UpdateProjectTaskRequest(
+                        "Updated title",
+                        "Updated desc",
+                        ProjectTaskStatus.DOING,
+                        null,
+                        null,
+                        overdueDate,
+                        null);
+
+        ProjectTaskResponse response = service.updateTask(PROJECT_ID, TASK_ID, USER_ID, req);
+
+        assertThat(response.title()).isEqualTo("Updated title");
+        assertThat(response.status()).isEqualTo(ProjectTaskStatus.DOING);
+        assertThat(response.dueDate()).isEqualTo(overdueDate);
+        verify(projectTaskRepository).save(existing);
+        verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+    }
+
     // --- Delete task ---
 
     @Test

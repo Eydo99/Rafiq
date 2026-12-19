@@ -66,6 +66,10 @@ public class ProjectTaskService {
         }
 
         Instant now = Instant.now();
+        if (request.dueDate() != null && request.dueDate().isBefore(now)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Due date cannot be in the past");
+        }
         ProjectTask task = new ProjectTask();
         task.setProjectId(projectId);
         task.setTitle(request.title().trim());
@@ -118,6 +122,11 @@ public class ProjectTaskService {
         if (Boolean.TRUE.equals(request.clearDueDate())) {
             task.setDueDate(null);
         } else if (request.dueDate() != null) {
+            if (!request.dueDate().equals(task.getDueDate())
+                    && request.dueDate().isBefore(Instant.now())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Due date cannot be in the past");
+            }
             task.setDueDate(request.dueDate());
         }
 

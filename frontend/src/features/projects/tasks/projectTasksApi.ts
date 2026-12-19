@@ -9,6 +9,14 @@ export interface ProjectAssignee {
   readonly username: string;
 }
 
+export interface CreateProjectTaskPayload {
+  readonly title: string;
+  readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly assigneeId?: string | null;
+  readonly dueDate?: string | null;
+}
+
 export interface UpdateProjectTaskPayload {
   readonly title?: string;
   readonly description?: string | null;
@@ -34,6 +42,17 @@ export function getAssignees(projectId: string): Promise<ProjectAssignee[]> {
   );
 }
 
+export async function createTask(
+  projectId: string,
+  payload: CreateProjectTaskPayload,
+): Promise<ProjectTask> {
+  return http.post<ProjectTask>(
+    `/projects/${encodeURIComponent(projectId)}/tasks`,
+    payload,
+    await auth.csrfHeaders(),
+  );
+}
+
 export async function updateTask(
   projectId: string,
   taskId: string,
@@ -42,6 +61,16 @@ export async function updateTask(
   return http.patch<ProjectTask>(
     `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
     payload,
+    await auth.csrfHeaders(),
+  );
+}
+
+export async function deleteTask(
+  projectId: string,
+  taskId: string,
+): Promise<void> {
+  await http.delete<void>(
+    `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
     await auth.csrfHeaders(),
   );
 }

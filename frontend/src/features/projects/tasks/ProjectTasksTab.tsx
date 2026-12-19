@@ -8,6 +8,8 @@ import {
   type ProjectTask,
   type ProjectTaskStatus,
 } from "./projectTasksApi";
+import { DeleteTaskModal } from "./DeleteTaskModal";
+import { TaskModal } from "./TaskModal";
 import { TASK_STATUS_OPTIONS, TaskStatusDropdown } from "./TaskStatusDropdown";
 import styles from "./ProjectTasksTab.module.css";
 
@@ -29,15 +31,43 @@ const STATUS_FILTER_CHIPS: readonly {
   })),
 ];
 
-function formatDueDate(isoDate: string): string {
+function formatDueChipInfo(isoDate: string): {
+  label: string;
+  tooltip: string;
+} {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) {
-    return "";
+    return { label: "", tooltip: "" };
   }
-  return new Intl.DateTimeFormat("en-US", {
+  const datePart = new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
   }).format(date);
+  const isEndOfDay = date.getHours() === 23 && date.getMinutes() === 59;
+  if (isEndOfDay) {
+    return {
+      label: datePart,
+      tooltip: new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(date),
+    };
+  }
+  const timePart = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+  return {
+    label: `${datePart} · ${timePart}`,
+    tooltip: new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(date),
+  };
 }
 
 function isTaskOverdue(task: ProjectTask): boolean {
@@ -153,6 +183,21 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [memberFilter, setMemberFilter] = useState<MemberFilter>("ALL");
+  const [taskModalState, setTaskModalState] = useState<
+    | { readonly open: false }
+    | { readonly open: true; readonly task: ProjectTask | null }
+  >({ open: false });
+  const [deletingTask, setDeletingTask] = useState<ProjectTask | null>(null);
+
+  const syncTasksInBackground = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const freshTasks = await getTasks(projectId);
+      setTasks(freshTasks);
+    } catch {
+      // Keep current optimistic/reconciled local state on background refresh failure
+    }
+  }, [projectId]);
 
   const loadData = useCallback(async () => {
     if (!projectId) {
@@ -226,17 +271,32 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
     }
   };
 
-  // Placeholder callbacks ready for SCRUM-172 (TaskModal + Delete flow)
   const handleNewTaskClick = () => {
-    // Wired in SCRUM-172
+    setTaskModalState({ open: true, task: null });
   };
 
-  const handleEditTaskClick = (_task: ProjectTask) => {
-    // Wired in SCRUM-172
+  const handleEditTaskClick = (task: ProjectTask) => {
+    setTaskModalState({ open: true, task });
   };
 
-  const handleDeleteTaskClick = (_task: ProjectTask) => {
-    // Wired in SCRUM-172
+  const handleDeleteTaskClick = (task: ProjectTask) => {
+    setDeletingTask(task);
+  };
+
+  const handleTaskSaved = (savedTask: ProjectTask, mode: "create" | "edit") => {
+    setTasks((prev) =>
+      mode === "create"
+        ? [savedTask, ...prev]
+        : prev.map((item) => (item.id === savedTask.id ? savedTask : item)),
+    );
+    setTaskModalState({ open: false });
+    void syncTasksInBackground();
+  };
+
+  const handleTaskDeleted = (taskId: string) => {
+    setTasks((prev) => prev.filter((item) => item.id !== taskId));
+    setDeletingTask(null);
+    void syncTasksInBackground();
   };
 
   const handleClearFilters = () => {
@@ -364,9 +424,9 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
         <ul className={styles.taskList}>
           {filteredTasks.map((task) => {
             const overdue = isTaskOverdue(task);
-            const formattedDue = task.dueDate
-              ? formatDueDate(task.dueDate)
-              : "";
+            const dueInfo = task.dueDate
+              ? formatDueChipInfo(task.dueDate)
+              : { label: "", tooltip: "" };
             const initial = task.assigneeUsername
               ? task.assigneeUsername.charAt(0).toUpperCase()
               : "";
@@ -408,8 +468,9 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
                     <span className={styles.unassigned}>Unassigned</span>
                   )}
 
-                  {formattedDue && (
+                  {dueInfo.label && (
                     <span
+                      title={dueInfo.tooltip}
                       className={`${styles.dueChip} ${
                         overdue ? styles.dueChipOverdue : ""
                       }`}
@@ -432,7 +493,7 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
                         </svg>
                       )}
                       <span>
-                        {overdue ? "Overdue" : "Due"} {formattedDue}
+                        {overdue ? "Overdue" : "Due"} {dueInfo.label}
                       </span>
                     </span>
                   )}
@@ -447,6 +508,25 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
             );
           })}
         </ul>
+      )}
+
+      {taskModalState.open && (
+        <TaskModal
+          projectId={projectId}
+          assignees={assignees}
+          initialTask={taskModalState.task}
+          onClose={() => setTaskModalState({ open: false })}
+          onSaved={handleTaskSaved}
+        />
+      )}
+
+      {deletingTask && (
+        <DeleteTaskModal
+          projectId={projectId}
+          task={deletingTask}
+          onClose={() => setDeletingTask(null)}
+          onDeleted={handleTaskDeleted}
+        />
       )}
     </section>
   );
