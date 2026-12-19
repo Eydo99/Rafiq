@@ -1,4 +1,5 @@
 import { ENV_CONFIG } from "../config/env.config";
+import { invalidateAllApiCaches } from "./ApiCache";
 import { HttpClient } from "./HttpClient";
 
 interface CsrfResponse {
@@ -46,6 +47,7 @@ export class AuthSessionService {
     if (response?.status === "MFA_ENROLLMENT_REQUIRED") {
       return "mfa-enrollment-required";
     }
+    invalidateAllApiCaches();
     return "authenticated";
   }
 
@@ -83,6 +85,7 @@ export class AuthSessionService {
       { code },
       await this.csrfHeaders(),
     );
+    invalidateAllApiCaches();
   }
 
   getGoogleSignup(): Promise<GoogleSignupDetails> {
@@ -123,6 +126,7 @@ export class AuthSessionService {
 
   async logout(): Promise<void> {
     await this.http.post<void>("/logout", {}, await this.csrfHeaders());
+    invalidateAllApiCaches();
   }
 
   async getTotpStatus(): Promise<{ enabled: boolean }> {

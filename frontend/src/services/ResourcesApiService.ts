@@ -17,17 +17,25 @@ import type {
   SubmitClassmateHelpDto,
   UpdateResourceProgressDto,
 } from "../models/interfaces/resources.dto";
+import { createApiCache, withCacheInvalidation } from "./ApiCache";
 import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
 
 export class ResourcesApiService {
+  private readonly cache = createApiCache();
+  private readonly writer: IHttpWriter;
+
   constructor(
     private readonly http: IHttpClient = new HttpClient(),
-    private readonly writer: IHttpWriter = new SessionResourceWriter(),
-  ) {}
+    writer: IHttpWriter = new SessionResourceWriter(),
+  ) {
+    this.writer = withCacheInvalidation(writer);
+  }
 
   getSavedLibrary(): Promise<SavedLibraryDto> {
-    return this.http.get<SavedLibraryDto>("/resources/saved");
+    return this.cache.getOrLoad("/resources/saved", () =>
+      this.http.get<SavedLibraryDto>("/resources/saved"),
+    );
   }
 
   createSavedFolder(name: string): Promise<SavedFolderDto> {
@@ -100,8 +108,11 @@ export class ResourcesApiService {
       params.set("scope", filters.scope);
     }
     const query = params.toString();
-    return this.http.get<ResourceOverviewResponseDto>(
-      query ? `/resources/overview?${query}` : "/resources/overview",
+    const path = query
+      ? `/resources/overview?${query}`
+      : "/resources/overview";
+    return this.cache.getOrLoad(path, () =>
+      this.http.get<ResourceOverviewResponseDto>(path),
     );
   }
 
@@ -146,8 +157,8 @@ export class ResourcesApiService {
   }
 
   getEnrolledCourses(): Promise<EnrolledCoursesResponseDto> {
-    return this.http.get<EnrolledCoursesResponseDto>(
-      "/resources/enrolled-courses",
+    return this.cache.getOrLoad("/resources/enrolled-courses", () =>
+      this.http.get<EnrolledCoursesResponseDto>("/resources/enrolled-courses"),
     );
   }
 

@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class StudentPlannerStore {
@@ -38,6 +40,60 @@ public class StudentPlannerStore {
   public record TimetableOwnerRow(UUID userId, TimetableDto timetable) {}
 
   // --- Timetables ---
+
+  @Transactional
+  public record CalendarBootstrap(
+      List<TimetableDto> timetables, PlannerSettingsDto settings) {}
+
+  public CalendarBootstrap loadCalendarBootstrap(UUID userId) {
+    record Row(TimetableDto timetable, PlannerSettingsDto settings) {}
+    List<Row> rows =
+        jdbc.sql(
+                """
+                select t.id, t.name, t.color, t.icon, t.kind, t.is_system, t.visible,
+                       t.collision_priority, t.allow_overlap, t.default_reminder_min,
+                       t.ics_token, t.sort_order,
+                       s.week_start_day, s.day_start_hour, s.day_end_hour,
+                       s.travel_buffer_min, s.default_view, s.active_profile, s.profiles_json
+                from (select * from timetable where user_id = :userId) t
+                full outer join (
+                    select * from user_planner_settings where user_id = :userId
+                ) s on true
+                order by t.is_system desc nulls last, t.sort_order asc nulls last,
+                         t.created_at asc nulls last, t.id nulls last
+                """)
+            .param("userId", userId)
+            .query(
+                (rs, row) -> {
+                  TimetableDto timetable =
+                      rs.getObject("id", UUID.class) != null ? mapTimetable(rs) : null;
+                  PlannerSettingsDto settings =
+                      rs.getObject("week_start_day") != null
+                          ? new PlannerSettingsDto(
+                              rs.getShort("week_start_day"),
+                              rs.getShort("day_start_hour"),
+                              rs.getShort("day_end_hour"),
+                              rs.getShort("travel_buffer_min"),
+                              rs.getString("default_view"),
+                              rs.getString("active_profile"),
+                              rs.getString("profiles_json"))
+                          : null;
+                  return new Row(timetable, settings);
+                })
+            .list();
+    List<TimetableDto> timetables = new ArrayList<>();
+    PlannerSettingsDto settings = null;
+    for (Row row : rows) {
+      if (row.timetable() != null) timetables.add(row.timetable());
+      if (settings == null && row.settings() != null) settings = row.settings();
+    }
+    if (settings == null) {
+      settings =
+          new PlannerSettingsDto(
+              (short) 6, (short) 8, (short) 22, (short) 15, "week", "full_week", "[]");
+    }
+    return new CalendarBootstrap(timetables, settings);
+  }
 
   public List<TimetableDto> ensureAndListTimetables(UUID userId) {
     List<TimetableDto> existing = listTimetablesRaw(userId);
@@ -239,6 +295,9 @@ public class StudentPlannerStore {
             .query((rs, row) -> mapPersonalEvent(rs, List.of()))
             .list();
     if (items.isEmpty()) return items;
+    Map<UUID, List<PersonalEventExceptionDto>> exceptionsByEvent =
+        loadPersonalEventExceptionsByEvent(
+            items.stream().map(PersonalEventDto::id).distinct().toList());
     List<PersonalEventDto> hydrated = new ArrayList<>(items.size());
     for (PersonalEventDto item : items) {
       hydrated.add(
@@ -260,7 +319,7 @@ public class StudentPlannerStore {
               item.taskId(),
               item.color(),
               item.reminderMin(),
-              listPersonalEventExceptions(item.id())));
+              exceptionsByEvent.getOrDefault(item.id(), List.of())));
     }
     return hydrated;
   }
@@ -399,6 +458,35 @@ public class StudentPlannerStore {
             .param("userId", userId)
             .update()
         > 0;
+  }
+
+  private Map<UUID, List<PersonalEventExceptionDto>> loadPersonalEventExceptionsByEvent(
+      Collection<UUID> eventIds) {
+    if (eventIds.isEmpty()) return Map.of();
+    Map<UUID, List<PersonalEventExceptionDto>> out = new HashMap<>();
+    jdbc.sql(
+            """
+            select id, event_id, original_date, action, new_starts_at, new_ends_at
+            from personal_event_exception
+            where event_id in (:eventIds)
+            order by event_id, original_date, id
+            """)
+        .param("eventIds", eventIds)
+        .query(
+            (rs, row) -> {
+              PersonalEventExceptionDto exception =
+                  new PersonalEventExceptionDto(
+                      rs.getObject("id", UUID.class),
+                      rs.getObject("event_id", UUID.class),
+                      rs.getObject("original_date", LocalDate.class),
+                      rs.getString("action"),
+                      rs.getObject("new_starts_at", OffsetDateTime.class),
+                      rs.getObject("new_ends_at", OffsetDateTime.class));
+              out.computeIfAbsent(exception.eventId(), key -> new ArrayList<>()).add(exception);
+              return exception;
+            })
+        .list();
+    return out;
   }
 
   public List<PersonalEventExceptionDto> listPersonalEventExceptions(UUID eventId) {
@@ -1068,91 +1156,31 @@ public class StudentPlannerStore {
     String studyTtName = studyTimetable != null ? studyTimetable.name() : "Study";
 
     if (showStudy) {
-      // Personal tasks with due dates
+      // Personal tasks with due dates and study sessions in one round trip
       out.addAll(
           jdbc.sql(
                   """
-                  select t.id, t.course_id, c.name as course_name, c.code as course_code,
-                         t.title, t.due_at, t.status
+                  select 'task' as row_kind, t.id, t.course_id, c.name as course_name,
+                         c.code as course_code, t.title, t.due_at as starts_at,
+                         cast(null as timestamptz) as ends_at, t.status,
+                         cast(null as integer) as planned_minutes
                   from personal_task t
                   left join course c on c.id = t.course_id
                   where t.user_id = :student
                     and t.due_at is not null
                     and t.due_at >= :from and t.due_at <= :to
                     and (cast(:courseId as uuid) is null or t.course_id = :courseId)
-                  order by t.due_at asc, t.id
-                  """)
-              .param("student", student)
-              .param("from", from)
-              .param("to", to)
-              .param("courseId", courseId)
-              .query(
-                  (rs, row) -> {
-                    UUID tid = rs.getObject("id", UUID.class);
-                    OffsetDateTime dueAt = rs.getObject("due_at", OffsetDateTime.class);
-                    String key = "task:" + tid;
-                    return new PlannerEventDto(
-                        key,
-                        key,
-                        "deadline",
-                        "task",
-                        null,
-                        rs.getString("title"),
-                        rs.getObject("course_id", UUID.class),
-                        rs.getString("course_name"),
-                        rs.getString("course_code"),
-                        null,
-                        null,
-                        studyTtId,
-                        studyTtName,
-                        "#7c3aed",
-                        null,
-                        null,
-                        null,
-                        null,
-                        dueAt,
-                        null,
-                        dueAt != null ? dueAt.toLocalDate() : null,
-                        false,
-                        rs.getString("status"),
-                        "/dashboard?tab=planner",
-                        null,
-                        tid,
-                        null,
-                        null,
-                        null,
-                        false,
-                        null,
-                        null,
-                        null,
-                        false,
-                        null,
-                        null,
-                        false,
-                        false,
-                        0,
-                        null,
-                        null,
-                        true,
-                        "flexible",
-                        true,
-                        40);
-                  })
-              .list());
-
-      // Study sessions from dashboard focus/session log
-      out.addAll(
-          jdbc.sql(
-                  """
-                  select s.id, s.course_id, c.name as course_name, c.code as course_code,
-                         s.title, s.starts_at, s.ends_at, s.status, s.planned_minutes
+                  union all
+                  select 'study' as row_kind, s.id, s.course_id, c.name as course_name,
+                         c.code as course_code, s.title, s.starts_at, s.ends_at, s.status,
+                         s.planned_minutes
                   from study_session s
                   left join course c on c.id = s.course_id
                   where s.user_id = :student
                     and s.status <> 'cancelled'
                     and s.starts_at >= :from and s.starts_at <= :to
                     and (cast(:courseId as uuid) is null or s.course_id = :courseId)
-                  order by s.starts_at asc, s.id
+                  order by starts_at asc, id
                   """)
               .param("student", student)
               .param("from", from)
@@ -1160,13 +1188,63 @@ public class StudentPlannerStore {
               .param("courseId", courseId)
               .query(
                   (rs, row) -> {
-                    UUID sid = rs.getObject("id", UUID.class);
-                    OffsetDateTime st = rs.getObject("starts_at", OffsetDateTime.class);
-                    OffsetDateTime en = rs.getObject("ends_at", OffsetDateTime.class);
-                    if (en == null && st != null) {
-                      en = st.plusMinutes(rs.getInt("planned_minutes"));
+                    String rowKind = rs.getString("row_kind");
+                    UUID id = rs.getObject("id", UUID.class);
+                    OffsetDateTime startsAt = rs.getObject("starts_at", OffsetDateTime.class);
+                    if ("task".equals(rowKind)) {
+                      String key = "task:" + id;
+                      return new PlannerEventDto(
+                          key,
+                          key,
+                          "deadline",
+                          "task",
+                          null,
+                          rs.getString("title"),
+                          rs.getObject("course_id", UUID.class),
+                          rs.getString("course_name"),
+                          rs.getString("course_code"),
+                          null,
+                          null,
+                          studyTtId,
+                          studyTtName,
+                          "#7c3aed",
+                          null,
+                          null,
+                          null,
+                          null,
+                          startsAt,
+                          null,
+                          startsAt != null ? startsAt.toLocalDate() : null,
+                          false,
+                          rs.getString("status"),
+                          "/dashboard?tab=planner",
+                          null,
+                          id,
+                          null,
+                          null,
+                          null,
+                          false,
+                          null,
+                          null,
+                          null,
+                          false,
+                          null,
+                          null,
+                          false,
+                          false,
+                          0,
+                          null,
+                          null,
+                          true,
+                          "flexible",
+                          true,
+                          40);
                     }
-                    String key = "study:" + sid;
+                    OffsetDateTime endsAt = rs.getObject("ends_at", OffsetDateTime.class);
+                    if (endsAt == null && startsAt != null) {
+                      endsAt = startsAt.plusMinutes(rs.getInt("planned_minutes"));
+                    }
+                    String key = "study:" + id;
                     return new PlannerEventDto(
                         key,
                         key,
@@ -1186,9 +1264,9 @@ public class StudentPlannerStore {
                         null,
                         null,
                         null,
-                        st,
-                        en,
-                        st != null ? st.toLocalDate() : null,
+                        startsAt,
+                        endsAt,
+                        startsAt != null ? startsAt.toLocalDate() : null,
                         false,
                         rs.getString("status"),
                         "/dashboard?tab=planner",

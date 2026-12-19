@@ -5,6 +5,7 @@ import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
 import com.example.rafiq.dashboard.api.DashboardDtos.Briefing;
 import com.example.rafiq.dashboard.api.DashboardDtos.CalendarEvent;
 import com.example.rafiq.dashboard.api.DashboardDtos.CourseHealth;
+import com.example.rafiq.dashboard.api.DashboardDtos.CourseOptionDto;
 import com.example.rafiq.dashboard.api.DashboardDtos.CreateStudySessionRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.CreateTaskRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.DailyStudy;
@@ -19,6 +20,7 @@ import com.example.rafiq.dashboard.api.DashboardDtos.UpdateStudySessionRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.UpdateTaskRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.WeeklySummary;
 import com.example.rafiq.dashboard.persistence.DashboardQueries;
+import com.example.rafiq.dashboard.persistence.DashboardQueries.CourseOption;
 import com.example.rafiq.dashboard.persistence.DashboardQueries.CourseStats;
 import com.example.rafiq.dashboard.persistence.DashboardQueries.StudyDay;
 import com.example.rafiq.dashboard.persistence.PlannerStore;
@@ -61,7 +63,6 @@ public class DashboardService {
     this.classQueries = classQueries;
   }
 
-  @Transactional(readOnly = true)
   public DashboardOverview overview(AuthenticatedAccount account) {
     UUID student = account.getUserId();
     OffsetDateTime now = OffsetDateTime.now(APP_OFFSET);
@@ -94,8 +95,7 @@ public class DashboardService {
               stats.assignmentsDone(),
               assessment.progressPercent(),
               assessment.health(),
-              classQueries.canManageCourse(
-                  account.getUserId(), account.getRoleCodes(), stats.id()),
+              account.getRoleCodes().contains("ADMIN") || stats.canManage(),
               stats.nextDeadlineAt(),
               stats.nextDeadlineTitle()));
     }
@@ -104,7 +104,7 @@ public class DashboardService {
     WeeklySummary weekly =
         queries.weeklySummary(student, weekStart, weekEnd, activityCount);
 
-    StudyMetrics study = studyMetrics(student, planner.goal(student), today);
+    StudyMetrics study = studyMetrics(student, planner.goal(student), today, weekly.sessions());
     List<CalendarEvent> recentAndUpcoming =
         collectEvents(student, now.minusDays(30), now.plusDays(14), null, null);
 
@@ -160,7 +160,21 @@ public class DashboardService {
         recommendations);
   }
 
-  @Transactional(readOnly = true)
+  public Items<CourseOptionDto> courseOptions(AuthenticatedAccount account) {
+    boolean isAdmin = account.getRoleCodes().contains("ADMIN");
+    List<CourseOptionDto> out = new ArrayList<>();
+    for (CourseOption option : queries.courseOptions(account.getUserId())) {
+      out.add(
+          new CourseOptionDto(
+              option.id(),
+              option.name(),
+              option.code(),
+              option.status(),
+              isAdmin || option.canManage()));
+    }
+    return new Items<>(out);
+  }
+
   public Items<CalendarEvent> calendar(
       UUID student, OffsetDateTime from, OffsetDateTime to, String rawTypes, UUID courseId) {
     OffsetDateTime now = OffsetDateTime.now(APP_OFFSET);
@@ -179,7 +193,6 @@ public class DashboardService {
     return new Items<>(collectEvents(student, resolvedFrom, resolvedTo, courseId, types));
   }
 
-  @Transactional(readOnly = true)
   public Items<Task> tasks(UUID student, String rawStatus, UUID courseId) {
     String status = normalizeStatusFilter(rawStatus, TASK_STATUSES, "task status");
     return new Items<>(planner.tasks(student, status, courseId));
@@ -251,7 +264,6 @@ public class DashboardService {
     }
   }
 
-  @Transactional(readOnly = true)
   public Items<StudySession> studySessions(
       UUID student, OffsetDateTime from, OffsetDateTime to, UUID courseId) {
     if (from != null && to != null && to.isBefore(from)) {
@@ -369,7 +381,6 @@ public class DashboardService {
     }
   }
 
-  @Transactional(readOnly = true)
   public StudyGoal studyGoal(UUID student) {
     return new StudyGoal(planner.goal(student));
   }
@@ -386,7 +397,8 @@ public class DashboardService {
     return new StudyGoal(request.weeklyMinutes());
   }
 
-  private StudyMetrics studyMetrics(UUID student, int weeklyGoal, LocalDate today) {
+  private StudyMetrics studyMetrics(
+      UUID student, int weeklyGoal, LocalDate today, int sessionsThisWeek) {
     List<StudyDay> rows = queries.studyDays(student, today.minusDays(60).atStartOfDay().atOffset(APP_OFFSET));
     Map<LocalDate, Integer> byDay = new HashMap<>();
     for (StudyDay row : rows) {
@@ -416,23 +428,13 @@ public class DashboardService {
       cursor = cursor.minusDays(1);
     }
 
-    WeeklySummary summary =
-        queries.weeklySummary(
-            student,
-            today.minusDays(6).atStartOfDay().atOffset(APP_OFFSET),
-            today.plusDays(1).atStartOfDay().atOffset(APP_OFFSET),
-            queries.activityCountBetween(
-                student,
-                today.minusDays(6).atStartOfDay().atOffset(APP_OFFSET),
-                today.plusDays(1).atStartOfDay().atOffset(APP_OFFSET)));
-
     return new StudyMetrics(
         todayMinutes,
         weekMinutes,
         weeklyGoal,
         streak,
         activeDays,
-        summary.sessions(),
+        sessionsThisWeek,
         daily);
   }
 

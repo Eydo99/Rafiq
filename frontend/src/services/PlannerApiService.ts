@@ -22,6 +22,7 @@ import type {
   TermWeekLoadDto,
   TimetableDto,
 } from "../models/interfaces/planner.dto";
+import { createApiCache, withCacheInvalidation } from "./ApiCache";
 import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
 
@@ -34,10 +35,15 @@ export interface PlannerCalendarQuery {
 }
 
 export class PlannerApiService {
+  private readonly cache = createApiCache();
+  private readonly writer: IHttpWriter;
+
   constructor(
     private readonly http: IHttpClient = new HttpClient(),
-    private readonly writer: IHttpWriter = new SessionPlannerWriter(),
-  ) {}
+    writer: IHttpWriter = new SessionPlannerWriter(),
+  ) {
+    this.writer = withCacheInvalidation(writer);
+  }
 
   getCalendar(
     query: PlannerCalendarQuery = {},
@@ -53,14 +59,18 @@ export class PlannerApiService {
       params.set("types", query.types.join(","));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return this.http.get<PlannerCalendarResponseDto>(
-      `/planner/calendar${suffix}`,
+    return this.cache.getOrLoad(`/planner/calendar${suffix}`, () =>
+      this.http.get<PlannerCalendarResponseDto>(
+        `/planner/calendar${suffix}`,
+      ),
     );
   }
 
   getDeadlines(courseId?: string): Promise<DeadlinesBoardDto> {
     const suffix = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
-    return this.http.get<DeadlinesBoardDto>(`/planner/deadlines${suffix}`);
+    return this.cache.getOrLoad(`/planner/deadlines${suffix}`, () =>
+      this.http.get<DeadlinesBoardDto>(`/planner/deadlines${suffix}`),
+    );
   }
 
   getTermOverview(courseId?: string): Promise<ItemsDto<TermWeekLoadDto>> {
@@ -71,7 +81,9 @@ export class PlannerApiService {
   }
 
   listTimetables(): Promise<ItemsDto<TimetableDto>> {
-    return this.http.get<ItemsDto<TimetableDto>>("/planner/timetables");
+    return this.cache.getOrLoad("/planner/timetables", () =>
+      this.http.get<ItemsDto<TimetableDto>>("/planner/timetables"),
+    );
   }
 
   createTimetable(body: {
@@ -195,8 +207,10 @@ export class PlannerApiService {
     });
     if (params.date) q.set("date", params.date);
     if (params.courseId) q.set("courseId", params.courseId);
-    return this.http.get<NoteBundleDto>(
-      `/planner/notes/bundle?${q.toString()}`,
+    return this.cache.getOrLoad(`/planner/notes/bundle?${q.toString()}`, () =>
+      this.http.get<NoteBundleDto>(
+        `/planner/notes/bundle?${q.toString()}`,
+      ),
     );
   }
 
@@ -307,7 +321,9 @@ export class PlannerApiService {
   // --- Leader Automation APIs ---
 
   listAcademicClasses(): Promise<ItemsDto<AcademicClassDto>> {
-    return this.http.get<ItemsDto<AcademicClassDto>>("/academic-classes");
+    return this.cache.getOrLoad("/academic-classes", () =>
+      this.http.get<ItemsDto<AcademicClassDto>>("/academic-classes"),
+    );
   }
 
   createAcademicClass(body: {

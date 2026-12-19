@@ -25,6 +25,9 @@ public final class DashboardDtos {
       OffsetDateTime nextDeadlineAt,
       String nextDeadlineTitle) {}
 
+  public record CourseOptionDto(
+      UUID id, String name, String code, String status, boolean canManage) {}
+
   public record ActivityItem(
       String id,
       String type,

@@ -117,7 +117,7 @@ export function ClassesPage({ service = defaultService }: Props) {
   }, [preview, service]);
 
   const loadClasses = useCallback(async () => {
-    setStatus("loading");
+    setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     setPinError(null);
     try {
       if (preview) {

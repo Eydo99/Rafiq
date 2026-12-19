@@ -3,7 +3,6 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppConfigProvider } from "../../controllers/AppConfigContext";
-import type { DashboardOverviewDto } from "../../models/interfaces/dashboard.dto";
 import type {
   NoteBundleDto,
   PlannerCalendarResponseDto,
@@ -143,56 +142,21 @@ const noteBundleFixture: NoteBundleDto = {
   },
 };
 
-const overviewFixture: DashboardOverviewDto = {
-  displayName: "Youssef",
-  courses: [
-    {
-      id: "course-db",
-      name: "Database",
-      code: "CSE310",
-      status: "active",
-      lecturesTotal: 5,
-      lecturesOpened: 3,
-      assignmentsTotal: 2,
-      assignmentsDone: 1,
-      progressPercent: 60,
-      health: "on_track",
-      canManage: true,
-      nextDeadlineAt: null,
-      nextDeadlineTitle: null,
-    },
-  ],
-  recentActivity: [],
-  study: {
-    todayMinutes: 30,
-    weekMinutes: 120,
-    weeklyGoalMinutes: 300,
-    streakDays: 2,
-    activeDaysThisWeek: 3,
-    sessionsThisWeek: 2,
-    daily: [],
-  },
-  upcoming: [],
-  weeklySummary: {
-    studyMinutes: 120,
-    previousStudyMinutes: 90,
-    sessions: 2,
-    tasksCompleted: 1,
-    assignmentsSubmitted: 1,
-    activityCount: 4,
-  },
-  briefing: {
-    todayLectures: [],
-    dueToday: [],
-    upcomingDeadlines: [],
-    plannedSessions: [],
-  },
-  recommendations: [],
-};
-
 function setupMocks() {
   const get = jest.fn(async (path: string) => {
-    if (path === "/dashboard/overview") return overviewFixture;
+    if (path === "/dashboard/courses") {
+      return {
+        items: [
+          {
+            id: "course-db",
+            name: "Database",
+            code: "CSE310",
+            status: "active",
+            canManage: true,
+          },
+        ],
+      };
+    }
     if (path.startsWith("/planner/calendar")) return calendarFixture;
     if (path.startsWith("/planner/notes/bundle")) return noteBundleFixture;
     if (path.startsWith("/planner/notes")) {

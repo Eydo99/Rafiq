@@ -2,6 +2,7 @@ import type {
   AssignmentItemDto,
   CalendarEventDto,
   CourseEventDto,
+  CourseOptionDto,
   CreateStudySessionDto,
   CreateTaskDto,
   DashboardOverviewDto,
@@ -16,6 +17,7 @@ import type {
   UpdateStudySessionDto,
   UpdateTaskDto,
 } from "../models/interfaces/dashboard.dto";
+import { createApiCache, withCacheInvalidation } from "./ApiCache";
 import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
 
@@ -38,13 +40,26 @@ export interface StudySessionQuery {
 }
 
 export class DashboardApiService {
+  private readonly cache = createApiCache();
+  private readonly writer: IHttpWriter;
+
   constructor(
     private readonly http: IHttpClient = new HttpClient(),
-    private readonly writer: IHttpWriter = new SessionDashboardWriter(),
-  ) {}
+    writer: IHttpWriter = new SessionDashboardWriter(),
+  ) {
+    this.writer = withCacheInvalidation(writer);
+  }
 
   getOverview(): Promise<DashboardOverviewDto> {
-    return this.http.get<DashboardOverviewDto>("/dashboard/overview");
+    return this.cache.getOrLoad("/dashboard/overview", () =>
+      this.http.get<DashboardOverviewDto>("/dashboard/overview"),
+    );
+  }
+
+  getCourseOptions(): Promise<ItemsDto<CourseOptionDto>> {
+    return this.cache.getOrLoad("/dashboard/courses", () =>
+      this.http.get<ItemsDto<CourseOptionDto>>("/dashboard/courses"),
+    );
   }
 
   getCalendar(query: CalendarQuery = {}): Promise<ItemsDto<CalendarEventDto>> {
@@ -56,8 +71,10 @@ export class DashboardApiService {
       params.set("types", query.types.join(","));
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return this.http.get<ItemsDto<CalendarEventDto>>(
-      `/dashboard/calendar${suffix}`,
+    return this.cache.getOrLoad(`/dashboard/calendar${suffix}`, () =>
+      this.http.get<ItemsDto<CalendarEventDto>>(
+        `/dashboard/calendar${suffix}`,
+      ),
     );
   }
 
@@ -66,7 +83,9 @@ export class DashboardApiService {
     if (query.status) params.set("status", query.status);
     if (query.courseId) params.set("courseId", query.courseId);
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return this.http.get<ItemsDto<TaskDto>>(`/dashboard/tasks${suffix}`);
+    return this.cache.getOrLoad(`/dashboard/tasks${suffix}`, () =>
+      this.http.get<ItemsDto<TaskDto>>(`/dashboard/tasks${suffix}`),
+    );
   }
 
   createTask(body: CreateTaskDto): Promise<TaskDto> {
@@ -94,8 +113,10 @@ export class DashboardApiService {
     if (query.to) params.set("to", query.to);
     if (query.courseId) params.set("courseId", query.courseId);
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    return this.http.get<ItemsDto<StudySessionDto>>(
-      `/dashboard/study-sessions${suffix}`,
+    return this.cache.getOrLoad(`/dashboard/study-sessions${suffix}`, () =>
+      this.http.get<ItemsDto<StudySessionDto>>(
+        `/dashboard/study-sessions${suffix}`,
+      ),
     );
   }
 
