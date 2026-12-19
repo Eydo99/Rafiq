@@ -4,11 +4,17 @@ import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
+import com.example.rafiq.planner.api.PlannerDtos.PersonalEventDto;
+import com.example.rafiq.planner.api.PlannerDtos.PersonalEventExceptionDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerCalendarResponseDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerNoteDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerSettingsDto;
+import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventExceptionRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
+import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
 import com.example.rafiq.planner.service.StudentPlannerService;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -44,6 +50,7 @@ public class StudentPlannerController {
       @AuthenticationPrincipal AuthenticatedAccount account,
       @RequestParam(required = false) String from,
       @RequestParam(required = false) String to,
+      @RequestParam(required = false) String timetables,
       @RequestParam(required = false) String types,
       @RequestParam(required = false) UUID courseId) {
     return privateResponse(
@@ -51,6 +58,7 @@ public class StudentPlannerController {
             requireAccount(account),
             parseDateTime(from, "from"),
             parseDateTime(to, "to"),
+            timetables,
             types,
             courseId));
   }
@@ -60,6 +68,76 @@ public class StudentPlannerController {
       @AuthenticationPrincipal AuthenticatedAccount account,
       @RequestParam(required = false) UUID courseId) {
     return privateResponse(service.deadlines(requireAccount(account), courseId));
+  }
+
+  // --- Timetables ---
+
+  @GetMapping("/timetables")
+  public ResponseEntity<Items<TimetableDto>> listTimetables(
+      @AuthenticationPrincipal AuthenticatedAccount account) {
+    return privateResponse(service.listTimetables(requireAccount(account)));
+  }
+
+  @PostMapping("/timetables")
+  public ResponseEntity<TimetableDto> createTimetable(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody SaveTimetableRequest request) {
+    return created(service.createTimetable(requireAccount(account), request));
+  }
+
+  @PatchMapping("/timetables/{timetableId}")
+  public ResponseEntity<TimetableDto> updateTimetable(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID timetableId,
+      @RequestBody SaveTimetableRequest request) {
+    return privateResponse(service.updateTimetable(requireAccount(account), timetableId, request));
+  }
+
+  @DeleteMapping("/timetables/{timetableId}")
+  public ResponseEntity<Void> deleteTimetable(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID timetableId) {
+    service.deleteTimetable(requireAccount(account), timetableId);
+    return noContent();
+  }
+
+  // --- Personal Events ---
+
+  @GetMapping("/events")
+  public ResponseEntity<Items<PersonalEventDto>> listPersonalEvents(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestParam(required = false) UUID timetableId) {
+    return privateResponse(service.listPersonalEvents(requireAccount(account), timetableId));
+  }
+
+  @PostMapping("/events")
+  public ResponseEntity<PersonalEventDto> createPersonalEvent(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody SavePersonalEventRequest request) {
+    return created(service.createPersonalEvent(requireAccount(account), request));
+  }
+
+  @PatchMapping("/events/{eventId}")
+  public ResponseEntity<PersonalEventDto> updatePersonalEvent(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID eventId,
+      @RequestBody SavePersonalEventRequest request) {
+    return privateResponse(service.updatePersonalEvent(requireAccount(account), eventId, request));
+  }
+
+  @DeleteMapping("/events/{eventId}")
+  public ResponseEntity<Void> deletePersonalEvent(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID eventId) {
+    service.deletePersonalEvent(requireAccount(account), eventId);
+    return noContent();
+  }
+
+  @PostMapping("/events/{eventId}/exceptions")
+  public ResponseEntity<PersonalEventExceptionDto> upsertPersonalEventException(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable UUID eventId,
+      @RequestBody SavePersonalEventExceptionRequest request) {
+    return created(
+        service.upsertPersonalEventException(requireAccount(account), eventId, request));
   }
 
   // --- Rich-Text & Checklist Notes ---
