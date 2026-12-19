@@ -22,6 +22,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -83,6 +85,27 @@ class ProjectDocServiceTest {
     assertThat(result.uploadedBy()).isEqualTo(uploader);
     assertThat(result.canDelete()).isTrue();
     verify(access).requireMember(projectId, uploader);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"http://example.com", "https://example.com/docs?view=1#notes"})
+  void attachLinkAcceptsHttpAndHttpsUrls(String url) {
+    when(documents.save(any(ProjectDoc.class))).thenAnswer(call -> call.getArgument(0));
+    var result = service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest("Reference", url, null));
+    assertThat(result.externalUrl()).isEqualTo(url);
+    assertThat(result.docType()).isEqualTo(ProjectDocType.LINK);
+    assertThat(result.tag()).isEqualTo(ProjectDocTag.OTHER);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ftp://example.com", "mailto:hello@example.com", "file:///document.pdf"})
+  void attachLinkRejectsUnsupportedUrlSchemes(String url) {
+    assertThatThrownBy(() -> service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest("Reference", url, null)))
+        .isInstanceOfSatisfying(ResponseStatusException.class,
+            ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(documents);
   }
 
   @Test

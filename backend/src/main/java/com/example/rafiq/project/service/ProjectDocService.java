@@ -161,6 +161,7 @@ public class ProjectDocService {
 
   @Transactional
   public void delete(UUID projectId, UUID docId, UUID userId) {
+      access.requireMember(projectId, userId);
     ProjectDoc doc =
         documents.findByIdAndProjectId(docId, projectId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
