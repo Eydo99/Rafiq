@@ -149,6 +149,12 @@
   color: var(--color-on-primary);
 }
 
+.projectsActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 16px;
+}
+
 .overviewGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
