@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppConfig } from "../../controllers/AppConfigContext";
 import type { ClassCardDto } from "../../models/interfaces/classes.dto";
+import { NewProjectModal } from "../projects/components/NewProjectModal";
 import { ProjectCard } from "../projects/components/ProjectCard";
 import { useProjectEventRevision } from "../projects/hooks/useProjectEvents";
 import gridStyles from "../projects/pages/ProjectsPage.module.css";
@@ -18,7 +19,8 @@ export function ClassProjectsTab({ course }: Props) {
   const s = getClassesStrings(locale);
   const [projects, setProjects] = useState<readonly ProjectSummary[]>();
   const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [showNewProject, setShowNewProject] = useState(false);
   const liveRevision = useProjectEventRevision("PROJECT_CHANGED");
 
   useEffect(() => {
@@ -39,10 +41,19 @@ export function ClassProjectsTab({ course }: Props) {
     return () => {
       current = false;
     };
-  }, [course.id, retry, liveRevision]);
+  }, [course.id, revision, liveRevision]);
 
   return (
     <section aria-label={s.tabs.projects}>
+      <div className={styles.projectsActions}>
+        <button
+          type="button"
+          className={gridStyles.primaryButton}
+          onClick={() => setShowNewProject(true)}
+        >
+          {s.projects.create}
+        </button>
+      </div>
       {failed ? (
         <div className={styles.stateCard} role="alert">
           <p>{s.projects.error}</p>
@@ -51,7 +62,7 @@ export function ClassProjectsTab({ course }: Props) {
             className={styles.clearBtn}
             onClick={() => {
               setFailed(false);
-              setRetry((value) => value + 1);
+              setRevision((value) => value + 1);
             }}
           >
             {s.retry}
@@ -76,6 +87,21 @@ export function ClassProjectsTab({ course }: Props) {
             />
           ))}
         </div>
+      )}
+      {showNewProject && (
+        <NewProjectModal
+          courses={[course]}
+          coursesUnavailable={false}
+          selectedCourseId={course.id}
+          fixedCourse
+          locale={locale}
+          onClose={() => setShowNewProject(false)}
+          onCreated={() => {
+            setShowNewProject(false);
+            setFailed(false);
+            setRevision((value) => value + 1);
+          }}
+        />
       )}
     </section>
   );

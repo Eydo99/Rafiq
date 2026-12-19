@@ -49,6 +49,7 @@ export interface ClassesStrings {
     readonly about: string;
   };
   readonly projects: {
+    readonly create: string;
     readonly loading: string;
     readonly empty: string;
     readonly error: string;
@@ -196,6 +197,7 @@ const en: ClassesStrings = {
     about: "About",
   },
   projects: {
+    create: "+ New project",
     loading: "Loading class projects…",
     empty: "You don’t have any projects for this class yet.",
     error: "Couldn’t load class projects.",
@@ -351,6 +353,7 @@ const ar: ClassesStrings = {
     about: "عن المقرر",
   },
   projects: {
+    create: "+ مشروع جديد",
     loading: "جارٍ تحميل مشاريع المقرر…",
     empty: "ليس لديك مشاريع في هذا المقرر بعد.",
     error: "تعذّر تحميل مشاريع المقرر.",

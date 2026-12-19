@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AppConfigProvider } from "../../controllers/AppConfigContext";
 import type { ClassDetailDto } from "../../models/interfaces/classes.dto";
@@ -152,6 +152,62 @@ it("loads and displays projects for the current class in place", async () => {
     sort: "recent",
   });
   expect(screen.queryByText("Teaching team & class admins")).toBeNull();
+});
+
+it("creates a project for the current class and refreshes the Projects tab", async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  const created = {
+    id: "project-new",
+    title: "Algorithms project",
+    description: null,
+    courseId: "course-1",
+    status: "ACTIVE" as const,
+    dueDate: null,
+    totalTasks: 0,
+    doneTasks: 0,
+    docCount: 0,
+    collaborators: [],
+  };
+  const list = jest
+    .spyOn(projectsApi, "list")
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([created]);
+  const create = jest.spyOn(projectsApi, "create").mockResolvedValue(created);
+  const get = jest.fn().mockResolvedValue(sampleDetail);
+  renderWorkspace(
+    "/classes/course-1?tab=projects",
+    new ClassesApiService({ get }),
+  );
+
+  await screen.findByText("You don’t have any projects for this class yet.");
+  fireEvent.click(screen.getByRole("button", { name: "+ New project" }));
+  const dialog = within(screen.getByRole("dialog", { name: "New project" }));
+  expect(dialog.getByLabelText("Course")).toHaveValue("course-1");
+  fireEvent.change(dialog.getByLabelText("Title"), {
+    target: { value: created.title },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Create project" }));
+
+  expect(
+    await screen.findByRole("link", { name: /Algorithms project/ }),
+  ).toHaveAttribute("href", "/projects/project-new");
+  expect(create).toHaveBeenCalledWith({
+    courseId: "course-1",
+    title: created.title,
+    description: null,
+    dueDate: null,
+  });
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("defaults to Lectures without a search bar and switches between Lectures, Sheets, Assignments, Exams, and References", async () => {
