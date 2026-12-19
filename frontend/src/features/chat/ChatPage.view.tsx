@@ -25,10 +25,12 @@ import { UndoToast } from "./components/UndoToast.view";
 import {
   ensureChatCacheUser,
   getCachedClasses,
+  getCachedMessages,
   getCachedRooms,
   getLastSelectedClassId,
   getLastSelectedRoomId,
   setCachedClasses,
+  setCachedMessages,
   setCachedRooms,
   setLastSelectedClassId,
   setLastSelectedRoomId,
@@ -47,12 +49,23 @@ import { useChatSession } from "./services/chatAuth";
 import type {
   ChatRole,
   ChatRoom,
+  LocalMessage,
   MuteDuration,
   WsClassSummaryEvent,
   WsErrorEvent,
   WsRoomEvent,
 } from "./types/chat.types";
 import styles from "./ChatPage.module.css";
+
+const UNDO_TOAST_DURATION_MS = 5000;
+
+interface UndoToastState {
+  readonly id: string;
+  readonly roomId: string;
+  readonly durationMs: number;
+  readonly expiresAt: number;
+  readonly originalMessage: LocalMessage | null;
+}
 
 export interface ChatPageProps {
   readonly classId?: string;
@@ -216,8 +229,8 @@ export function ChatPage({
         setRooms(
           nextRoomId
             ? cached.map((r) =>
-              r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
-            )
+                r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+              )
             : cached,
         );
         setSelectedRoomId(nextRoomId);
@@ -228,10 +241,10 @@ export function ChatPage({
     [setSearchParams],
   );
   const [focusMode, setFocusMode] = useState(false);
-  const [undoTarget, setUndoTarget] = useState<{
-    roomId: string;
-    messageId: string;
-  } | null>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const handleExpireUndoToast = useCallback(() => {
+    setUndoToast(null);
+  }, []);
   const [muteTarget, setMuteTarget] = useState<{
     userId: string;
     displayName: string;
@@ -342,8 +355,8 @@ export function ChatPage({
       setRooms(
         nextRoomId
           ? cachedRooms.map((r) =>
-            r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
-          )
+              r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+            )
           : cachedRooms,
       );
       setSelectedRoomId((curr) =>
@@ -417,9 +430,9 @@ export function ChatPage({
   }, [rooms]);
 
   // Refs to forward socket callbacks into useRoomMessages without circular deps
-  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => { });
-  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => { });
-  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => { });
+  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => {});
+  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => {});
+  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => {});
 
   const handleClassSummary = useCallback((event: WsClassSummaryEvent) => {
     const isOtherRoom = event.roomId !== selectedRoomIdRef.current;
@@ -427,20 +440,20 @@ export function ChatPage({
       prev.map((room) =>
         room.id === event.roomId
           ? {
-            ...room,
-            unreadCount: isOtherRoom
-              ? room.unreadCount + 1
-              : room.unreadCount,
-            lastMessage: {
-              id: event.messageId,
-              content: event.preview,
-              senderId: event.senderId,
-              senderUsername: event.senderUsername ?? "Unknown User",
-              createdAt: event.createdAt,
-              deleted: false,
-              hasAttachment: Boolean(event.hasAttachment),
-            },
-          }
+              ...room,
+              unreadCount: isOtherRoom
+                ? room.unreadCount + 1
+                : room.unreadCount,
+              lastMessage: {
+                id: event.messageId,
+                content: event.preview,
+                senderId: event.senderId,
+                senderUsername: event.senderUsername ?? "Unknown User",
+                createdAt: event.createdAt,
+                deleted: false,
+                hasAttachment: Boolean(event.hasAttachment),
+              },
+            }
           : room,
       ),
     );
@@ -448,77 +461,130 @@ export function ChatPage({
 
   const handleRoomEventBridge = useCallback(
     (event: WsRoomEvent) => {
+      const eventType =
+        event.eventType ?? (event as { readonly type?: string }).type;
       roomEventHandlerRef.current(event);
       if (
         event.roomId === selectedRoomIdRef.current &&
-        (event.eventType === "PINS_CHANGED" ||
-          event.eventType === "MESSAGE_DELETED" ||
-          event.eventType === "MESSAGE_RESTORED")
+        (eventType === "PINS_CHANGED" ||
+          eventType === "MESSAGE_DELETED" ||
+          eventType === "MESSAGE_RESTORED")
       ) {
         refreshPins();
       }
-      if (event.eventType === "MESSAGE_CREATED" && event.payload) {
+      if (eventType === "MESSAGE_CREATED" && event.payload) {
         const msg = event.payload;
         setRooms((prev) =>
           prev.map((room) =>
             room.id === event.roomId
               ? {
-                ...room,
-                lastMessage: {
-                  id: msg.id,
-                  content: msg.body,
-                  senderId: msg.senderId,
-                  senderUsername:
-                    msg.senderUsername ?? msg.senderName ?? "Unknown User",
-                  createdAt: msg.createdAt,
-                  deleted: false,
-                  hasAttachment: Boolean(msg.attachedItem),
-                },
-              }
+                  ...room,
+                  lastMessage: {
+                    id: msg.id,
+                    content: msg.body,
+                    senderId: msg.senderId,
+                    senderUsername:
+                      msg.senderUsername ?? msg.senderName ?? "Unknown User",
+                    createdAt: msg.createdAt,
+                    deleted: false,
+                    hasAttachment: Boolean(msg.attachedItem),
+                  },
+                }
               : room,
           ),
         );
         if (event.roomId === selectedRoomIdRef.current) {
-          void chatApi.markRoomRead(event.roomId).catch(() => { });
+          void chatApi.markRoomRead(event.roomId).catch(() => {});
+        } else {
+          const cachedMsgs = getCachedMessages(event.roomId);
+          if (cachedMsgs && !cachedMsgs.some((m) => m.id === msg.id)) {
+            setCachedMessages(event.roomId, [...cachedMsgs, msg]);
+          }
         }
-      } else if (event.eventType === "MESSAGE_DELETED") {
+      } else if (eventType === "MESSAGE_DELETED") {
         const deletedId = event.messageId ?? event.payload?.id;
         if (deletedId) {
+          const deletedStatus = event.status ?? "DELETED_BY_AUTHOR";
           setRooms((prev) =>
             prev.map((room) =>
               room.id === event.roomId && room.lastMessage?.id === deletedId
                 ? {
-                  ...room,
-                  lastMessage: {
-                    ...room.lastMessage,
-                    deleted: true,
-                    content: null,
-                    hasAttachment: false,
-                  },
-                }
+                    ...room,
+                    lastMessage: {
+                      ...room.lastMessage,
+                      deleted: true,
+                      content: null,
+                      hasAttachment: false,
+                    },
+                  }
                 : room,
             ),
           );
+          if (event.roomId !== selectedRoomIdRef.current) {
+            const cachedMsgs = getCachedMessages(event.roomId);
+            if (cachedMsgs) {
+              setCachedMessages(
+                event.roomId,
+                cachedMsgs.map((m) =>
+                  m.id === deletedId
+                    ? {
+                        ...m,
+                        status: deletedStatus,
+                        deleted: true,
+                        body: "",
+                        attachedItem: null,
+                      }
+                    : m,
+                ),
+              );
+            }
+          }
         }
-      } else if (event.eventType === "MESSAGE_RESTORED") {
+      } else if (eventType === "MESSAGE_RESTORED") {
         const restoredId = event.messageId ?? event.payload?.id;
-        const restoredBody = event.payload?.body;
-        if (restoredId && restoredBody !== undefined) {
-          setRooms((prev) =>
-            prev.map((room) =>
-              room.id === event.roomId && room.lastMessage?.id === restoredId
-                ? {
-                  ...room,
-                  lastMessage: {
-                    ...room.lastMessage,
-                    deleted: false,
-                    content: restoredBody,
-                    hasAttachment: Boolean(event.payload?.attachedItem),
-                  },
-                }
-                : room,
-            ),
-          );
+        const restoredBody =
+          event.payload?.body ?? event.body ?? event.content ?? undefined;
+        const hasAttachment = Boolean(
+          event.payload?.attachedItem ?? event.hasAttachment,
+        );
+        if (restoredId) {
+          if (restoredBody !== undefined) {
+            setRooms((prev) =>
+              prev.map((room) =>
+                room.id === event.roomId && room.lastMessage?.id === restoredId
+                  ? {
+                      ...room,
+                      lastMessage: {
+                        ...room.lastMessage,
+                        deleted: false,
+                        content: restoredBody,
+                        hasAttachment,
+                      },
+                    }
+                  : room,
+              ),
+            );
+          }
+          if (event.roomId !== selectedRoomIdRef.current) {
+            const cachedMsgs = getCachedMessages(event.roomId);
+            if (cachedMsgs) {
+              setCachedMessages(
+                event.roomId,
+                cachedMsgs.map((m) =>
+                  m.id === restoredId
+                    ? {
+                        ...m,
+                        status: "VISIBLE",
+                        deleted: false,
+                        body: restoredBody ?? m.body,
+                        attachedItem:
+                          event.payload?.attachedItem ?? m.attachedItem,
+                      }
+                    : m,
+                ),
+              );
+            }
+          }
         }
       }
     },
@@ -534,10 +600,13 @@ export function ChatPage({
     refreshPins();
   }, [refreshPins]);
 
+  const visibleRoomIds = useMemo(() => rooms.map((r) => r.id), [rooms]);
+
   const { connectionState, sendMessage: sendViaSocket } = useChatSocket({
     user,
     classId,
     activeRoomId: selectedRoomId,
+    roomIds: visibleRoomIds,
     onRoomEvent: handleRoomEventBridge,
     onClassSummary: handleClassSummary,
     onErrorEvent: handleErrorEventBridge,
@@ -565,7 +634,7 @@ export function ChatPage({
       setRooms((prev) =>
         prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
       );
-      void chatApi.markRoomRead(roomId).catch(() => { });
+      void chatApi.markRoomRead(roomId).catch(() => {});
     },
     [classId],
   );
@@ -594,18 +663,24 @@ export function ChatPage({
           prev.map((room) =>
             room.id === selectedRoomId && room.lastMessage?.id === messageId
               ? {
-                ...room,
-                lastMessage: {
-                  ...room.lastMessage,
-                  deleted: true,
-                  content: null,
-                  hasAttachment: false,
-                },
-              }
+                  ...room,
+                  lastMessage: {
+                    ...room.lastMessage,
+                    deleted: true,
+                    content: null,
+                    hasAttachment: false,
+                  },
+                }
               : room,
           ),
         );
-        setUndoTarget({ roomId: selectedRoomId, messageId });
+        setUndoToast({
+          id: messageId,
+          roomId: selectedRoomId,
+          durationMs: UNDO_TOAST_DURATION_MS,
+          expiresAt: Date.now() + UNDO_TOAST_DURATION_MS,
+          originalMessage: msg ?? null,
+        });
         if (selectedRoomId === announcementRoomId) refreshPins();
       } catch {
         /* ignore failed delete */
@@ -622,17 +697,53 @@ export function ChatPage({
   );
 
   const handleUndoDelete = useCallback(async () => {
-    if (!undoTarget) return;
-    const { roomId: targetRoomId, messageId } = undoTarget;
-    setUndoTarget(null);
+    if (!undoToast) return;
+    const { roomId: targetRoomId, id: messageId, originalMessage } = undoToast;
+    setUndoToast(null);
     try {
       await chatApi.restoreMessage(classId, targetRoomId, messageId);
-      roomMessages.markMessageRestored(messageId);
+      if (targetRoomId === selectedRoomIdRef.current) {
+        roomMessages.markMessageRestored(messageId, originalMessage);
+      }
+      const cachedMsgs = getCachedMessages(targetRoomId);
+      if (cachedMsgs && originalMessage) {
+        setCachedMessages(
+          targetRoomId,
+          cachedMsgs.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  status: "VISIBLE",
+                  deleted: false,
+                  body: originalMessage.body,
+                  attachedItem: originalMessage.attachedItem,
+                }
+              : m,
+          ),
+        );
+      }
+      if (originalMessage) {
+        setRooms((prev) =>
+          prev.map((room) =>
+            room.id === targetRoomId && room.lastMessage?.id === messageId
+              ? {
+                  ...room,
+                  lastMessage: {
+                    ...room.lastMessage,
+                    deleted: false,
+                    content: originalMessage.body,
+                    hasAttachment: Boolean(originalMessage.attachedItem),
+                  },
+                }
+              : room,
+          ),
+        );
+      }
       if (targetRoomId === announcementRoomId) refreshPins();
     } catch {
       /* ignore expired undo */
     }
-  }, [classId, undoTarget, roomMessages, announcementRoomId, refreshPins]);
+  }, [classId, undoToast, roomMessages, announcementRoomId, refreshPins]);
 
   const handleMuteSubmit = useCallback(
     async (duration: MuteDuration, reason?: string) => {
@@ -840,11 +951,14 @@ export function ChatPage({
         ) : null}
       </div>
 
-      {undoTarget ? (
+      {undoToast ? (
         <UndoToast
-          messageId={undoTarget.messageId}
+          key={undoToast.id}
+          id={undoToast.id}
+          durationMs={undoToast.durationMs}
+          expiresAt={undoToast.expiresAt}
           onUndo={() => void handleUndoDelete()}
-          onExpire={() => setUndoTarget(null)}
+          onExpire={handleExpireUndoToast}
         />
       ) : null}
 

@@ -92,14 +92,10 @@ export function RoomRow({
       if (lastMessage.deleted) {
         return (
           <span className={styles.preview}>
-            <span className={styles.previewSender}>{senderLabel}: </span>
-            <span className={styles.deletedInline}>
-              <ChatIcon name="ban" size={12} className={styles.deletedIcon} />
-              <span>
-                {isOwn
-                  ? "You deleted this message"
-                  : "This message was deleted"}
-              </span>
+            <span className={styles.previewSender}>{senderLabel}:</span>
+            <ChatIcon name="ban" size={12} className={styles.deletedIcon} />
+            <span className={styles.deletedText}>
+              {isOwn ? "You deleted this message" : "This message was deleted"}
             </span>
           </span>
         );
@@ -109,16 +105,16 @@ export function RoomRow({
       if (!trimmedContent && lastMessage.hasAttachment) {
         return (
           <span className={styles.preview}>
-            <span className={styles.previewSender}>{senderLabel}: </span>
-            <span>📎 Attachment</span>
+            <span className={styles.previewSender}>{senderLabel}:</span>
+            <span className={styles.previewText}>📎 Attachment</span>
           </span>
         );
       }
 
       return (
         <span className={styles.preview}>
-          <span className={styles.previewSender}>{senderLabel}: </span>
-          <span dir="auto" className={styles.previewBidi}>
+          <span className={styles.previewSender}>{senderLabel}:</span>
+          <span dir="auto" className={styles.previewText}>
             {lastMessage.content ?? ""}
           </span>
         </span>
@@ -126,8 +122,10 @@ export function RoomRow({
     }
 
     return (
-      <span className={styles.preview} dir="auto">
-        {preview || t("noMessagesYet")}
+      <span className={styles.preview}>
+        <span className={styles.previewText} dir="auto">
+          {preview || t("noMessagesYet")}
+        </span>
       </span>
     );
   };

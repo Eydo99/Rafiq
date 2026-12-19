@@ -26,6 +26,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
   List<ChatMessageEntity> findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
       UUID roomId, ChatMessageStatus status, Pageable pageable);
 
+  List<ChatMessageEntity> findByRoomIdOrderByCreatedAtDescIdDesc(UUID roomId, Pageable pageable);
+
   // SELECT *
   // FROM chat_messages
   // WHERE room_id = ?
@@ -51,6 +53,21 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       @Param("messageId") UUID messageId,
       Pageable pageable);
 
+  @Query(
+      """
+      select message
+      from ChatMessageEntity message
+      where message.roomId = :roomId
+        and (message.createdAt < :createdAt
+             or (message.createdAt = :createdAt and message.id < :messageId))
+      order by message.createdAt desc, message.id desc
+      """)
+  List<ChatMessageEntity> findEarlierMessagesByRoomId(
+      @Param("roomId") UUID roomId,
+      @Param("createdAt") Instant createdAt,
+      @Param("messageId") UUID messageId,
+      Pageable pageable);
+
   Optional<ChatMessageEntity> findByIdAndRoomId(UUID id, UUID roomId);
 
   Optional<ChatMessageEntity> findFirstByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
@@ -66,6 +83,20 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       ORDER BY m.createdAt ASC, m.id ASC
       """)
   List<ChatMessageEntity> findVisibleMessagesAfter(
+      @Param("roomId") UUID roomId,
+      @Param("afterCreatedAt") Instant afterCreatedAt,
+      @Param("afterId") UUID afterId,
+      Pageable pageable);
+
+  @Query(
+      """
+      SELECT m FROM ChatMessageEntity m
+      WHERE m.roomId = :roomId
+        AND (m.createdAt > :afterCreatedAt
+             OR (m.createdAt = :afterCreatedAt AND m.id > :afterId))
+      ORDER BY m.createdAt ASC, m.id ASC
+      """)
+  List<ChatMessageEntity> findMessagesAfterByRoomId(
       @Param("roomId") UUID roomId,
       @Param("afterCreatedAt") Instant afterCreatedAt,
       @Param("afterId") UUID afterId,

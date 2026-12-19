@@ -1,39 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useChatT } from "../i18n/chat.strings";
 import styles from "./UndoToast.module.css";
 
-const UNDO_DURATION_MS = 15_000;
-
 export interface UndoToastProps {
-  readonly messageId: string;
+  readonly id: string;
+  readonly durationMs: number;
+  readonly expiresAt: number;
   readonly onUndo: () => void;
   readonly onExpire: () => void;
 }
 
-export function UndoToast({ messageId, onUndo, onExpire }: UndoToastProps) {
+export function UndoToast({
+  id,
+  durationMs,
+  expiresAt,
+  onUndo,
+  onExpire,
+}: UndoToastProps) {
   const { t } = useChatT();
-  const [remainingMs, setRemainingMs] = useState(UNDO_DURATION_MS);
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
 
+  const [progress, setProgress] = useState<number>(() => {
+    if (durationMs <= 0) return 0;
+    return Math.max(0, Math.min(1, (expiresAt - Date.now()) / durationMs));
+  });
+
+  // Single immutable deadline timer — never resets on re-render, room switch, or blur/focus
   useEffect(() => {
-    setRemainingMs(UNDO_DURATION_MS);
-    const startedAt = Date.now();
+    const remaining = Math.max(0, expiresAt - Date.now());
+    if (remaining === 0) {
+      onExpireRef.current();
+      return;
+    }
 
-    const interval = window.setInterval(() => {
-      const elapsed = Date.now() - startedAt;
-      const next = Math.max(0, UNDO_DURATION_MS - elapsed);
-      setRemainingMs(next);
-      if (next === 0) {
-        window.clearInterval(interval);
-        onExpire();
-      }
-    }, 100);
+    const timer = window.setTimeout(() => {
+      onExpireRef.current();
+    }, remaining);
 
     return () => {
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
     };
-  }, [messageId, onExpire]);
+  }, [id, expiresAt]);
 
-  const percent = (remainingMs / UNDO_DURATION_MS) * 100;
+  // Smooth progress bar driven strictly from immutable expiresAt / durationMs
+  useEffect(() => {
+    if (durationMs <= 0) {
+      setProgress(0);
+      return;
+    }
+
+    let rafId = 0;
+    const tick = () => {
+      const next = Math.max(
+        0,
+        Math.min(1, (expiresAt - Date.now()) / durationMs),
+      );
+      setProgress(next);
+      if (next > 0) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [id, expiresAt, durationMs]);
 
   return (
     <div className={styles.toast} role="status" aria-live="polite">
@@ -44,7 +77,10 @@ export function UndoToast({ messageId, onUndo, onExpire }: UndoToastProps) {
         </button>
       </div>
       <div className={styles.progressTrack} aria-hidden="true">
-        <div className={styles.progressBar} style={{ width: `${percent}%` }} />
+        <div
+          className={styles.progressBar}
+          style={{ width: `${progress * 100}%` }}
+        />
       </div>
     </div>
   );

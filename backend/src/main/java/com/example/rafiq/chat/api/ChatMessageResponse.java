@@ -19,6 +19,7 @@ public record ChatMessageResponse(
     UUID attachedItemId,
     UUID classItemId,
     ChatMessageStatus status,
+    boolean deleted,
     Instant pinnedAt,
     UUID pinnedBy,
     Instant createdAt) {
@@ -35,7 +36,9 @@ public record ChatMessageResponse(
 
   public static ChatMessageResponse from(
       ChatMessageEntity message, String senderUsername, ClassRole senderRole) {
-    String maskedBody = message.getStatus() == ChatMessageStatus.VISIBLE ? message.getBody() : "";
+    boolean isDeleted =
+        message.getStatus() != ChatMessageStatus.VISIBLE || message.getDeletedAt() != null;
+    String maskedBody = isDeleted ? "" : message.getBody();
     String resolvedUsername =
         senderUsername == null || senderUsername.isBlank() ? UNKNOWN_USER : senderUsername;
     ClassRole resolvedRole = senderRole != null ? senderRole : ClassRole.MEMBER;
@@ -48,11 +51,12 @@ public record ChatMessageResponse(
         message.getKind(),
         maskedBody,
         message.getReplyToId(),
-        message.getAttachedItemId(),
-        message.getClassItemId(),
+        isDeleted ? null : message.getAttachedItemId(),
+        isDeleted ? null : message.getClassItemId(),
         message.getStatus(),
-        message.getPinnedAt(),
-        message.getPinnedBy(),
+        isDeleted,
+        isDeleted ? null : message.getPinnedAt(),
+        isDeleted ? null : message.getPinnedBy(),
         message.getCreatedAt());
   }
 }

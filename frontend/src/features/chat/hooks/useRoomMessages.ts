@@ -65,7 +65,10 @@ export interface UseRoomMessagesResult {
     messageId: string,
     status: ChatMessageStatus,
   ) => void;
-  readonly markMessageRestored: (messageId: string) => void;
+  readonly markMessageRestored: (
+    messageId: string,
+    restoredMessage?: LocalMessage | null,
+  ) => void;
   readonly handleRoomEvent: (event: WsRoomEvent) => void;
   readonly handleErrorEvent: (event: WsErrorEvent) => void;
   readonly catchUp: () => Promise<void>;
@@ -223,9 +226,9 @@ export function useRoomMessages({
       const sent = isOffline
         ? false
         : sendViaSocket(roomId, {
-            clientMessageId,
-            body,
-          });
+          clientMessageId,
+          body,
+        });
 
       const optimistic: LocalMessage = {
         id: `optimistic:${clientMessageId}`,
@@ -259,22 +262,22 @@ export function useRoomMessages({
       const sent = isOffline
         ? false
         : sendViaSocket(roomId, {
-            clientMessageId,
-            body: existing.body,
-          });
+          clientMessageId,
+          body: existing.body,
+        });
 
       setMessages((prev) =>
         prev.map((m) =>
           m.clientMessageId === clientMessageId
             ? {
-                ...m,
-                localState: sent ? "sending" : "failed",
-                failReason: sent
-                  ? undefined
-                  : isOffline
-                    ? "errOffline"
-                    : "errGeneric",
-              }
+              ...m,
+              localState: sent ? "sending" : "failed",
+              failReason: sent
+                ? undefined
+                : isOffline
+                  ? "errOffline"
+                  : "errGeneric",
+            }
             : m,
         ),
       );
@@ -294,33 +297,41 @@ export function useRoomMessages({
           if (m.body && !deletedBodiesRef.current.has(messageId)) {
             deletedBodiesRef.current.set(messageId, m.body);
           }
-          return { ...m, status, body: "" };
+          return { ...m, status, deleted: true, body: "", attachedItem: null };
         }),
       );
     },
     [],
   );
 
-  const markMessageRestored = useCallback((messageId: string) => {
-    const savedBody = deletedBodiesRef.current.get(messageId);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === messageId
-          ? {
+  const markMessageRestored = useCallback(
+    (messageId: string, restoredMessage?: LocalMessage | null) => {
+      const savedBody = deletedBodiesRef.current.get(messageId);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
               ...m,
               status: "VISIBLE",
-              body: savedBody ?? m.body,
+              deleted: false,
+              body: restoredMessage?.body ?? savedBody ?? m.body,
+              attachedItem: restoredMessage?.attachedItem ?? m.attachedItem,
             }
-          : m,
-      ),
-    );
-  }, []);
+            : m,
+        ),
+      );
+    },
+    [],
+  );
 
   const handleRoomEvent = useCallback(
     (event: WsRoomEvent) => {
       if (event.roomId !== roomIdRef.current) return;
 
-      if (event.eventType === "MESSAGE_DELETED" && event.messageId) {
+      const eventType =
+        event.eventType ?? (event as { readonly type?: string }).type;
+
+      if (eventType === "MESSAGE_DELETED" && event.messageId) {
         markMessageDeleted(
           event.messageId,
           event.status ?? "DELETED_BY_AUTHOR",
@@ -328,12 +339,26 @@ export function useRoomMessages({
         return;
       }
 
-      if (event.eventType === "MESSAGE_RESTORED" && event.messageId) {
-        markMessageRestored(event.messageId);
+      if (eventType === "MESSAGE_RESTORED" && event.messageId) {
+        const restoredBody =
+          event.payload?.body ?? event.body ?? event.content ?? undefined;
+        markMessageRestored(
+          event.messageId,
+          restoredBody !== undefined
+            ? ({
+                id: event.messageId,
+                roomId: event.roomId,
+                senderId: event.payload?.senderId ?? "",
+                body: restoredBody,
+                createdAt: event.payload?.createdAt ?? "",
+                attachedItem: event.payload?.attachedItem ?? null,
+              } as LocalMessage)
+            : null,
+        );
         return;
       }
 
-      if (!event.payload || event.eventType !== "MESSAGE_CREATED") return;
+      if (!event.payload || eventType !== "MESSAGE_CREATED") return;
 
       const incoming: ChatMessage & { clientMessageId?: string } =
         event.payload;
@@ -416,10 +441,10 @@ export function useRoomMessages({
       prev.map((m) =>
         m.clientMessageId === event.clientMessageId
           ? {
-              ...m,
-              localState: "failed",
-              failReason: reasonKey,
-            }
+            ...m,
+            localState: "failed",
+            failReason: reasonKey,
+          }
           : m,
       ),
     );

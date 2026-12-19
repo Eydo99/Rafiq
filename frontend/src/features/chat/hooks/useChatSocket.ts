@@ -15,6 +15,7 @@ export interface UseChatSocketOptions {
   readonly user: ChatUser | null;
   readonly classId: string;
   readonly activeRoomId: string | null;
+  readonly roomIds?: ReadonlyArray<string>;
   readonly onRoomEvent: (event: WsRoomEvent) => void;
   readonly onClassSummary: (event: WsClassSummaryEvent) => void;
   readonly onErrorEvent: (event: WsErrorEvent) => void;
@@ -33,6 +34,7 @@ export function useChatSocket({
   user,
   classId,
   activeRoomId,
+  roomIds,
   onRoomEvent,
   onClassSummary,
   onErrorEvent,
@@ -58,8 +60,16 @@ export function useChatSocket({
     onReconnect,
   };
 
-  const activeRoomRef = useRef<string | null>(activeRoomId);
-  activeRoomRef.current = activeRoomId;
+  const effectiveRoomIds =
+    roomIds && roomIds.length > 0
+      ? roomIds
+      : activeRoomId
+        ? [activeRoomId]
+        : [];
+  const roomIdsKey = effectiveRoomIds.join(",");
+
+  const roomIdsRef = useRef<ReadonlyArray<string>>(effectiveRoomIds);
+  roomIdsRef.current = effectiveRoomIds;
 
   const classIdRef = useRef<string>(classId);
   classIdRef.current = classId;
@@ -103,7 +113,7 @@ export function useChatSocket({
 
     clientRef.current = socket;
     socket.subscribeClass(classIdRef.current);
-    socket.subscribeRoom(activeRoomRef.current);
+    socket.subscribeRooms(roomIdsRef.current);
 
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       setConnectionState("connecting");
@@ -141,8 +151,8 @@ export function useChatSocket({
   }, [classId]);
 
   useEffect(() => {
-    clientRef.current?.subscribeRoom(activeRoomId);
-  }, [activeRoomId]);
+    clientRef.current?.subscribeRooms(roomIdsRef.current);
+  }, [roomIdsKey]);
 
   const sendMessage = useCallback(
     (roomId: string, request: WsSendMessageRequest): boolean => {

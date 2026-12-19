@@ -75,8 +75,8 @@ class ChatHistoryServiceTest {
         ChatMessageEntity older = message(olderId, roomId, userId, olderTime, "older");
         ChatMessageEntity newer = message(newerId, roomId, userId, newerTime, "newer");
         ChatMessageEntity extraOlder = mock(ChatMessageEntity.class);
-        when(chatMessageRepository.findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
-                roomId, ChatMessageStatus.VISIBLE, PageRequest.of(0, 3)))
+        when(chatMessageRepository.findByRoomIdOrderByCreatedAtDescIdDesc(
+                roomId, PageRequest.of(0, 3)))
                 .thenReturn(List.of(newer, older, extraOlder));
 
         MessagePageResponse response = chatHistoryService.getHistory(roomId, null, 2);
@@ -86,8 +86,8 @@ class ChatHistoryServiceTest {
                 .toList());
         assertTrue(response.hasMore());
         assertEquals(olderTime + "|" + olderId, decode(response.nextCursor()));
-        verify(chatMessageRepository).findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
-                roomId, ChatMessageStatus.VISIBLE, PageRequest.of(0, 3));
+        verify(chatMessageRepository).findByRoomIdOrderByCreatedAtDescIdDesc(
+                roomId, PageRequest.of(0, 3));
     }
 
     @Test
@@ -99,8 +99,8 @@ class ChatHistoryServiceTest {
                 new ChatRoomEntity(classId, null, ChatRoomType.GENERAL)));
         when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
         when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
-        when(chatMessageRepository.findByRoomIdAndStatusOrderByCreatedAtDescIdDesc(
-                roomId, ChatMessageStatus.VISIBLE, PageRequest.of(0, 51)))
+        when(chatMessageRepository.findByRoomIdOrderByCreatedAtDescIdDesc(
+                roomId, PageRequest.of(0, 51)))
                 .thenReturn(List.of());
 
         MessagePageResponse response = chatHistoryService.getHistory(roomId, null, null);
@@ -122,9 +122,8 @@ class ChatHistoryServiceTest {
                 new ChatRoomEntity(classId, null, ChatRoomType.GENERAL)));
         when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
         when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
-        when(chatMessageRepository.findEarlierMessages(
+        when(chatMessageRepository.findEarlierMessagesByRoomId(
                 roomId,
-                ChatMessageStatus.VISIBLE,
                 cursorTime,
                 cursorId,
                 PageRequest.of(0, 6)))
@@ -135,12 +134,47 @@ class ChatHistoryServiceTest {
         assertTrue(response.messages().isEmpty());
         assertFalse(response.hasMore());
         assertNull(response.nextCursor());
-        verify(chatMessageRepository).findEarlierMessages(
+        verify(chatMessageRepository).findEarlierMessagesByRoomId(
                 roomId,
-                ChatMessageStatus.VISIBLE,
                 cursorTime,
                 cursorId,
                 PageRequest.of(0, 6));
+    }
+
+    @Test
+    void includesSoftDeletedMessagesWithSanitizedBodyAndClearedAttachments() {
+        UUID roomId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(chatRoomRepository.findById(roomId)).thenReturn(Optional.of(
+                new ChatRoomEntity(classId, null, ChatRoomType.GENERAL)));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+        when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+
+        UUID deletedId = UUID.randomUUID();
+        ChatMessageEntity deletedMsg = mock(ChatMessageEntity.class);
+        when(deletedMsg.getId()).thenReturn(deletedId);
+        when(deletedMsg.getRoomId()).thenReturn(roomId);
+        when(deletedMsg.getUserId()).thenReturn(userId);
+        when(deletedMsg.getKind()).thenReturn(ChatMessageKind.TEXT);
+        when(deletedMsg.getStatus()).thenReturn(ChatMessageStatus.DELETED_BY_AUTHOR);
+        when(deletedMsg.getCreatedAt()).thenReturn(Instant.parse("2026-11-19T10:02:00Z"));
+
+        when(chatMessageRepository.findByRoomIdOrderByCreatedAtDescIdDesc(
+                roomId, PageRequest.of(0, 51)))
+                .thenReturn(List.of(deletedMsg));
+
+        MessagePageResponse response = chatHistoryService.getHistory(roomId, null, 50);
+
+        assertEquals(1, response.messages().size());
+        var dto = response.messages().getFirst();
+        assertEquals(deletedId, dto.id());
+        assertTrue(dto.deleted());
+        assertEquals("", dto.body());
+        assertNull(dto.attachedItemId());
+        assertNull(dto.classItemId());
+        assertNull(dto.pinnedAt());
+        assertNull(dto.pinnedBy());
     }
 
     @Test
