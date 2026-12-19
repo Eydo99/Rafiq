@@ -72,6 +72,7 @@ public class SecurityConfig {
                         "/logo192.png",
                         "/logo512.png",
                         "/manifest.json",
+                        "/privacy.html",
                         "/pdf.worker.min.js",
                         "/rafiq-mark-dark.png",
                         "/robots.txt")

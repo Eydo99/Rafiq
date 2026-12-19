@@ -63,6 +63,12 @@
   justify-content: space-between;
 }
 
+.policyLink {
+  align-self: center;
+  color: inherit;
+  text-decoration: underline;
+}
+
 .language {
   min-height: 44px;
   border: 0;
@@ -113,5 +119,9 @@
   .bottom {
     align-items: flex-start;
     flex-direction: column-reverse;
+  }
+
+  .policyLink {
+    align-self: flex-start;
   }
 }
