@@ -2,14 +2,21 @@
 import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
+import { projectsApi } from "./features/projects/services/projectsApi";
 import { AdminApiService } from "./services/AdminApiService";
 import { AuthSessionService } from "./services/AuthSessionService";
 import { DashboardApiService } from "./services/DashboardApiService";
 import { ApiNetworkError } from "./services/HttpClient";
 import { ResourcesApiService } from "./services/ResourcesApiService";
 
+jest.mock("./features/projects/hooks/useProjectEvents", () => ({
+  ...jest.requireActual("./features/projects/hooks/useProjectEvents"),
+  useProjectSocket: () => false,
+}));
+
 beforeEach(() => {
   window.localStorage.clear();
+  jest.spyOn(projectsApi, "listInvitations").mockResolvedValue([]);
   jest.spyOn(window, "scrollTo").mockImplementation(() => {});
   jest
     .spyOn(AuthSessionService.prototype, "getSession")
