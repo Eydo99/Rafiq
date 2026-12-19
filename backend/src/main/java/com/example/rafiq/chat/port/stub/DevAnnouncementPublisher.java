@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("dev")
+@Profile({"dev", "prod"})
 public class DevAnnouncementPublisher implements AnnouncementPublisher {
 
   private static final Logger log = LoggerFactory.getLogger(DevAnnouncementPublisher.class);

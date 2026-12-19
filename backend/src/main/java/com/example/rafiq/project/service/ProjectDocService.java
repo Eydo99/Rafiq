@@ -15,8 +15,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -142,9 +141,12 @@ public class ProjectDocService {
   }
 
   @Transactional
-  public ProjectDocResponse attachLink(UUID projectId, UUID userId, AttachProjectLinkRequest request) {
+  public ProjectDocResponse attachLink(
+      UUID projectId, UUID userId, AttachProjectLinkRequest request) {
     access.requireMember(projectId, userId);
-    if (request == null || request.title() == null || request.title().isBlank()
+    if (request == null
+        || request.title() == null
+        || request.title().isBlank()
         || request.title().trim().length() > 255) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid document title");
     }
@@ -152,12 +154,16 @@ public class ProjectDocService {
     try {
       URI uri = new URI(url);
       String scheme = uri.getScheme();
-      if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
-          || uri.getHost() == null || uri.getPort() > 65535) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required");
+      if (scheme == null
+          || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+          || uri.getHost() == null
+          || uri.getPort() > 65535) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required");
       }
     } catch (URISyntaxException ex) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required", ex);
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "A valid HTTP or HTTPS URL is required", ex);
     }
 
     ProjectDoc doc = new ProjectDoc();
@@ -174,7 +180,7 @@ public class ProjectDocService {
 
   @Transactional
   public void delete(UUID projectId, UUID docId, UUID userId) {
-      access.requireMember(projectId, userId);
+    access.requireMember(projectId, userId);
     ProjectDoc doc =
         documents
             .findByIdAndProjectId(docId, projectId)
@@ -202,14 +208,11 @@ public class ProjectDocService {
     if (doc.getFilePath() == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document has no file");
     }
-    Path path = storage.resolve(doc.getFilePath());
-    if (!Files.isRegularFile(path)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found on disk");
-    }
-    return new Download(path, doc.getOriginalFileName(), doc.getContentType());
+    return new Download(
+        storage.download(doc.getFilePath()), doc.getOriginalFileName(), doc.getContentType());
   }
 
-  public record Download(Path path, String fileName, String contentType) {}
+  public record Download(Resource resource, String fileName, String contentType) {}
 
   private boolean matchesFormat(MultipartFile file, String extension) {
     try (InputStream input = file.getInputStream()) {

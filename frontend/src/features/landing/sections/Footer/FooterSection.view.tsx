@@ -59,6 +59,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
 
       <div className={`${styles.bottom} wrap`}>
         <span>{data.copyright}</span>
+        <a className={styles.policyLink} href="/privacy.html">
+          Privacy Policy
+        </a>
         <button
           type="button"
           className={styles.language}
