@@ -17,14 +17,14 @@ Returns `{ metrics, recentAuditLogs }`:
 - `PUT /admin/users/{userId}/roles` — body `{ roleCodes: ("STUDENT" | "ADMIN")[], reason? }`. Rejects empty roles, self-removal of `ADMIN`, and removing the last `ADMIN` (`409`).
 - `DELETE /admin/users/{userId}/mfa` — optional `?reason=...`. Clears TOTP factor + recovery codes for a locked-out user (`409` if targeting self).
 
-## Classes, leaders & enrollment requests
+## Classes & leaders
 
 - `GET /admin/classes` — optional `q`, `status` (`active` | `upcoming` | `completed` | `archived`), `semester` (case-insensitive exact match on class semester). Returns `{ items: AdminClassItem[] }` with member/resource/schedule/event counts and assigned `leaders`.
 - `POST /admin/classes` — creates a class (`name` required, optional `code`, `description`, `lecturerName`, `teachingAssistants`, `semester`, `academicYear`, `academicLevel`, `bylawsYear`, `status`). Returns `201`.
 - `PATCH /admin/classes/{courseId}` — partial update of class metadata and `status`.
 - `PUT /admin/classes/{courseId}/leader` — body `{ userId, classRole?: "LEADER" | "MODERATOR" | "STUDENT", reason? }`. Enrolls the user if needed and syncs `student_course.class_role` + `course_admin`.
-- `GET /admin/enrollment-requests` — optional `status` (`pending` | `approved` | `rejected`). Returns `{ items: AdminEnrollmentRequestItem[] }`.
-- `PATCH /admin/enrollment-requests/{requestId}` — body `{ decision: "approved" | "rejected", rejectionReason? }`. Approving enrolls the student in `student_course`.
+
+Enrollment requests are reviewed by class leaders and moderators in the class admin workspace (`/classes/enrollment-requests/pending`, `PATCH /classes/enrollment-requests/{requestId}`), not through the platform admin API.
 
 ## Resources & PDF cache
 

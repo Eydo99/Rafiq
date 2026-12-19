@@ -120,4 +120,13 @@ public final class ClassWorkspaceDtos {
       boolean canManage, List<PendingEnrollmentRequest> items) {}
 
   public record ReviewEnrollmentRequest(String decision, String rejectionReason) {}
+
+  public record ClassMember(UUID userId, String username, String classRole) {}
+
+  public record ClassMembersResponse(
+      boolean canManage, boolean canManagePeople, List<ClassMember> items) {}
+
+  public record AddClassMemberRequest(UUID userId) {}
+
+  public record ClassMemberRoleRequest(String classRole) {}
 }

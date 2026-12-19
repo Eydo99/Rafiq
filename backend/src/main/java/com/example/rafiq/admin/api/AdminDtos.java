@@ -89,22 +89,6 @@ public final class AdminDtos {
 
   public record AssignClassRoleRequest(UUID userId, String classRole, String reason) {}
 
-  public record AdminEnrollmentRequestItem(
-      UUID id,
-      UUID courseId,
-      String courseName,
-      String courseCode,
-      UUID userId,
-      String username,
-      String email,
-      String status,
-      String note,
-      String rejectionReason,
-      OffsetDateTime createdAt,
-      OffsetDateTime reviewedAt) {}
-
-  public record ReviewEnrollmentRequest(String decision, String rejectionReason) {}
-
   public record AdminResourceItem(
       UUID id,
       UUID courseId,

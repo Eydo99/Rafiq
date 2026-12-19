@@ -134,3 +134,15 @@ export interface PendingEnrollmentRequestsResponseDto {
   readonly canManage: boolean;
   readonly items: ReadonlyArray<PendingEnrollmentRequestDto>;
 }
+
+export interface ClassMemberDto {
+  readonly userId: string;
+  readonly username: string;
+  readonly classRole: "STUDENT" | "LEADER" | "MODERATOR";
+}
+
+export interface ClassMembersResponseDto {
+  readonly canManage: boolean;
+  readonly canManagePeople: boolean;
+  readonly items: ReadonlyArray<ClassMemberDto>;
+}

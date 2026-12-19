@@ -280,65 +280,6 @@ public class AdminService {
   }
 
   @Transactional(readOnly = true)
-  public List<AdminEnrollmentRequestItem> listEnrollmentRequests(String status) {
-    if (status != null
-        && !status.isBlank()
-        && !Set.of("pending", "approved", "rejected")
-            .contains(status.strip().toLowerCase(Locale.ROOT))) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown request status filter");
-    }
-    return queries.listEnrollmentRequests(status);
-  }
-
-  @Transactional
-  public AdminEnrollmentRequestItem reviewEnrollmentRequest(
-      UUID actorId, UUID requestId, ReviewEnrollmentRequest request) {
-    String decision =
-        request == null || request.decision() == null
-            ? ""
-            : request.decision().strip().toLowerCase(Locale.ROOT);
-    if (!"approved".equals(decision) && !"rejected".equals(decision)) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Decision must be approved or rejected");
-    }
-    AdminEnrollmentRequestItem target =
-        queries
-            .findEnrollmentRequest(requestId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Enrollment request not found"));
-    if (!"pending".equals(target.status())) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Enrollment request has already been reviewed");
-    }
-    String rejectionReason =
-        "rejected".equals(decision)
-            ? normalizeOptionalText(
-                request.rejectionReason(), 300, "Rejection reason must be 300 characters or fewer")
-            : null;
-    queries.reviewEnrollmentRequest(
-        requestId, target.courseId(), target.userId(), actorId, decision, rejectionReason);
-    queries.recordAudit(
-        actorId,
-        "approved".equals(decision) ? "APPROVE_ENROLLMENT" : "REJECT_ENROLLMENT",
-        "enrollment_request",
-        requestId,
-        ("approved".equals(decision) ? "Approved" : "Rejected")
-            + " @"
-            + target.username()
-            + " for "
-            + target.courseName(),
-        rejectionReason);
-    return queries
-        .findEnrollmentRequest(requestId)
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Enrollment request not found"));
-  }
-
-  @Transactional(readOnly = true)
   public List<AdminResourceItem> listResources(String search, UUID courseId, boolean cachedOnly) {
     return queries.listResources(search, courseId, cachedOnly);
   }

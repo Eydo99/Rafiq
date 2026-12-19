@@ -46,9 +46,9 @@ class ClassAutomationIntegrationTest {
     UUID dbCourse = course("Database Systems", "CSE310");
     UUID archCourse = course("Computer Architecture", "CSE312");
     UUID otherCourse = course("Signals", "EEC210");
-    makeCourseAdmin(leaderA, dbCourse);
-    makeCourseAdmin(leaderA, archCourse);
-    makeCourseAdmin(leaderB, otherCourse);
+    makeClassLeader(leaderA, dbCourse);
+    makeClassLeader(leaderA, archCourse);
+    makeClassLeader(leaderB, otherCourse);
     enroll(student, dbCourse);
 
     MockHttpSession leaderASession = login("leader-csed28");
@@ -335,10 +335,11 @@ class ClassAutomationIntegrationTest {
         .update();
   }
 
-  private void makeCourseAdmin(UUID user, UUID course) {
-    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, 'Class Admin')")
-        .param(course)
+  private void makeClassLeader(UUID user, UUID course) {
+    jdbc.sql(
+            "insert into student_course (user_id, course_id, group_number, class_role) values (?, ?, 1, 'LEADER')")
         .param(user)
+        .param(course)
         .update();
   }
 }

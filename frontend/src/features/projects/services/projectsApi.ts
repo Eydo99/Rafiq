@@ -2,6 +2,7 @@ import { AuthSessionService } from "../../../services/AuthSessionService";
 import { HttpClient } from "../../../services/HttpClient";
 import type {
   ProjectMemberRole,
+  ProjectMemberStatus,
   ProjectStatus,
   ProjectSummary,
 } from "../types/project.types";
@@ -32,10 +33,68 @@ export interface CreateProjectRequest {
   dueDate: string | null;
 }
 
+export interface WorkspaceMember {
+  readonly userId: string;
+  readonly username: string;
+  readonly role: ProjectMemberRole;
+  readonly status: ProjectMemberStatus;
+}
+
+export interface ProjectDetail extends CreateProjectRequest {
+  readonly id: string;
+  readonly courseCode: string | null;
+  readonly status: ProjectStatus;
+  readonly viewerRole: ProjectMemberRole;
+  readonly members: readonly WorkspaceMember[];
+}
+
+export type UpdateProjectRequest = Partial<
+  CreateProjectRequest & { status: ProjectStatus }
+>;
+
+const projectPath = (id: string) => `/projects/${encodeURIComponent(id)}`;
 const http = new HttpClient();
 const auth = new AuthSessionService();
 
 export const projectsApi = {
+  detail(projectId: string): Promise<ProjectDetail> {
+    return http.get<ProjectDetail>(projectPath(projectId));
+  },
+
+  async update(
+    projectId: string,
+    request: UpdateProjectRequest,
+  ): Promise<ProjectDetail> {
+    return http.patch<ProjectDetail>(
+      projectPath(projectId),
+      request,
+      await auth.csrfHeaders(),
+    );
+  },
+
+  async delete(projectId: string): Promise<void> {
+    return http.delete<void>(projectPath(projectId), await auth.csrfHeaders());
+  },
+
+  async invite(
+    projectId: string,
+    username: string,
+    role: ProjectMemberRole,
+  ): Promise<WorkspaceMember> {
+    return http.post<WorkspaceMember>(
+      `${projectPath(projectId)}/members`,
+      { username, role },
+      await auth.csrfHeaders(),
+    );
+  },
+
+  async removeMember(projectId: string, userId: string): Promise<void> {
+    return http.delete<void>(
+      `${projectPath(projectId)}/members/${encodeURIComponent(userId)}`,
+      await auth.csrfHeaders(),
+    );
+  },
+
   listInvitations(): Promise<readonly PendingProjectInvitation[]> {
     return http.get<readonly PendingProjectInvitation[]>(
       "/projects/invitations",
