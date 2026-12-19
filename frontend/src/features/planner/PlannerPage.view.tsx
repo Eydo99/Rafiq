@@ -39,6 +39,28 @@ import { RichNoteEditor } from "./RichNoteEditor";
 const defaultPlannerService = new PlannerApiService();
 const defaultDashboardService = new DashboardApiService();
 
+type ScheduleGroupId = "all" | "college" | "deadlines" | "study" | "personal";
+type GridDensity = "compact" | "comfy" | "spacious";
+
+const DENSITY_HEIGHT_PX: Record<GridDensity, number> = {
+  compact: 46,
+  comfy: 58,
+  spacious: 78,
+};
+
+const CARD_SWATCHES = [
+  "#0f766e",
+  "#1d4ed8",
+  "#7c3aed",
+  "#db2777",
+  "#b45309",
+  "#059669",
+  "#0284c7",
+  "#475569",
+] as const;
+
+const DURATION_PRESETS_MIN = [30, 45, 60, 90, 120, 180, 240] as const;
+
 const ICS_DAY_CODES: Record<number, string> = {
   1: "MO",
   2: "TU",
@@ -91,6 +113,44 @@ function formatFullDate(d: Date, locale: string): string {
   }).format(d);
 }
 
+function formatDurationChip(mins: number): string {
+  if (mins < 60) return `${mins}m`;
+  const hrs = mins / 60;
+  return Number.isInteger(hrs) ? `${hrs}h` : `${hrs}h`;
+}
+
+function classifyScheduleGroup(
+  ev: PlannerEventDto,
+  timetableKindById: ReadonlyMap<string, TimetableDto["kind"]>,
+): Exclude<ScheduleGroupId, "all"> {
+  const ttKind = ev.timetableId ? timetableKindById.get(ev.timetableId) : null;
+  if (
+    ev.layer === "deadline" ||
+    ev.type === "assignment" ||
+    ev.type === "exam" ||
+    ev.type === "deadline" ||
+    ev.type === "task"
+  ) {
+    return "deadlines";
+  }
+  if (ev.layer === "study" || ev.type === "study" || ttKind === "study") {
+    return "study";
+  }
+  if (ev.layer === "college" || ttKind === "college") {
+    return "college";
+  }
+  return "personal";
+}
+
+function matchesScheduleGroup(
+  ev: PlannerEventDto,
+  group: ScheduleGroupId,
+  timetableKindById: ReadonlyMap<string, TimetableDto["kind"]>,
+): boolean {
+  if (group === "all") return true;
+  return classifyScheduleGroup(ev, timetableKindById) === group;
+}
+
 function resolveNoteTarget(ev: PlannerEventDto): {
   readonly targetType:
     "series" | "occurrence" | "course_event" | "assignment" | "personal_event";
@@ -140,6 +200,7 @@ export function PlannerPage({
   isAdmin = false,
 }: Props) {
   const { locale, direction } = useAppConfig();
+  const isAr = locale === "ar";
   const s = getPlannerStrings(locale);
   const location = useLocation();
   const initialSearch = useMemo(
@@ -158,6 +219,12 @@ export function PlannerPage({
   const [leaderOpen, setLeaderOpen] = useState(
     () => initialSearch.get("mode") === "manage",
   );
+
+  // Schedule Group Deck, Animated Day Expansion & Scrollable Grid Density
+  const [scheduleGroup, setScheduleGroup] = useState<ScheduleGroupId>("all");
+  const [expandedDayKey, setExpandedDayKey] = useState<string | null>(null);
+  const [density, setDensity] = useState<GridDensity>("comfy");
+  const [extendedHours, setExtendedHours] = useState(false);
 
   const [courses, setCourses] = useState<ReadonlyArray<CourseOptionDto>>([]);
   const [events, setEvents] = useState<ReadonlyArray<PlannerEventDto>>([]);
@@ -202,31 +269,44 @@ export function PlannerPage({
   const [clashDrawerOpen, setClashDrawerOpen] = useState(false);
   const [icsFeedback, setIcsFeedback] = useState<string | null>(null);
 
-  // New Timetable form
+  // New Timetable form (Sidebar)
   const [addingTimetable, setAddingTimetable] = useState(false);
   const [newTtName, setNewTtName] = useState("");
   const [newTtColor, setNewTtColor] = useState("#0284c7");
   const [newTtAllowOverlap, setNewTtAllowOverlap] = useState(false);
 
-  // Inspector selection / Quick create
+  // Inspector selection
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
   const [skipReason, setSkipReason] = useState("");
   const [useTimeOpen, setUseTimeOpen] = useState(false);
   const [useTimeTitle, setUseTimeTitle] = useState("");
   const [useTimeTimetableId, setUseTimeTimetableId] = useState("");
 
+  // Customizable Unrestricted Card Studio (Create & Edit Study / Personal blocks)
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [editingPersonalId, setEditingPersonalId] = useState<string | null>(
+    null,
+  );
+  const [qcCategory, setQcCategory] = useState<"study" | "personal">("study");
   const [qcTitle, setQcTitle] = useState("");
   const [qcTimetableId, setQcTimetableId] = useState("");
+  const [qcAllDay, setQcAllDay] = useState(false);
   const [qcStart, setQcStart] = useState("");
   const [qcEnd, setQcEnd] = useState("");
+  const [qcColor, setQcColor] = useState("#1d4ed8");
+  const [qcCourseId, setQcCourseId] = useState("");
   const [qcLocation, setQcLocation] = useState("");
+  const [qcNotes, setQcNotes] = useState("");
   const [qcRepeat, setQcRepeat] = useState<
     "none" | "daily" | "weekly" | "biweekly"
   >("none");
+  const [qcRepeatUntil, setQcRepeatUntil] = useState("");
   const [qcFlexibility, setQcFlexibility] = useState<"fixed" | "flexible">(
-    "fixed",
+    "flexible",
   );
+  const [qcReminderMin, setQcReminderMin] = useState<string>("15");
+  const [inlineNewScheduleOpen, setInlineNewScheduleOpen] = useState(false);
+  const [inlineNewScheduleName, setInlineNewScheduleName] = useState("");
 
   // Notes search modal
   const [notesSearchOpen, setNotesSearchOpen] = useState(false);
@@ -257,7 +337,6 @@ export function PlannerPage({
     [selectedDate, settings.weekStartDay],
   );
 
-  // Active timetable IDs according to saved profile
   const activeTimetableParam = useMemo(() => {
     if (timetables.length === 0) return undefined;
     if (savedProfile === "exam_mode") {
@@ -268,7 +347,7 @@ export function PlannerPage({
     return undefined;
   }, [savedProfile, timetables]);
 
-  // Load main layered calendar
+  // Load main layered calendar (keeps full cross-schedule collisions alive)
   useEffect(() => {
     let cancelled = false;
     let rangeStart: Date;
@@ -389,6 +468,85 @@ export function PlannerPage({
     }
   }
 
+  const timetableKindById = useMemo(() => {
+    const map = new Map<string, TimetableDto["kind"]>();
+    for (const tt of timetables) {
+      map.set(tt.id, tt.kind);
+    }
+    return map;
+  }, [timetables]);
+
+  const scheduleGroupsMeta = useMemo(() => {
+    const counts: Record<ScheduleGroupId, number> = {
+      all: events.length,
+      college: 0,
+      deadlines: 0,
+      study: 0,
+      personal: 0,
+    };
+    const clashes: Record<ScheduleGroupId, number> = {
+      all: collisions.length,
+      college: 0,
+      deadlines: 0,
+      study: 0,
+      personal: 0,
+    };
+    for (const ev of events) {
+      const g = classifyScheduleGroup(ev, timetableKindById);
+      counts[g] += 1;
+      if (ev.collisionSeverity && !ev.skipped) {
+        clashes[g] += 1;
+      }
+    }
+    return [
+      {
+        id: "all" as const,
+        label: isAr ? "كل الجداول" : "All Schedules",
+        accent: "#0f766e",
+        count: counts.all,
+        clashCount: clashes.all,
+      },
+      {
+        id: "college" as const,
+        label: isAr
+          ? "الكلية (محاضرات · سكاشن · معامل)"
+          : "College (Lectures · Labs)",
+        accent: "#0d9488",
+        count: counts.college,
+        clashCount: clashes.college,
+      },
+      {
+        id: "deadlines" as const,
+        label: isAr ? "التسليمات والامتحانات" : "Deadlines & Exams",
+        accent: "#dc2626",
+        count: counts.deadlines,
+        clashCount: clashes.deadlines,
+      },
+      {
+        id: "study" as const,
+        label: isAr ? "جلسات المذاكرة" : "Study Sessions",
+        accent: "#1d4ed8",
+        count: counts.study,
+        clashCount: clashes.study,
+      },
+      {
+        id: "personal" as const,
+        label: isAr ? "شخصي وخروجات" : "Personal & Going Out",
+        accent: "#7c3aed",
+        count: counts.personal,
+        clashCount: clashes.personal,
+      },
+    ];
+  }, [collisions.length, events, isAr, timetableKindById]);
+
+  const visibleEvents = useMemo(
+    () =>
+      events.filter((ev) =>
+        matchesScheduleGroup(ev, scheduleGroup, timetableKindById),
+      ),
+    [events, scheduleGroup, timetableKindById],
+  );
+
   const selectedEvent = useMemo(
     () =>
       events.find((e) => e.occurrenceKey === selectedEventKey) ??
@@ -414,47 +572,194 @@ export function PlannerPage({
     [timetables],
   );
 
-  // Pre-save overlap check when quick-creating a personal event
-  const quickCreateHasOverlap = useMemo(() => {
-    if (!quickCreateOpen || !qcStart || !qcEnd) return false;
+  // Live pre-save collision list across ALL schedules (even if filtered!)
+  const quickCreateClashingEvents = useMemo(() => {
+    if (!quickCreateOpen || qcAllDay || !qcStart || !qcEnd) return [];
     const st = new Date(qcStart).getTime();
     const en = new Date(qcEnd).getTime();
-    if (Number.isNaN(st) || Number.isNaN(en) || en <= st) return false;
-    return events.some((ev) => {
-      if (ev.allDay || ev.skipped || ev.status === "cancelled" || !ev.endsAt) {
+    if (Number.isNaN(st) || Number.isNaN(en) || en <= st) return [];
+    return events.filter((ev) => {
+      if (
+        ev.allDay ||
+        ev.skipped ||
+        ev.status === "cancelled" ||
+        !ev.endsAt ||
+        (editingPersonalId && ev.personalEventId === editingPersonalId)
+      ) {
         return false;
       }
       const evSt = new Date(ev.startsAt).getTime();
       const evEn = new Date(ev.endsAt).getTime();
       return st < evEn && evSt < en;
     });
-  }, [events, qcEnd, qcStart, quickCreateOpen]);
+  }, [editingPersonalId, events, qcAllDay, qcEnd, qcStart, quickCreateOpen]);
 
-  function openQuickCreateAt(day: Date, hour: number) {
+  const currentDurationMin = useMemo(() => {
+    if (!qcStart || !qcEnd) return 60;
+    const diff = Math.round(
+      (new Date(qcEnd).getTime() - new Date(qcStart).getTime()) / 60000,
+    );
+    return diff > 0 ? diff : 60;
+  }, [qcEnd, qcStart]);
+
+  function pickDefaultTimetable(category: "study" | "personal") {
+    if (category === "study") {
+      return (
+        personalTimetables.find((t) => t.kind === "study") ??
+        personalTimetables[0]
+      );
+    }
+    return (
+      personalTimetables.find(
+        (t) =>
+          t.kind === "personal" || t.kind === "custom" || t.kind === "work",
+      ) ?? personalTimetables[0]
+    );
+  }
+
+  function openQuickCreateAt(
+    day: Date,
+    hour: number,
+    preferredCategory?: "study" | "personal",
+  ) {
+    const inferredCategory: "study" | "personal" =
+      preferredCategory ??
+      (scheduleGroup === "personal" ? "personal" : "study");
     const start = new Date(day);
     start.setHours(hour, 0, 0, 0);
     const end = new Date(day);
-    end.setHours(Math.min(23, hour + 1), 0, 0, 0);
+    end.setHours(Math.min(23, hour + 1), hour === 23 ? 59 : 0, 0, 0);
+
+    const targetTt = pickDefaultTimetable(inferredCategory);
+
     setSelectedEventKey(null);
+    setEditingPersonalId(null);
+    setQcCategory(inferredCategory);
     setQcTitle("");
     setQcLocation("");
+    setQcNotes("");
+    setQcAllDay(false);
     setQcStart(toDatetimeLocalValue(start));
     setQcEnd(toDatetimeLocalValue(end));
-    const defaultTt =
-      personalTimetables.find((t) => t.kind === "study") ??
-      personalTimetables[0];
-    setQcTimetableId(defaultTt?.id ?? "");
-    setQcFlexibility(defaultTt?.kind === "study" ? "flexible" : "fixed");
+    setQcTimetableId(targetTt?.id ?? "");
+    setQcColor(
+      targetTt?.color || (inferredCategory === "study" ? "#1d4ed8" : "#7c3aed"),
+    );
+    setQcCourseId(courseFilter || "");
+    setQcFlexibility(inferredCategory === "study" ? "flexible" : "fixed");
     setQcRepeat("none");
+    setQcRepeatUntil("");
+    setQcReminderMin(
+      targetTt?.defaultReminderMin != null
+        ? String(targetTt.defaultReminderMin)
+        : "15",
+    );
+    setInlineNewScheduleOpen(false);
     setQuickCreateOpen(true);
+  }
+
+  function openEditPersonalCard(ev: PlannerEventDto) {
+    if (!ev.personalEventId) return;
+    const start = new Date(ev.startsAt);
+    const end = ev.endsAt
+      ? new Date(ev.endsAt)
+      : new Date(start.getTime() + 3600000);
+    const kind = ev.timetableId ? timetableKindById.get(ev.timetableId) : null;
+    const cat: "study" | "personal" =
+      ev.type === "study" || kind === "study" ? "study" : "personal";
+
+    setEditingPersonalId(ev.personalEventId);
+    setQcCategory(cat);
+    setQcTitle(ev.title);
+    setQcTimetableId(ev.timetableId ?? personalTimetables[0]?.id ?? "");
+    setQcAllDay(ev.allDay);
+    setQcStart(toDatetimeLocalValue(start));
+    setQcEnd(toDatetimeLocalValue(end));
+    setQcColor(ev.color || "#1d4ed8");
+    setQcCourseId(ev.courseId ?? "");
+    setQcLocation(ev.location ?? "");
+    setQcNotes("");
+    setQcRepeat("none");
+    setQcRepeatUntil("");
+    setQcFlexibility(ev.flexibility || "flexible");
+    setQcReminderMin("15");
+    setInlineNewScheduleOpen(false);
+    setQuickCreateOpen(true);
+  }
+
+  function handleSwitchCardCategory(nextCat: "study" | "personal") {
+    setQcCategory(nextCat);
+    const targetTt = pickDefaultTimetable(nextCat);
+    if (targetTt) {
+      setQcTimetableId(targetTt.id);
+      setQcColor(targetTt.color);
+    } else {
+      setQcColor(nextCat === "study" ? "#1d4ed8" : "#7c3aed");
+    }
+    setQcFlexibility(nextCat === "study" ? "flexible" : "fixed");
+  }
+
+  function applyDurationPreset(minutes: number) {
+    const base = qcStart ? new Date(qcStart) : new Date();
+    if (Number.isNaN(base.getTime())) return;
+    const nextEnd = new Date(base.getTime() + minutes * 60000);
+    setQcAllDay(false);
+    setQcEnd(toDatetimeLocalValue(nextEnd));
+  }
+
+  function snapCardToNextFreeSlot() {
+    const neededMin = Math.max(30, currentDurationMin);
+    const desiredStartMs = qcStart ? new Date(qcStart).getTime() : Date.now();
+    const candidate =
+      freeSlots.find(
+        (slot) =>
+          slot.minutes >= neededMin &&
+          new Date(slot.endsAt).getTime() > desiredStartMs,
+      ) ?? freeSlots.find((slot) => slot.minutes >= 30);
+    if (!candidate) return;
+    const st = new Date(
+      Math.max(new Date(candidate.startsAt).getTime(), desiredStartMs),
+    );
+    const slotEndMs = new Date(candidate.endsAt).getTime();
+    const actualStart =
+      st.getTime() + neededMin * 60000 <= slotEndMs
+        ? st
+        : new Date(candidate.startsAt);
+    const actualEnd = new Date(
+      Math.min(slotEndMs, actualStart.getTime() + neededMin * 60000),
+    );
+    setQcStart(toDatetimeLocalValue(actualStart));
+    setQcEnd(toDatetimeLocalValue(actualEnd));
+  }
+
+  async function handleCreateInlineSchedule() {
+    if (!inlineNewScheduleName.trim()) return;
+    const created = await plannerService.createTimetable({
+      name: inlineNewScheduleName.trim(),
+      color: qcColor,
+      kind: qcCategory === "study" ? "study" : "personal",
+      allowOverlap: false,
+    });
+    setInlineNewScheduleName("");
+    setInlineNewScheduleOpen(false);
+    setQcTimetableId(created.id);
+    bumpRefresh();
   }
 
   async function submitQuickCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!qcTitle.trim() || !qcStart || !qcEnd) return;
+    if (!qcTitle.trim() || !qcStart) return;
     const startDate = new Date(qcStart);
-    const endDate = new Date(qcEnd);
-    const dowCode = ICS_DAY_CODES[isoDayOfWeek(startDate)] ?? "SA";
+    const rawEnd = qcEnd
+      ? new Date(qcEnd)
+      : new Date(startDate.getTime() + 3600000);
+    const endDate =
+      qcAllDay || rawEnd.getTime() <= startDate.getTime()
+        ? endOfDayLocal(startDate)
+        : rawEnd;
+    const actualStart = qcAllDay ? startOfDayLocal(startDate) : startDate;
+
+    const dowCode = ICS_DAY_CODES[isoDayOfWeek(actualStart)] ?? "SA";
     const rrule =
       qcRepeat === "daily"
         ? "FREQ=DAILY;INTERVAL=1"
@@ -464,16 +769,29 @@ export function PlannerPage({
             ? `FREQ=WEEKLY;INTERVAL=2;BYDAY=${dowCode}`
             : null;
 
-    await plannerService.createPersonalEvent({
+    const payload = {
       timetableId: qcTimetableId || null,
       title: qcTitle.trim(),
+      notes: qcNotes.trim() || null,
       location: qcLocation.trim() || null,
-      startsAt: startDate.toISOString(),
+      startsAt: actualStart.toISOString(),
       endsAt: endDate.toISOString(),
+      allDay: qcAllDay,
       rrule,
+      rruleUntil: rrule && qcRepeatUntil ? qcRepeatUntil : null,
       flexibility: qcFlexibility,
-    });
+      courseId: qcCourseId || null,
+      color: qcColor || null,
+      reminderMin: qcReminderMin === "" ? null : Number(qcReminderMin),
+    };
+
+    if (editingPersonalId) {
+      await plannerService.updatePersonalEvent(editingPersonalId, payload);
+    } else {
+      await plannerService.createPersonalEvent(payload);
+    }
     setQuickCreateOpen(false);
+    setEditingPersonalId(null);
     bumpRefresh();
   }
 
@@ -640,12 +958,23 @@ export function PlannerPage({
 
   const totalFreeHours = useMemo(() => {
     const mins = freeSlots
-      .filter((s) => s.minutes >= 90)
+      .filter((sItem) => sItem.minutes >= 90)
       .reduce((acc, cur) => acc + cur.minutes, 0);
     return Math.round(mins / 60);
   }, [freeSlots]);
 
   const eventsByDay = useMemo(() => {
+    const map = new Map<string, PlannerEventDto[]>();
+    for (const ev of visibleEvents) {
+      const k = localDateKey(new Date(ev.startsAt));
+      const arr = map.get(k);
+      if (arr) arr.push(ev);
+      else map.set(k, [ev]);
+    }
+    return map;
+  }, [visibleEvents]);
+
+  const allEventsByDay = useMemo(() => {
     const map = new Map<string, PlannerEventDto[]>();
     for (const ev of events) {
       const k = localDateKey(new Date(ev.startsAt));
@@ -656,24 +985,31 @@ export function PlannerPage({
     return map;
   }, [events]);
 
+  const effectiveStartHour = extendedHours
+    ? Math.min(6, settings.dayStartHour)
+    : settings.dayStartHour;
+  const effectiveEndHour = extendedHours
+    ? Math.max(24, settings.dayEndHour)
+    : settings.dayEndHour;
+
   const hoursList = useMemo(() => {
     const out: number[] = [];
-    for (let h = settings.dayStartHour; h < settings.dayEndHour; h++) {
+    for (let h = effectiveStartHour; h < effectiveEndHour; h++) {
       out.push(h);
     }
     return out;
-  }, [settings.dayEndHour, settings.dayStartHour]);
+  }, [effectiveEndHour, effectiveStartHour]);
 
   const todayKey = localDateKey(new Date());
   const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
   const nowPct =
-    ((nowMinutes - settings.dayStartHour * 60) /
-      Math.max(60, (settings.dayEndHour - settings.dayStartHour) * 60)) *
+    ((nowMinutes - effectiveStartHour * 60) /
+      Math.max(60, (effectiveEndHour - effectiveStartHour) * 60)) *
     100;
 
   const periodLabel =
     view === "month"
-      ? new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+      ? new Intl.DateTimeFormat(isAr ? "ar-EG" : "en-US", {
           month: "long",
           year: "numeric",
         }).format(selectedDate)
@@ -684,29 +1020,201 @@ export function PlannerPage({
             locale,
           )}`;
 
+  function toggleDayExpand(day: Date) {
+    const key = localDateKey(day);
+    setSelectedDate(day);
+    setExpandedDayKey((prev) => (prev === key ? null : key));
+  }
+
+  const expandedDayDate = expandedDayKey
+    ? parseLocalDateKey(expandedDayKey)
+    : null;
+  const expandedDayEvents = useMemo(() => {
+    if (!expandedDayKey) return [];
+    return [...(eventsByDay.get(expandedDayKey) ?? [])].sort(
+      (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+    );
+  }, [eventsByDay, expandedDayKey]);
+
+  const expandedDayClashes = useMemo(
+    () =>
+      expandedDayKey
+        ? (allEventsByDay.get(expandedDayKey) ?? []).filter(
+            (e) => e.collisionSeverity && !e.skipped,
+          ).length
+        : 0,
+    [allEventsByDay, expandedDayKey],
+  );
+
+  const quickTitlePresets =
+    qcCategory === "study"
+      ? isAr
+        ? ["مذاكرة عميقة", "حل شيت", "مراجعة امتحان", "تلخيص محاضرة"]
+        : ["Deep Study", "Sheet Practice", "Exam Revision", "Lecture Recap"]
+      : isAr
+        ? ["خروجة مع الأصحاب", "جيم / رياضة", "مشوار شخصي", "قهوة واستراحة"]
+        : ["Going Out", "Gym / Workout", "Personal Errand", "Coffee & Break"];
+
+  function renderExpandedDayPreview() {
+    if (!expandedDayDate || !expandedDayKey) return null;
+    if (view !== "week" && view !== "month") return null;
+    return (
+      <section
+        className={styles.dayPreviewPanel}
+        aria-label={
+          isAr
+            ? `معاينة يوم ${formatFullDate(expandedDayDate, locale)}`
+            : `Day preview for ${formatFullDate(expandedDayDate, locale)}`
+        }
+      >
+        <div className={styles.dayPreviewHead}>
+          <div className={styles.dayPreviewTitleWrap}>
+            <h4>✨ {formatFullDate(expandedDayDate, locale)}</h4>
+            <span className={styles.freePill}>
+              {expandedDayEvents.length} {isAr ? "عنصر مجدول" : "scheduled"}
+            </span>
+            {expandedDayClashes > 0 ? (
+              <button
+                type="button"
+                className={styles.clashPill}
+                onClick={() => setClashDrawerOpen(true)}
+              >
+                ⚠ {expandedDayClashes}{" "}
+                {isAr ? "تعارض في هذا اليوم" : "clashing"}
+              </button>
+            ) : null}
+          </div>
+          <div className={styles.inlineRow}>
+            <button
+              type="button"
+              className={styles.accentBtn}
+              onClick={() => openQuickCreateAt(expandedDayDate, 16, "study")}
+            >
+              + {isAr ? "جلسة مذاكرة" : "Study Session"}
+            </button>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() => openQuickCreateAt(expandedDayDate, 19, "personal")}
+            >
+              + {isAr ? "شخصي / خروجة" : "Personal / Going Out"}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => {
+                setSelectedDate(expandedDayDate);
+                setView("day");
+              }}
+            >
+              {isAr ? "فتح اليوم كاملاً" : "Full Day View"}
+            </button>
+            <button
+              type="button"
+              className={styles.tinyBtn}
+              aria-label={isAr ? "إغلاق معاينة اليوم" : "Close day preview"}
+              onClick={() => setExpandedDayKey(null)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        {expandedDayEvents.length === 0 ? (
+          <p className={styles.mutedSmall} style={{ margin: 0 }}>
+            {isAr
+              ? "لا توجد مواعيد في هذا الفلتر لهذا اليوم — اضغط إضافة جلسة مذاكرة أو مشوار شخصي."
+              : "No items in this schedule group for this day — add a study block or personal plan."}
+          </p>
+        ) : (
+          <div className={styles.dayPreviewRail}>
+            {expandedDayEvents.map((ev) => {
+              const groupTag = classifyScheduleGroup(ev, timetableKindById);
+              return (
+                <button
+                  key={ev.occurrenceKey}
+                  type="button"
+                  className={styles.dayPreviewCard}
+                  style={{ ["--card-color" as string]: ev.color || "#0f766e" }}
+                  onClick={() => {
+                    setQuickCreateOpen(false);
+                    setSelectedEventKey(ev.occurrenceKey);
+                  }}
+                >
+                  <div className={styles.dayStreamTop}>
+                    <span className={styles.pill}>{groupTag}</span>
+                    {ev.collisionSeverity ? (
+                      <span className={styles.groupClashTag}>
+                        ⚠ {ev.collisionSeverity}
+                      </span>
+                    ) : null}
+                  </div>
+                  <strong>
+                    {ev.skipped ? "[Skipped] " : ""}
+                    {ev.title}
+                  </strong>
+                  <span className={styles.mutedSmall}>
+                    {ev.allDay
+                      ? isAr
+                        ? "طوال اليوم"
+                        : "All day"
+                      : `${formatShortTime(ev.startsAt, locale)}${
+                          ev.endsAt
+                            ? ` – ${formatShortTime(ev.endsAt, locale)}`
+                            : ""
+                        }`}
+                    {ev.location ? ` · ${ev.location}` : ""}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   function renderTimeGrid(columns: ReadonlyArray<Date>) {
+    const isSingleDay = columns.length === 1;
     return (
       <div
         className={styles.timeGridWrap}
-        style={{ ["--cols" as string]: String(columns.length) }}
+        style={{
+          ["--cols" as string]: String(columns.length),
+          ["--hour-h" as string]: `${DENSITY_HEIGHT_PX[density]}px`,
+        }}
       >
         <div className={styles.timeGridHeader}>
-          <span />
+          <span className={styles.cornerAxisCell} />
           {columns.map((day) => {
             const key = localDateKey(day);
+            const count = (eventsByDay.get(key) ?? []).length;
+            const dayHasClash = (allEventsByDay.get(key) ?? []).some(
+              (ev) => ev.collisionSeverity && !ev.skipped,
+            );
+            const isExpanded = !isSingleDay && expandedDayKey === key;
             return (
               <button
                 key={key}
                 type="button"
                 className={styles.dayColHeader}
                 data-today={key === todayKey}
+                data-expanded={isExpanded}
+                aria-expanded={isSingleDay ? undefined : isExpanded}
                 onClick={() => {
-                  setSelectedDate(day);
-                  setView("day");
+                  if (isSingleDay) {
+                    setSelectedDate(day);
+                  } else {
+                    toggleDayExpand(day);
+                  }
                 }}
               >
                 <span>{formatDayShort(day, locale)}</span>
                 <strong>{day.getDate()}</strong>
+                <small className={styles.dayHeaderMeta}>
+                  {dayHasClash ? "⚠ " : ""}
+                  {count} {isAr ? "مواعيد" : "items"}
+                </small>
               </button>
             );
           })}
@@ -723,31 +1231,36 @@ export function PlannerPage({
 
           {columns.map((day) => {
             const key = localDateKey(day);
+            const isExpanded = !isSingleDay && expandedDayKey === key;
             const dayEvents = eventsByDay.get(key) ?? [];
             const positioned = layoutDayTimedEvents(
               dayEvents,
-              settings.dayStartHour,
-              settings.dayEndHour,
+              effectiveStartHour,
+              effectiveEndHour,
             );
             const gapBlocks = showFreeGaps
               ? layoutAuxiliaryBlocks(
                   freeSlots.filter((g) => g.minutes >= 90),
                   key,
-                  settings.dayStartHour,
-                  settings.dayEndHour,
+                  effectiveStartHour,
+                  effectiveEndHour,
                 )
               : [];
             const ghostBlocks = showSuggestions
               ? layoutAuxiliaryBlocks(
                   visibleSuggestions,
                   key,
-                  settings.dayStartHour,
-                  settings.dayEndHour,
+                  effectiveStartHour,
+                  effectiveEndHour,
                 )
               : [];
 
             return (
-              <div key={key} className={styles.dayTrack}>
+              <div
+                key={key}
+                className={styles.dayTrack}
+                data-expanded={isExpanded}
+              >
                 {hoursList.map((hr) => (
                   <div
                     key={hr}
@@ -889,6 +1402,13 @@ export function PlannerPage({
           <p className={styles.subtitle}>{s.subtitle}</p>
         </div>
         <div className={styles.topActions}>
+          <button
+            type="button"
+            className={styles.accentBtn}
+            onClick={() => openQuickCreateAt(selectedDate, 16)}
+          >
+            + {isAr ? "إضافة مذاكرة / مشوار" : "Add Study / Personal"}
+          </button>
           <Link to="/dashboard" className={styles.secondaryBtn}>
             {s.backToDashboard}
           </Link>
@@ -919,6 +1439,36 @@ export function PlannerPage({
           onScheduleMutated={bumpRefresh}
         />
       ) : null}
+
+      {/* Horizontally Scrollable Schedule Group Deck */}
+      <nav
+        className={styles.scheduleDeck}
+        aria-label={isAr ? "مجموعات الجداول" : "Schedule groups"}
+      >
+        {scheduleGroupsMeta.map((grp) => (
+          <button
+            key={grp.id}
+            type="button"
+            className={styles.scheduleGroupPill}
+            data-active={scheduleGroup === grp.id}
+            aria-pressed={scheduleGroup === grp.id}
+            style={{ ["--group-accent" as string]: grp.accent }}
+            onClick={() => setScheduleGroup(grp.id)}
+          >
+            <span className={styles.groupDot} />
+            <span>{grp.label}</span>
+            <span className={styles.groupCount}>{grp.count}</span>
+            {grp.clashCount > 0 ? (
+              <span
+                className={styles.groupClashTag}
+                title={isAr ? "تعارضات نشطة" : "Active clashes"}
+              >
+                ⚠ {grp.clashCount}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </nav>
 
       {/* Live Clashes, Free Time & Opt-In Suggestions Bar */}
       <div className={styles.statusBar}>
@@ -1032,7 +1582,7 @@ export function PlannerPage({
                 ‹
               </button>
               <span>
-                {new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-US", {
+                {new Intl.DateTimeFormat(isAr ? "ar-EG" : "en-US", {
                   month: "short",
                   year: "numeric",
                 }).format(selectedDate)}
@@ -1056,7 +1606,10 @@ export function PlannerPage({
                     data-outside={day.getMonth() !== selectedDate.getMonth()}
                     data-today={k === todayKey}
                     data-selected={k === localDateKey(selectedDate)}
-                    onClick={() => setSelectedDate(day)}
+                    onClick={() => {
+                      setSelectedDate(day);
+                      setExpandedDayKey(k);
+                    }}
                   >
                     {day.getDate()}
                   </button>
@@ -1274,22 +1827,121 @@ export function PlannerPage({
               <span className={styles.periodTitle}>{periodLabel}</span>
             </div>
 
-            <div className={styles.viewTabs} role="group" aria-label="Views">
-              {(
-                ["week", "day", "month", "agenda", "deadlines", "term"] as const
-              ).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={styles.viewTabBtn}
-                  aria-pressed={view === mode}
-                  onClick={() => setView(mode)}
-                >
-                  {s.views[mode]}
-                </button>
-              ))}
+            <div className={styles.stageControlsRight}>
+              {(view === "week" || view === "day") && (
+                <>
+                  <div
+                    className={styles.densityPills}
+                    role="group"
+                    aria-label={isAr ? "كثافة الشبكة" : "Schedule zoom"}
+                  >
+                    {(["compact", "comfy", "spacious"] as const).map((dKey) => (
+                      <button
+                        key={dKey}
+                        type="button"
+                        className={styles.densityBtn}
+                        data-active={density === dKey}
+                        onClick={() => setDensity(dKey)}
+                      >
+                        {dKey === "compact"
+                          ? isAr
+                            ? "مضغوط"
+                            : "Compact"
+                          : dKey === "comfy"
+                            ? isAr
+                              ? "مريح"
+                              : "Comfy"
+                            : isAr
+                              ? "واسع"
+                              : "Spacious"}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.tinyBtn}
+                    onClick={() => setExtendedHours((v) => !v)}
+                  >
+                    {extendedHours
+                      ? isAr
+                        ? "ساعات الدراسة"
+                        : "Core hrs"
+                      : isAr
+                        ? "اليوم كامل 24س"
+                        : "06:00–24:00"}
+                  </button>
+                </>
+              )}
+
+              <div className={styles.viewTabs} role="group" aria-label="Views">
+                {(
+                  [
+                    "week",
+                    "day",
+                    "month",
+                    "agenda",
+                    "deadlines",
+                    "term",
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={styles.viewTabBtn}
+                    aria-pressed={view === mode}
+                    onClick={() => setView(mode)}
+                  >
+                    {s.views[mode]}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+
+          {/* Horizontal Scrollable Week Day-Stream Strip */}
+          {view === "week" ? (
+            <div
+              className={styles.dayStreamRail}
+              aria-label={isAr ? "شريط أيام الأسبوع" : "Week day stream"}
+            >
+              {weekDays.map((day) => {
+                const key = localDateKey(day);
+                const dayItems = eventsByDay.get(key) ?? [];
+                const isExpanded = expandedDayKey === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={styles.dayStreamCard}
+                    data-expanded={isExpanded}
+                    onClick={() => toggleDayExpand(day)}
+                  >
+                    <div className={styles.dayStreamTop}>
+                      <strong>
+                        {formatDayShort(day, locale)} {day.getDate()}
+                      </strong>
+                      <span className={styles.mutedSmall}>
+                        {dayItems.length}
+                      </span>
+                    </div>
+                    <div className={styles.dayStreamDots}>
+                      {dayItems.slice(0, 7).map((ev) => (
+                        <span
+                          key={ev.occurrenceKey}
+                          className={styles.dayStreamDot}
+                          style={{ background: ev.color || "#0f766e" }}
+                          title={ev.title}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {/* Smooth Animated Expanded Day Preview */}
+          {renderExpandedDayPreview()}
 
           {status === "loading" && events.length === 0 ? (
             <p role="status">{s.loading}</p>
@@ -1313,6 +1965,7 @@ export function PlannerPage({
               {monthDays.map((day) => {
                 const key = localDateKey(day);
                 const list = eventsByDay.get(key) ?? [];
+                const isExpanded = expandedDayKey === key;
                 const heat =
                   list.length >= 5
                     ? "heavy"
@@ -1320,25 +1973,42 @@ export function PlannerPage({
                       ? "busy"
                       : "calm";
                 return (
-                  <div key={key} className={styles.monthCell} data-heat={heat}>
-                    <button
-                      type="button"
-                      className={styles.tinyBtn}
-                      onClick={() => {
-                        setSelectedDate(day);
-                        setView("day");
-                      }}
-                    >
-                      {day.getDate()}
-                    </button>
+                  <div
+                    key={key}
+                    className={styles.monthCell}
+                    data-heat={heat}
+                    data-expanded={isExpanded}
+                    onClick={() => toggleDayExpand(day)}
+                  >
+                    <div className={styles.dayStreamTop}>
+                      <button
+                        type="button"
+                        className={styles.tinyBtn}
+                        onClick={(evClick) => {
+                          evClick.stopPropagation();
+                          toggleDayExpand(day);
+                        }}
+                      >
+                        {day.getDate()}
+                      </button>
+                      {list.length > 0 ? (
+                        <small className={styles.mutedSmall}>
+                          {list.length}
+                        </small>
+                      ) : null}
+                    </div>
                     {list.slice(0, 4).map((ev) => (
                       <button
                         key={ev.occurrenceKey}
                         type="button"
                         className={styles.monthChip}
                         style={{ background: ev.color || "#0f766e" }}
-                        onClick={() => setSelectedEventKey(ev.occurrenceKey)}
+                        onClick={(evClick) => {
+                          evClick.stopPropagation();
+                          setSelectedEventKey(ev.occurrenceKey);
+                        }}
                       >
+                        {ev.collisionSeverity === "hard" ? "⚠ " : ""}
                         {ev.hasClassNote || ev.hasMyNote ? "📝 " : ""}
                         {ev.title}
                       </button>
@@ -1454,11 +2124,17 @@ export function PlannerPage({
           )}
         </section>
 
-        {/* RIGHT INSPECTOR / QUICK CREATE / RICH NOTES */}
+        {/* RIGHT INSPECTOR / CUSTOMIZABLE STUDY & PERSONAL STUDIO / RICH NOTES */}
         <aside className={styles.inspector} aria-label={s.popover.heading}>
           <div className={styles.inspectorHead}>
             <h3>
-              {quickCreateOpen ? s.quickCreate.heading : s.popover.heading}
+              {quickCreateOpen
+                ? editingPersonalId
+                  ? isAr
+                    ? "تعديل وتخصيص البطاقة"
+                    : "Customize Block"
+                  : s.quickCreate.heading
+                : s.popover.heading}
             </h3>
             {(selectedEvent || quickCreateOpen) && (
               <button
@@ -1467,6 +2143,7 @@ export function PlannerPage({
                 onClick={() => {
                   setSelectedEventKey(null);
                   setQuickCreateOpen(false);
+                  setEditingPersonalId(null);
                 }}
               >
                 ×
@@ -1479,24 +2156,102 @@ export function PlannerPage({
               className={styles.quickCreateBox}
               onSubmit={submitQuickCreate}
             >
-              {quickCreateHasOverlap ? (
+              {/* Mode switcher: Study Session vs Personal / Going Out */}
+              <div className={styles.presetChipsRow}>
+                <button
+                  type="button"
+                  className={styles.presetChip}
+                  data-active={qcCategory === "study"}
+                  onClick={() => handleSwitchCardCategory("study")}
+                >
+                  📚 {isAr ? "جلسة مذاكرة" : "Study Session"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.presetChip}
+                  data-active={qcCategory === "personal"}
+                  onClick={() => handleSwitchCardCategory("personal")}
+                >
+                  🌟 {isAr ? "شخصي / خروجة" : "Personal / Going Out"}
+                </button>
+              </div>
+
+              {quickCreateClashingEvents.length > 0 ? (
                 <div className={styles.errBanner} role="alert">
-                  ⚠ {s.quickCreate.clashWarning}
+                  <div>
+                    ⚠ {s.quickCreate.clashWarning} (
+                    {quickCreateClashingEvents.map((e) => e.title).join(", ")})
+                  </div>
+                  {freeSlots.length > 0 ? (
+                    <button
+                      type="button"
+                      className={styles.tinyBtn}
+                      style={{ marginTop: "0.35rem" }}
+                      onClick={snapCardToNextFreeSlot}
+                    >
+                      ✨{" "}
+                      {isAr ? "انقل لأقرب وقت متاح" : "Snap to next free slot"}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
+
+              {/* Quick 1-tap templates + unrestricted title */}
+              <div className={styles.presetChipsRow}>
+                {quickTitlePresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={styles.presetChip}
+                    data-active={qcTitle === preset}
+                    onClick={() => setQcTitle(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
               <label className={styles.compactLabel}>
                 <span>{s.quickCreate.titleLabel}</span>
                 <input
                   required
+                  placeholder={
+                    qcCategory === "study"
+                      ? isAr
+                        ? "مثال: مراجعة شبكات شيت 4..."
+                        : "e.g. Networks Sheet 4 deep practice..."
+                      : isAr
+                        ? "مثال: خروجة عشاء / جيم / مشوار..."
+                        : "e.g. Going out with friends / Gym / Errands..."
+                  }
                   value={qcTitle}
                   onChange={(e) => setQcTitle(e.target.value)}
                 />
               </label>
-              <label className={styles.compactLabel}>
-                <span>{s.quickCreate.timetableLabel}</span>
+
+              {/* Target Schedule + inline new custom schedule */}
+              <div className={styles.compactLabel}>
+                <div className={styles.dayStreamTop}>
+                  <span>{s.quickCreate.timetableLabel}</span>
+                  <button
+                    type="button"
+                    className={styles.tinyBtn}
+                    onClick={() => setInlineNewScheduleOpen((v) => !v)}
+                  >
+                    + {isAr ? "جدول مخصص" : "Custom schedule"}
+                  </button>
+                </div>
                 <select
+                  aria-label={s.quickCreate.timetableLabel}
                   value={qcTimetableId}
-                  onChange={(e) => setQcTimetableId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setQcTimetableId(nextId);
+                    const found = personalTimetables.find(
+                      (t) => t.id === nextId,
+                    );
+                    if (found?.color) setQcColor(found.color);
+                  }}
                 >
                   {personalTimetables.map((tt) => (
                     <option key={tt.id} value={tt.id}>
@@ -1504,61 +2259,216 @@ export function PlannerPage({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className={styles.compactLabel}>
-                <span>{s.quickCreate.startLabel}</span>
+              </div>
+
+              {inlineNewScheduleOpen ? (
+                <div className={styles.inlineRow}>
+                  <input
+                    style={{ flex: 1 }}
+                    placeholder={
+                      isAr
+                        ? "اسم الجدول (خروجات، جيم...)"
+                        : "Schedule name (Going Out, Gym...)"
+                    }
+                    value={inlineNewScheduleName}
+                    onChange={(e) => setInlineNewScheduleName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => void handleCreateInlineSchedule()}
+                  >
+                    {isAr ? "إضافة" : "Create"}
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Color Swatches + Unrestricted Color Picker */}
+              <div className={styles.compactLabel}>
+                <span>{isAr ? "لون البطاقة" : "Card color"}</span>
+                <div className={styles.paletteRow}>
+                  {CARD_SWATCHES.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      className={styles.paletteSwatch}
+                      aria-label={`Color ${hex}`}
+                      data-active={qcColor.toLowerCase() === hex.toLowerCase()}
+                      style={{ backgroundColor: hex }}
+                      onClick={() => setQcColor(hex)}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label={isAr ? "لون مخصص" : "Custom color"}
+                    value={qcColor}
+                    onChange={(e) => setQcColor(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Unrestricted Timing: All-day toggle, Start/End, and Duration chips */}
+              <label className={styles.toggleCheck}>
                 <input
-                  type="datetime-local"
-                  value={qcStart}
-                  onChange={(e) => setQcStart(e.target.value)}
+                  type="checkbox"
+                  checked={qcAllDay}
+                  onChange={(e) => setQcAllDay(e.target.checked)}
                 />
+                <span>
+                  {isAr ? "طوال اليوم (بدون تقييد بساعات)" : "All-day block"}
+                </span>
               </label>
+
+              <div className={styles.twoColFields}>
+                <label className={styles.compactLabel}>
+                  <span>{s.quickCreate.startLabel}</span>
+                  <input
+                    type="datetime-local"
+                    value={qcStart}
+                    onChange={(e) => setQcStart(e.target.value)}
+                  />
+                </label>
+                {!qcAllDay ? (
+                  <label className={styles.compactLabel}>
+                    <span>{s.quickCreate.endLabel}</span>
+                    <input
+                      type="datetime-local"
+                      value={qcEnd}
+                      onChange={(e) => setQcEnd(e.target.value)}
+                    />
+                  </label>
+                ) : null}
+              </div>
+
+              {!qcAllDay ? (
+                <div className={styles.presetChipsRow}>
+                  {DURATION_PRESETS_MIN.map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      className={styles.presetChip}
+                      data-active={currentDurationMin === mins}
+                      onClick={() => applyDurationPreset(mins)}
+                    >
+                      {formatDurationChip(mins)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Optional Course Link & Location */}
+              <div className={styles.twoColFields}>
+                <label className={styles.compactLabel}>
+                  <span>
+                    {isAr ? "ربط بمادة (اختياري)" : "Course (optional)"}
+                  </span>
+                  <select
+                    value={qcCourseId}
+                    onChange={(e) => setQcCourseId(e.target.value)}
+                  >
+                    <option value="">{isAr ? "بدون مادة" : "None"}</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className={styles.compactLabel}>
+                  <span>{s.quickCreate.locationLabel}</span>
+                  <input
+                    placeholder={
+                      isAr ? "البيت، كافيه، مكتبة..." : "Home, Cafe, Library..."
+                    }
+                    value={qcLocation}
+                    onChange={(e) => setQcLocation(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              {/* Notes / Goals */}
               <label className={styles.compactLabel}>
-                <span>{s.quickCreate.endLabel}</span>
-                <input
-                  type="datetime-local"
-                  value={qcEnd}
-                  onChange={(e) => setQcEnd(e.target.value)}
-                />
-              </label>
-              <label className={styles.compactLabel}>
-                <span>{s.quickCreate.locationLabel}</span>
-                <input
-                  value={qcLocation}
-                  onChange={(e) => setQcLocation(e.target.value)}
-                />
-              </label>
-              <label className={styles.compactLabel}>
-                <span>{s.quickCreate.repeatLabel}</span>
-                <select
-                  value={qcRepeat}
-                  onChange={(e) =>
-                    setQcRepeat(
-                      e.target.value as
-                        "none" | "daily" | "weekly" | "biweekly",
-                    )
+                <span>
+                  {isAr ? "تفاصيل أو أهداف الجلسة" : "Notes & checklist goals"}
+                </span>
+                <textarea
+                  rows={2}
+                  placeholder={
+                    isAr
+                      ? "اكتب أي تفاصيل أو خطوات تريد إنجازها بحرية..."
+                      : "Add custom goals, links, or personal details..."
                   }
-                >
-                  <option value="none">{s.quickCreate.repeatNone}</option>
-                  <option value="daily">{s.quickCreate.repeatDaily}</option>
-                  <option value="weekly">{s.quickCreate.repeatWeekly}</option>
-                  <option value="biweekly">
-                    {s.quickCreate.repeatBiweekly}
-                  </option>
-                </select>
+                  value={qcNotes}
+                  onChange={(e) => setQcNotes(e.target.value)}
+                />
               </label>
-              <label className={styles.compactLabel}>
-                <span>{s.quickCreate.flexibilityLabel}</span>
-                <select
-                  value={qcFlexibility}
-                  onChange={(e) =>
-                    setQcFlexibility(e.target.value as "fixed" | "flexible")
-                  }
-                >
-                  <option value="fixed">{s.quickCreate.fixed}</option>
-                  <option value="flexible">{s.quickCreate.flexible}</option>
-                </select>
-              </label>
+
+              {/* Recurrence, Flexibility & Reminder */}
+              <div className={styles.twoColFields}>
+                <label className={styles.compactLabel}>
+                  <span>{s.quickCreate.repeatLabel}</span>
+                  <select
+                    value={qcRepeat}
+                    onChange={(e) =>
+                      setQcRepeat(
+                        e.target.value as
+                          "none" | "daily" | "weekly" | "biweekly",
+                      )
+                    }
+                  >
+                    <option value="none">{s.quickCreate.repeatNone}</option>
+                    <option value="daily">{s.quickCreate.repeatDaily}</option>
+                    <option value="weekly">{s.quickCreate.repeatWeekly}</option>
+                    <option value="biweekly">
+                      {s.quickCreate.repeatBiweekly}
+                    </option>
+                  </select>
+                </label>
+
+                <label className={styles.compactLabel}>
+                  <span>{s.quickCreate.flexibilityLabel}</span>
+                  <select
+                    value={qcFlexibility}
+                    onChange={(e) =>
+                      setQcFlexibility(e.target.value as "fixed" | "flexible")
+                    }
+                  >
+                    <option value="fixed">{s.quickCreate.fixed}</option>
+                    <option value="flexible">{s.quickCreate.flexible}</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className={styles.twoColFields}>
+                {qcRepeat !== "none" ? (
+                  <label className={styles.compactLabel}>
+                    <span>{isAr ? "تكرار حتى تاريخ" : "Repeat until"}</span>
+                    <input
+                      type="date"
+                      value={qcRepeatUntil}
+                      onChange={(e) => setQcRepeatUntil(e.target.value)}
+                    />
+                  </label>
+                ) : null}
+
+                <label className={styles.compactLabel}>
+                  <span>{isAr ? "تذكير قبل الموعد" : "Reminder"}</span>
+                  <select
+                    value={qcReminderMin}
+                    onChange={(e) => setQcReminderMin(e.target.value)}
+                  >
+                    <option value="">
+                      {isAr ? "بدون تذكير" : "No reminder"}
+                    </option>
+                    <option value="10">10 min</option>
+                    <option value="15">15 min</option>
+                    <option value="30">30 min</option>
+                    <option value="60">1 hour</option>
+                  </select>
+                </label>
+              </div>
+
               <div className={styles.inlineRow}>
                 <button type="submit" className={styles.primaryBtn}>
                   {s.quickCreate.save}
@@ -1566,7 +2476,10 @@ export function PlannerPage({
                 <button
                   type="button"
                   className={styles.secondaryBtn}
-                  onClick={() => setQuickCreateOpen(false)}
+                  onClick={() => {
+                    setQuickCreateOpen(false);
+                    setEditingPersonalId(null);
+                  }}
                 >
                   {s.quickCreate.cancel}
                 </button>
@@ -1578,6 +2491,11 @@ export function PlannerPage({
                 <span className={styles.pill}>
                   {s.eventTypes[selectedEvent.type] ?? selectedEvent.type}
                 </span>
+                {selectedEvent.timetableName ? (
+                  <span className={styles.pill}>
+                    {selectedEvent.timetableName}
+                  </span>
+                ) : null}
                 {selectedEvent.skipped ? (
                   <span className={styles.pill}>{s.popover.skippedBadge}</span>
                 ) : null}
@@ -1766,12 +2684,19 @@ export function PlannerPage({
                 </div>
               ) : null}
 
-              {/* Personal Event Delete / Single-date exception */}
+              {/* Personal & Study Event Customize / Single-date exception / Delete */}
               {selectedEvent.personalEventId ? (
                 <div
                   className={styles.inlineRow}
                   style={{ marginTop: "0.65rem" }}
                 >
+                  <button
+                    type="button"
+                    className={styles.accentBtn}
+                    onClick={() => openEditPersonalCard(selectedEvent)}
+                  >
+                    ✎ {isAr ? "تعديل وتخصيص" : "Edit / Customize"}
+                  </button>
                   <button
                     type="button"
                     className={styles.secondaryBtn}
@@ -1803,7 +2728,26 @@ export function PlannerPage({
               ) : null}
             </div>
           ) : (
-            <p className={styles.mutedSmall}>{s.popover.emptyHint}</p>
+            <div className={styles.stackSm}>
+              <p className={styles.mutedSmall}>{s.popover.emptyHint}</p>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => openQuickCreateAt(selectedDate, 16, "study")}
+              >
+                + {isAr ? "تخصيص جلسة مذاكرة جديدة" : "New custom study block"}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => openQuickCreateAt(selectedDate, 19, "personal")}
+              >
+                +{" "}
+                {isAr
+                  ? "تخصيص مشوار أو خروجة"
+                  : "New personal / going out plan"}
+              </button>
+            </div>
           )}
         </aside>
       </div>

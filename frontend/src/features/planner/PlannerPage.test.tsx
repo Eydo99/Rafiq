@@ -1,6 +1,12 @@
 /// <reference types="jest" />
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppConfigProvider } from "../../controllers/AppConfigContext";
 import type { DashboardOverviewDto } from "../../models/interfaces/dashboard.dto";
@@ -413,6 +419,82 @@ it("renders the week time grid, clashes resolver, rich notes with last-time card
         dbSectionEvent.occurrenceKey,
       )}/override`,
       expect.objectContaining({ scope: "occurrence", action: "skip" }),
+    );
+  });
+});
+
+it("filters schedule groups while keeping clashes, expands day preview smoothly, and saves customizable personal/study blocks", async () => {
+  const { plannerService, dashboardService, post } = setupMocks();
+  render(
+    <MemoryRouter
+      initialEntries={["/planner"]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <AppConfigProvider>
+        <PlannerPage
+          plannerService={plannerService}
+          dashboardService={dashboardService}
+        />
+      </AppConfigProvider>
+    </MemoryRouter>,
+  );
+
+  await screen.findByRole("heading", {
+    name: "Smart Timetable & Study Layers",
+  });
+
+  // Schedule Groups Deck filters schedules while keeping collision warnings visible
+  const deck = screen.getByRole("navigation", { name: "Schedule groups" });
+  fireEvent.click(
+    within(deck).getByRole("button", { name: /Personal & Going Out/ }),
+  );
+  expect(
+    screen.queryByRole("button", { name: /Database Section/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Part-time Shift/ })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: /1 clash in this view/ }),
+  ).toBeVisible();
+
+  // Switch back to All Schedules and click today's day card to expand animated Day Preview
+  fireEvent.click(within(deck).getByRole("button", { name: /All Schedules/ }));
+  const stream = screen.getByLabelText("Week day stream");
+  const todayCard =
+    within(stream).getAllByRole("button")[
+      within(stream)
+        .getAllByRole("button")
+        .findIndex((b) => b.textContent?.includes(String(new Date().getDate())))
+    ];
+  fireEvent.click(todayCard);
+
+  const dayPreview = await screen.findByRole("region", {
+    name: /Day preview for/,
+  });
+  expect(dayPreview).toBeVisible();
+
+  // Launch customizable Personal / Going Out card studio directly from expanded Day Preview
+  fireEvent.click(
+    within(dayPreview).getByRole("button", { name: "+ Personal / Going Out" }),
+  );
+
+  // Pick a quick template, 2h duration preset, custom purple color swatch, notes, and save
+  fireEvent.click(screen.getByRole("button", { name: "Going Out" }));
+  fireEvent.click(screen.getByRole("button", { name: "2h" }));
+  fireEvent.click(screen.getByRole("button", { name: "Color #7c3aed" }));
+  fireEvent.change(
+    screen.getByPlaceholderText(/Add custom goals, links, or personal details/),
+    { target: { value: "Dinner & coffee downtown" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Add to timetable" }));
+
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledWith(
+      "/planner/events",
+      expect.objectContaining({
+        title: "Going Out",
+        color: "#7c3aed",
+        notes: "Dinner & coffee downtown",
+      }),
     );
   });
 });
