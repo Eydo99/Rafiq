@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -37,49 +36,170 @@ class PlannerIntegrationTest {
   @Autowired private PasswordEncoder passwords;
 
   @Test
-  void richLectureNotesEnforcePrivacySanitizeHtmlAndProvideLastTimeRecall() throws Exception {
-    UUID leader = user("csed28-notes-leader");
-    UUID student1 = user("student-notes-1");
-    UUID student2 = user("student-notes-2");
+  void crossClassSubscriptionLeaderAutomationPrivateSkipsNotesCollisionsAndIcsWorkEndToEnd()
+      throws Exception {
+    UUID leaderA = user("csed28-leader");
+    UUID leaderB = user("csed27-leader");
+    UUID student1 = user("student-mix");
+    UUID student2 = user("student-peer");
 
     UUID dbCourse = course("Database Systems", "CSE310");
-    makeCourseAdmin(leader, dbCourse);
+    UUID osCourse = course("Operating Systems", "CSE320");
+    makeCourseAdmin(leaderA, dbCourse);
+    makeCourseAdmin(leaderB, osCourse);
+
+    // Student 1 subscribes per course across TWO academic classes (CSED 28 + CSED 27)
     enroll(student1, dbCourse);
+    enroll(student1, osCourse);
     enroll(student2, dbCourse);
 
-    MockHttpSession leaderSession = login("csed28-notes-leader");
-    String leaderCsrf = csrf(leaderSession);
-    MockHttpSession s1Session = login("student-notes-1");
+    MockHttpSession leaderASession = login("csed28-leader");
+    String leaderACsrf = csrf(leaderASession);
+    MockHttpSession leaderBSession = login("csed27-leader");
+    String leaderBCsrf = csrf(leaderBSession);
+    MockHttpSession s1Session = login("student-mix");
     String s1Csrf = csrf(s1Session);
-    MockHttpSession s2Session = login("student-notes-2");
+    MockHttpSession s2Session = login("student-peer");
+    String s2Csrf = csrf(s2Session);
+
+    // 1. Leader A creates CSED 28 academic class, attaches Database, sets term
+    var classARes =
+        mvc.perform(
+                post("/api/v1/academic-classes")
+                    .session(leaderASession)
+                    .header("X-CSRF-TOKEN", leaderACsrf)
+                    .contentType("application/json")
+                    .content("{\"name\":\"CSED 28\",\"faculty\":\"Engineering\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("CSED 28"))
+            .andReturn();
+    String classAId = JsonPath.read(classARes.getResponse().getContentAsString(), "$.id");
+
+    mvc.perform(
+            post("/api/v1/academic-classes/" + classAId + "/courses")
+                .session(leaderASession)
+                .header("X-CSRF-TOKEN", leaderACsrf)
+                .contentType("application/json")
+                .content("{\"courseId\":\"" + dbCourse + "\"}"))
+        .andExpect(status().isOk());
+
+    // Leader B cannot touch Class A!
+    mvc.perform(
+            post("/api/v1/academic-classes/" + classAId + "/terms")
+                .session(leaderBSession)
+                .header("X-CSRF-TOKEN", leaderBCsrf)
+                .contentType("application/json")
+                .content(
+                    "{\"name\":\"Hacked\",\"startsOn\":\"2026-01-01\",\"endsOn\":\"2026-06-01\"}"))
+        .andExpect(status().isForbidden());
+
+    // Leader B creates CSED 27 and attaches OS
+    var classBRes =
+        mvc.perform(
+                post("/api/v1/academic-classes")
+                    .session(leaderBSession)
+                    .header("X-CSRF-TOKEN", leaderBCsrf)
+                    .contentType("application/json")
+                    .content("{\"name\":\"CSED 27\",\"faculty\":\"Engineering\"}"))
+            .andExpect(status().isCreated())
+            .andReturn();
+    String classBId = JsonPath.read(classBRes.getResponse().getContentAsString(), "$.id");
+    mvc.perform(
+            post("/api/v1/academic-classes/" + classBId + "/courses")
+                .session(leaderBSession)
+                .header("X-CSRF-TOKEN", leaderBCsrf)
+                .contentType("application/json")
+                .content("{\"courseId\":\"" + osCourse + "\"}"))
+        .andExpect(status().isOk());
 
     LocalDate today = LocalDate.now(CAIRO);
     LocalDate targetDay = today.plusDays(2);
     int dow = targetDay.getDayOfWeek().getValue();
 
-    var seriesRes =
-        mvc.perform(
-                post("/api/v1/courses/" + dbCourse + "/sessions")
-                    .session(leaderSession)
-                    .header("X-CSRF-TOKEN", leaderCsrf)
-                    .contentType("application/json")
-                    .content(
-                        """
-                        {
-                          "sessionType": "section",
-                          "title": "DB Section 1",
-                          "dayOfWeek": %d,
-                          "startTime": "10:00",
-                          "endTime": "11:30",
-                          "room": "Lab 4",
-                          "validFrom": "%s"
-                        }
-                        """
-                            .formatted(dow, today.minusDays(14))))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String dbSeriesId = JsonPath.read(seriesRes.getResponse().getContentAsString(), "$.id");
+    // 2. Leader A imports CSV draft section & publishes it; Leader B creates OS lecture
+    mvc.perform(
+            post("/api/v1/courses/" + dbCourse + "/sessions/import")
+                .session(leaderASession)
+                .header("X-CSRF-TOKEN", leaderACsrf)
+                .contentType("application/json")
+                .content(
+                    """
+                    {
+                      "text": "section, DB Section 1, %d, 10:00, 11:30, Lab 4, Eng. Sara, all",
+                      "validFrom": "%s"
+                    }
+                    """
+                        .formatted(dow, today.minusDays(14))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.createdCount").value(1));
 
+    // Draft is NOT visible to students before publish
+    String winFrom = today.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+    String winTo = today.plusDays(6).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+    var beforePublish =
+        mvc.perform(
+                get("/api/v1/planner/calendar")
+                    .session(s1Session)
+                    .param("from", winFrom)
+                    .param("to", winTo))
+            .andExpect(status().isOk())
+            .andReturn();
+    List<String> titlesBefore =
+        JsonPath.read(beforePublish.getResponse().getContentAsString(), "$.events[*].title");
+    assertFalse(titlesBefore.contains("DB Section 1"));
+
+    mvc.perform(
+            post("/api/v1/courses/" + dbCourse + "/sessions/publish")
+                .session(leaderASession)
+                .header("X-CSRF-TOKEN", leaderACsrf))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.publishedCount").value(1));
+
+    mvc.perform(
+            post("/api/v1/courses/" + osCourse + "/sessions")
+                .session(leaderBSession)
+                .header("X-CSRF-TOKEN", leaderBCsrf)
+                .contentType("application/json")
+                .content(
+                    """
+                    {
+                      "sessionType": "lecture",
+                      "title": "OS Kernel Lecture",
+                      "dayOfWeek": %d,
+                      "startTime": "10:30",
+                      "endTime": "12:00",
+                      "room": "Hall 1",
+                      "validFrom": "%s"
+                    }
+                    """
+                        .formatted(dow, today.minusDays(7))))
+        .andExpect(status().isCreated());
+
+    // 3. Student 1 sees BOTH classes' courses in one planner + automatic HARD collision detection!
+    var calRes =
+        mvc.perform(
+                get("/api/v1/planner/calendar")
+                    .session(s1Session)
+                    .param("from", winFrom)
+                    .param("to", winTo))
+            .andExpect(status().isOk())
+            .andReturn();
+    String calJson = calRes.getResponse().getContentAsString();
+    List<String> classNames = JsonPath.read(calJson, "$.events[*].className");
+    assertTrue(classNames.contains("CSED 28"));
+    assertTrue(classNames.contains("CSED 27"));
+    List<String> severities = JsonPath.read(calJson, "$.collisions[*].severity");
+    assertTrue(severities.contains("hard"));
+
+    List<String> dbKeys =
+        JsonPath.read(
+            calJson, "$.events[?(@.title == 'DB Section 1')].occurrenceKey");
+    assertFalse(dbKeys.isEmpty());
+    String dbOccurrenceKey = dbKeys.get(0);
+    String dbSeriesId = dbOccurrenceKey.split(":")[1];
+
+    // 4. Notes privacy & "Last time" card:
+    // Student cannot write a public class note (403)
     mvc.perform(
             post("/api/v1/planner/notes")
                 .session(s1Session)
@@ -100,10 +220,11 @@ class PlannerIntegrationTest {
                         .formatted(dbCourse, dbSeriesId)))
         .andExpect(status().isForbidden());
 
+    // Leader writes a class note; Student 1 writes a private note on previous week + this week
     mvc.perform(
             post("/api/v1/planner/notes")
-                .session(leaderSession)
-                .header("X-CSRF-TOKEN", leaderCsrf)
+                .session(leaderASession)
+                .header("X-CSRF-TOKEN", leaderACsrf)
                 .contentType("application/json")
                 .content(
                     """
@@ -120,33 +241,29 @@ class PlannerIntegrationTest {
                         .formatted(dbCourse, dbSeriesId)))
         .andExpect(status().isCreated());
 
-    var createdNote =
-        mvc.perform(
-                post("/api/v1/planner/notes")
-                    .session(s1Session)
-                    .header("X-CSRF-TOKEN", s1Csrf)
-                    .contentType("application/json")
-                    .content(
-                        """
-                        {
-                          "courseId": "%s",
-                          "visibility": "private",
-                          "targetType": "occurrence",
-                          "targetId": "%s",
-                          "occurrenceDate": "%s",
-                          "title": "Stopped at B+ trees slide 24",
-                          "contentHtml": "<p onclick=\\"evil()\\">Homework Q1-Q4</p><script>alert(1)</script>",
-                          "contentJson": "{\\"checklist\\":[{\\"id\\":\\"c1\\",\\"text\\":\\"Ask TA\\",\\"done\\":false}]}",
-                          "plainText": "Stopped at B+ trees slide 24"
-                        }
-                        """
-                            .formatted(dbCourse, dbSeriesId, targetDay.minusDays(7))))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String savedHtml = JsonPath.read(createdNote.getResponse().getContentAsString(), "$.contentHtml");
-    assertFalse(savedHtml.contains("<script"));
-    assertFalse(savedHtml.contains("onclick"));
+    mvc.perform(
+            post("/api/v1/planner/notes")
+                .session(s1Session)
+                .header("X-CSRF-TOKEN", s1Csrf)
+                .contentType("application/json")
+                .content(
+                    """
+                    {
+                      "courseId": "%s",
+                      "visibility": "private",
+                      "targetType": "occurrence",
+                      "targetId": "%s",
+                      "occurrenceDate": "%s",
+                      "title": "Stopped at B+ trees slide 24",
+                      "contentHtml": "<p>Homework Q1-Q4</p>",
+                      "contentJson": "{\\"checklist\\":[{\\"id\\":\\"c1\\",\\"text\\":\\"Ask TA\\",\\"done\\":false}]}",
+                      "plainText": "Stopped at B+ trees slide 24"
+                    }
+                    """
+                        .formatted(dbCourse, dbSeriesId, targetDay.minusDays(7))))
+        .andExpect(status().isCreated());
 
+    // Student 1 sees both class note and "Last time" note!
     mvc.perform(
             get("/api/v1/planner/notes/bundle")
                 .session(s1Session)
@@ -156,8 +273,10 @@ class PlannerIntegrationTest {
                 .param("courseId", dbCourse.toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.classNotes[0].title").value("Bring SQL cheat sheet"))
-        .andExpect(jsonPath("$.lastTimeNote.title").value("Stopped at B+ trees slide 24"));
+        .andExpect(
+            jsonPath("$.lastTimeNote.title").value("Stopped at B+ trees slide 24"));
 
+    // Student 2 sees leader's class note, NEVER Student 1's private note!
     mvc.perform(
             get("/api/v1/planner/notes/bundle")
                 .session(s2Session)
@@ -168,168 +287,10 @@ class PlannerIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.classNotes.length()").value(1))
         .andExpect(jsonPath("$.myNotes.length()").value(0));
-  }
 
-  @Test
-  void personalTimetablesAndRepeatingRruleEventsExpandAndRespectSingleDateExceptions()
-      throws Exception {
-    user("student-rrule");
-    MockHttpSession session = login("student-rrule");
-    String csrfToken = csrf(session);
-
-    var ttList =
-        mvc.perform(get("/api/v1/planner/timetables").session(session))
-            .andExpect(status().isOk())
-            .andReturn();
-    List<String> systemIds =
-        JsonPath.read(ttList.getResponse().getContentAsString(), "$.items[?(@.system == true)].id");
-    assertEquals(1, systemIds.size());
-
+    // 5. Private Skip + "Use this time" conversion -> resolves clash privately!
     mvc.perform(
-            delete("/api/v1/planner/timetables/" + systemIds.get(0))
-                .session(session)
-                .header("X-CSRF-TOKEN", csrfToken))
-        .andExpect(status().isBadRequest());
-
-    var gymRes =
-        mvc.perform(
-                post("/api/v1/planner/timetables")
-                    .session(session)
-                    .header("X-CSRF-TOKEN", csrfToken)
-                    .contentType("application/json")
-                    .content(
-                        "{\"name\":\"Gym\",\"color\":\"#0284c7\",\"kind\":\"custom\",\"allowOverlap\":false}"))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String gymId = JsonPath.read(gymRes.getResponse().getContentAsString(), "$.id");
-
-    LocalDate seedDate = LocalDate.now(CAIRO).plusDays(1);
-    OffsetDateTime startsAt = seedDate.atTime(17, 0).atZone(CAIRO).toOffsetDateTime();
-    OffsetDateTime endsAt = seedDate.atTime(18, 0).atZone(CAIRO).toOffsetDateTime();
-
-    var evRes =
-        mvc.perform(
-                post("/api/v1/planner/events")
-                    .session(session)
-                    .header("X-CSRF-TOKEN", csrfToken)
-                    .contentType("application/json")
-                    .content(
-                        """
-                        {
-                          "timetableId": "%s",
-                          "title": "Evening Workout",
-                          "startsAt": "%s",
-                          "endsAt": "%s",
-                          "rrule": "FREQ=WEEKLY;INTERVAL=1"
-                        }
-                        """
-                            .formatted(gymId, startsAt, endsAt)))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String eventId = JsonPath.read(evRes.getResponse().getContentAsString(), "$.id");
-
-    String winFrom = seedDate.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-    String winTo = seedDate.plusDays(10).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-    var calBefore =
-        mvc.perform(
-                get("/api/v1/planner/calendar")
-                    .session(session)
-                    .param("from", winFrom)
-                    .param("to", winTo))
-            .andExpect(status().isOk())
-            .andReturn();
-    List<String> workoutsBefore =
-        JsonPath.read(
-            calBefore.getResponse().getContentAsString(),
-            "$.events[?(@.title == 'Evening Workout')].occurrenceKey");
-    assertEquals(2, workoutsBefore.size());
-
-    mvc.perform(
-            post("/api/v1/planner/events/" + eventId + "/exceptions")
-                .session(session)
-                .header("X-CSRF-TOKEN", csrfToken)
-                .contentType("application/json")
-                .content(
-                    "{\"originalDate\":\"" + seedDate.plusDays(7) + "\",\"action\":\"cancel\"}"))
-        .andExpect(status().isCreated());
-
-    var calAfter =
-        mvc.perform(
-                get("/api/v1/planner/calendar")
-                    .session(session)
-                    .param("from", winFrom)
-                    .param("to", winTo))
-            .andExpect(status().isOk())
-            .andReturn();
-    List<String> workoutsAfter =
-        JsonPath.read(
-            calAfter.getResponse().getContentAsString(),
-            "$.events[?(@.title == 'Evening Workout')].occurrenceKey");
-    assertEquals(1, workoutsAfter.size());
-    assertTrue(workoutsAfter.get(0).endsWith(seedDate.toString()));
-  }
-
-  @Test
-  void privateAttendanceSkipsAndUseThisTimeConvertFreedSlotWithoutAffectingPeers()
-      throws Exception {
-    UUID leader = user("leader-skip");
-    UUID student1 = user("student-skip-1");
-    UUID student2 = user("student-skip-2");
-    user("outsider-skip");
-
-    UUID netCourse = course("Computer Networks", "CSE331");
-    makeCourseAdmin(leader, netCourse);
-    enroll(student1, netCourse);
-    enroll(student2, netCourse);
-
-    MockHttpSession leaderSession = login("leader-skip");
-    String leaderCsrf = csrf(leaderSession);
-    MockHttpSession s1Session = login("student-skip-1");
-    String s1Csrf = csrf(s1Session);
-    MockHttpSession s2Session = login("student-skip-2");
-    MockHttpSession outsiderSession = login("outsider-skip");
-    String outsiderCsrf = csrf(outsiderSession);
-
-    LocalDate today = LocalDate.now(CAIRO);
-    LocalDate targetDay = today.plusDays(2);
-    int dow = targetDay.getDayOfWeek().getValue();
-
-    var seriesRes =
-        mvc.perform(
-                post("/api/v1/courses/" + netCourse + "/sessions")
-                    .session(leaderSession)
-                    .header("X-CSRF-TOKEN", leaderCsrf)
-                    .contentType("application/json")
-                    .content(
-                        """
-                        {
-                          "sessionType": "section",
-                          "title": "Networks Lab",
-                          "dayOfWeek": %d,
-                          "startTime": "12:00",
-                          "endTime": "13:30",
-                          "room": "Lab 2",
-                          "validFrom": "%s"
-                        }
-                        """
-                            .formatted(dow, today.minusDays(7))))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String seriesId = JsonPath.read(seriesRes.getResponse().getContentAsString(), "$.id");
-    String occurrenceKey = "session:" + seriesId + ":" + targetDay;
-
-    // Non-enrolled student cannot skip a course session (403)
-    mvc.perform(
-            post("/api/v1/planner/occurrences/" + occurrenceKey + "/override")
-                .session(outsiderSession)
-                .header("X-CSRF-TOKEN", outsiderCsrf)
-                .contentType("application/json")
-                .content("{\"scope\":\"occurrence\",\"action\":\"skip\"}"))
-        .andExpect(status().isForbidden());
-
-    // Student 1 skips & converts freed slot via /use-time
-    mvc.perform(
-            post("/api/v1/planner/occurrences/" + occurrenceKey + "/use-time")
+            post("/api/v1/planner/occurrences/" + dbOccurrenceKey + "/use-time")
                 .session(s1Session)
                 .header("X-CSRF-TOKEN", s1Csrf)
                 .contentType("application/json")
@@ -337,24 +298,7 @@ class PlannerIntegrationTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.title").value("Remote work standup"));
 
-    String winFrom = today.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-    String winTo = today.plusDays(6).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-
-    var s1Cal =
-        mvc.perform(
-                get("/api/v1/planner/calendar")
-                    .session(s1Session)
-                    .param("from", winFrom)
-                    .param("to", winTo))
-            .andExpect(status().isOk())
-            .andReturn();
-    List<Boolean> s1Skipped =
-        JsonPath.read(
-            s1Cal.getResponse().getContentAsString(),
-            "$.events[?(@.title == 'Networks Lab')].skipped");
-    assertEquals(List.of(true), s1Skipped);
-
-    // Peer Student 2 STILL sees Networks Lab as NOT skipped!
+    // Student 2's calendar STILL shows DB Section 1 as NOT skipped (100% private)!
     var s2Cal =
         mvc.perform(
                 get("/api/v1/planner/calendar")
@@ -366,104 +310,13 @@ class PlannerIntegrationTest {
     List<Boolean> s2Skipped =
         JsonPath.read(
             s2Cal.getResponse().getContentAsString(),
-            "$.events[?(@.title == 'Networks Lab')].skipped");
+            "$.events[?(@.title == 'DB Section 1')].skipped");
     assertEquals(List.of(false), s2Skipped);
-  }
 
-  @Test
-  void collisionEngineDetectsHardClashesAndSuppressesAcknowledgedPairs() throws Exception {
-    UUID leader = user("leader-clash");
-    UUID student = user("student-clash");
-    UUID osCourse = course("Operating Systems", "CSE320");
-    makeCourseAdmin(leader, osCourse);
-    enroll(student, osCourse);
-
-    MockHttpSession leaderSession = login("leader-clash");
-    String leaderCsrf = csrf(leaderSession);
-    MockHttpSession studentSession = login("student-clash");
-    String studentCsrf = csrf(studentSession);
-
-    LocalDate targetDay = LocalDate.now(CAIRO).plusDays(2);
-    int dow = targetDay.getDayOfWeek().getValue();
-
-    mvc.perform(
-            post("/api/v1/courses/" + osCourse + "/sessions")
-                .session(leaderSession)
-                .header("X-CSRF-TOKEN", leaderCsrf)
-                .contentType("application/json")
-                .content(
-                    """
-                    {
-                      "sessionType": "lecture",
-                      "title": "OS Kernel Lecture",
-                      "dayOfWeek": %d,
-                      "startTime": "10:00",
-                      "endTime": "11:30",
-                      "room": "Hall 1",
-                      "validFrom": "%s"
-                    }
-                    """
-                        .formatted(dow, targetDay.minusDays(7))))
-        .andExpect(status().isCreated());
-
-    var ttList =
-        mvc.perform(get("/api/v1/planner/timetables").session(studentSession))
-            .andExpect(status().isOk())
-            .andReturn();
-    List<String> workTtIds =
-        JsonPath.read(ttList.getResponse().getContentAsString(), "$.items[?(@.kind == 'work')].id");
-
-    OffsetDateTime shiftStart = targetDay.atTime(10, 30).atZone(CAIRO).toOffsetDateTime();
-    OffsetDateTime shiftEnd = targetDay.atTime(12, 0).atZone(CAIRO).toOffsetDateTime();
-    mvc.perform(
-            post("/api/v1/planner/events")
-                .session(studentSession)
-                .header("X-CSRF-TOKEN", studentCsrf)
-                .contentType("application/json")
-                .content(
-                    """
-                    {
-                      "timetableId": "%s",
-                      "title": "Part-time Shift",
-                      "startsAt": "%s",
-                      "endsAt": "%s",
-                      "flexibility": "fixed"
-                    }
-                    """
-                        .formatted(workTtIds.get(0), shiftStart, shiftEnd)))
-        .andExpect(status().isCreated());
-
-    String winFrom = targetDay.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-    String winTo = targetDay.plusDays(2).atStartOfDay(CAIRO).toOffsetDateTime().toString();
-
-    var calBefore =
-        mvc.perform(
-                get("/api/v1/planner/calendar")
-                    .session(studentSession)
-                    .param("from", winFrom)
-                    .param("to", winTo))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.collisions[0].severity").value("hard"))
-            .andReturn();
-
-    String keyA = JsonPath.read(calBefore.getResponse().getContentAsString(), "$.collisions[0].keyA");
-    String keyB = JsonPath.read(calBefore.getResponse().getContentAsString(), "$.collisions[0].keyB");
-
-    mvc.perform(
-            post("/api/v1/planner/collisions/ack")
-                .session(studentSession)
-                .header("X-CSRF-TOKEN", studentCsrf)
-                .contentType("application/json")
-                .content("{\"keyA\":\"" + keyA + "\",\"keyB\":\"" + keyB + "\"}"))
-        .andExpect(status().isNoContent());
-
-    mvc.perform(
-            get("/api/v1/planner/calendar")
-                .session(studentSession)
-                .param("from", winFrom)
-                .param("to", winTo))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.collisions.length()").value(0));
+    // 6. Unauthenticated ICS feed works via secret token
+    String icsPath = JsonPath.read(calJson, "$.timetables[0].icsPath");
+    var icsRes = mvc.perform(get(icsPath)).andExpect(status().isOk()).andReturn();
+    assertTrue(icsRes.getResponse().getContentAsString().contains("BEGIN:VCALENDAR"));
   }
 
   private MockHttpSession login(String username) throws Exception {

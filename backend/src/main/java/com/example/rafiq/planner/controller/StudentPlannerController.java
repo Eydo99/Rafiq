@@ -1,9 +1,11 @@
 package com.example.rafiq.planner.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
+import com.example.rafiq.planner.api.PlannerDtos.AcceptSuggestionsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
 import com.example.rafiq.planner.api.PlannerDtos.CollisionAckRequest;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
+import com.example.rafiq.planner.api.PlannerDtos.FreeSlotDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
 import com.example.rafiq.planner.api.PlannerDtos.PersonalEventDto;
@@ -17,6 +19,8 @@ import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SuggestionsResponseDto;
+import com.example.rafiq.planner.api.PlannerDtos.TermWeekLoadDto;
 import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
 import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.service.StudentPlannerService;
@@ -26,6 +30,7 @@ import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -72,6 +77,13 @@ public class StudentPlannerController {
       @AuthenticationPrincipal AuthenticatedAccount account,
       @RequestParam(required = false) UUID courseId) {
     return privateResponse(service.deadlines(requireAccount(account), courseId));
+  }
+
+  @GetMapping("/term-overview")
+  public ResponseEntity<Items<TermWeekLoadDto>> termOverview(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestParam(required = false) UUID courseId) {
+    return privateResponse(service.termOverview(requireAccount(account), courseId));
   }
 
   // --- Timetables ---
@@ -218,7 +230,7 @@ public class StudentPlannerController {
     return noContent();
   }
 
-  // --- Collisions ---
+  // --- Collisions, Free Time, Opt-In Suggestions, Settings & ICS ---
 
   @PostMapping("/collisions/ack")
   public ResponseEntity<Void> acknowledgeCollision(
@@ -236,6 +248,39 @@ public class StudentPlannerController {
     return noContent();
   }
 
+  @GetMapping("/free-time")
+  public ResponseEntity<Items<FreeSlotDto>> freeTime(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestParam(required = false) String from,
+      @RequestParam(required = false) String to,
+      @RequestParam(required = false) Integer minMinutes) {
+    return privateResponse(
+        service.freeTime(
+            requireAccount(account),
+            parseDateTime(from, "from"),
+            parseDateTime(to, "to"),
+            minMinutes));
+  }
+
+  @GetMapping("/suggestions")
+  public ResponseEntity<SuggestionsResponseDto> suggestions(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestParam(required = false) String from,
+      @RequestParam(required = false) String to) {
+    return privateResponse(
+        service.suggestions(
+            requireAccount(account),
+            parseDateTime(from, "from"),
+            parseDateTime(to, "to")));
+  }
+
+  @PostMapping("/suggestions/accept")
+  public ResponseEntity<Items<PersonalEventDto>> acceptSuggestions(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody AcceptSuggestionsRequest request) {
+    return created(service.acceptSuggestions(requireAccount(account), request));
+  }
+
   @GetMapping("/settings")
   public ResponseEntity<PlannerSettingsDto> settings(
       @AuthenticationPrincipal AuthenticatedAccount account) {
@@ -247,6 +292,14 @@ public class StudentPlannerController {
       @AuthenticationPrincipal AuthenticatedAccount account,
       @RequestBody SavePlannerSettingsRequest request) {
     return privateResponse(service.updateSettings(requireAccount(account), request));
+  }
+
+  @GetMapping(value = "/ics/{token}", produces = "text/calendar;charset=UTF-8")
+  public ResponseEntity<String> exportIcs(@PathVariable String token) {
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("text/calendar;charset=UTF-8"))
+        .cacheControl(CacheControl.noStore())
+        .body(service.exportTimetableIcs(token));
   }
 
   private static AuthenticatedAccount requireAccount(AuthenticatedAccount account) {

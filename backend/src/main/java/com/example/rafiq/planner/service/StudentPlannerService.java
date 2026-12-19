@@ -2,6 +2,10 @@ package com.example.rafiq.planner.service;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
+import com.example.rafiq.dashboard.persistence.PlannerStore;
+import com.example.rafiq.planner.api.PlannerDtos.AcademicTermDto;
+import com.example.rafiq.planner.api.PlannerDtos.AcceptSuggestionItem;
+import com.example.rafiq.planner.api.PlannerDtos.AcceptSuggestionsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
 import com.example.rafiq.planner.api.PlannerDtos.CollisionAckRequest;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
@@ -21,21 +25,23 @@ import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SessionSeriesDto;
+import com.example.rafiq.planner.api.PlannerDtos.SuggestionsResponseDto;
+import com.example.rafiq.planner.api.PlannerDtos.TermBlackoutDto;
+import com.example.rafiq.planner.api.PlannerDtos.TermWeekLoadDto;
 import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
 import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.persistence.ClassAutomationStore;
 import com.example.rafiq.planner.persistence.StudentPlannerStore;
+import com.example.rafiq.planner.persistence.StudentPlannerStore.TimetableOwnerRow;
 import com.example.rafiq.planner.service.PlannerEngine.CollisionPassResult;
 import com.example.rafiq.planner.service.PlannerEngine.NoteFlags;
 import com.example.rafiq.planner.service.PlannerEngine.SeriesBundle;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,7 +68,7 @@ public class StudentPlannerService {
   private static final Set<String> NOTE_TARGETS =
       Set.of("series", "occurrence", "course_event", "assignment", "personal_event");
   private static final Set<String> PLANNER_VIEWS =
-      Set.of("week", "day", "month", "agenda", "deadlines");
+      Set.of("week", "day", "month", "agenda", "deadlines", "term");
 
   private static final Pattern SCRIPT_TAG =
       Pattern.compile("(?is)<(script|iframe|object|embed|style)[^>]*>.*?</\\1>");
@@ -77,15 +83,20 @@ public class StudentPlannerService {
   private final StudentPlannerStore store;
   private final ClassAutomationStore classStore;
   private final ClassWorkspaceQueries classQueries;
+  private final PlannerStore legacyPlannerStore;
 
   public StudentPlannerService(
       StudentPlannerStore store,
       ClassAutomationStore classStore,
-      ClassWorkspaceQueries classQueries) {
+      ClassWorkspaceQueries classQueries,
+      PlannerStore legacyPlannerStore) {
     this.store = store;
     this.classStore = classStore;
     this.classQueries = classQueries;
+    this.legacyPlannerStore = legacyPlannerStore;
   }
+
+  // --- Unified Layered Calendar, Deadlines Board & Term Overview ---
 
   public PlannerCalendarResponseDto calendar(
       AuthenticatedAccount actor,
@@ -139,22 +150,16 @@ public class StudentPlannerService {
       if ("study".equals(copy.kind()) && studyTt == null) studyTt = copy;
     }
 
-    List<PlannerEventDto> combined = new ArrayList<>();
-    List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(student, courseId);
-    List<AttendanceOverrideDto> overrides = store.listOverrides(student);
-    combined.addAll(
-        PlannerEngine.expandClassSeries(bundles, overrides, collegeTt, resolvedFrom, resolvedTo, false));
-
-    List<PersonalEventDto> personal = store.listPersonalEvents(student, null);
-    if (courseId != null) {
-      personal = personal.stream().filter(p -> courseId.equals(p.courseId())).toList();
-    }
-    combined.addAll(
-        PlannerEngine.expandPersonalEvents(personal, effectiveTimetables, resolvedFrom, resolvedTo));
-
-    combined.addAll(
-        store.loadDeadlineAndExamEvents(
-            student, collegeTt, studyTt, resolvedFrom, resolvedTo, courseId, now));
+    List<PlannerEventDto> combined =
+        assembleRawEvents(
+            student,
+            effectiveTimetables,
+            collegeTt,
+            studyTt,
+            resolvedFrom,
+            resolvedTo,
+            courseId,
+            now);
 
     if (filterTypes != null && !filterTypes.isEmpty()) {
       combined =
@@ -187,84 +192,16 @@ public class StudentPlannerService {
         pass.events(), pass.collisions(), freeSlots, timetables, settings);
   }
 
-  private static List<PlannerEventDto> decorateNoteFlags(
-      List<PlannerEventDto> events, Map<String, NoteFlags> noteFlagsByKey) {
-    if (noteFlagsByKey == null || noteFlagsByKey.isEmpty()) {
-      return events;
-    }
-    List<PlannerEventDto> out = new ArrayList<>(events.size());
-    for (PlannerEventDto ev : events) {
-      NoteFlags occ = noteFlagsByKey.getOrDefault(ev.occurrenceKey(), NoteFlags.NONE);
-      NoteFlags series =
-          ev.seriesId() != null
-              ? noteFlagsByKey.getOrDefault("series:" + ev.seriesId(), NoteFlags.NONE)
-              : NoteFlags.NONE;
-      boolean hasClass = ev.hasClassNote() || occ.hasClassNote() || series.hasClassNote();
-      boolean hasMy = ev.hasMyNote() || occ.hasMyNote() || series.hasMyNote();
-      int total = ev.noteCount() + occ.count() + series.count();
-      out.add(
-          new PlannerEventDto(
-              ev.id(),
-              ev.occurrenceKey(),
-              ev.layer(),
-              ev.type(),
-              ev.sessionType(),
-              ev.title(),
-              ev.courseId(),
-              ev.courseName(),
-              ev.courseCode(),
-              ev.classId(),
-              ev.className(),
-              ev.timetableId(),
-              ev.timetableName(),
-              ev.color(),
-              ev.instructor(),
-              ev.location(),
-              ev.room(),
-              ev.onlineUrl(),
-              ev.startsAt(),
-              ev.endsAt(),
-              ev.originalDate(),
-              ev.allDay(),
-              ev.status(),
-              ev.href(),
-              ev.resourceId(),
-              ev.taskId(),
-              ev.seriesId(),
-              ev.eventId(),
-              ev.personalEventId(),
-              ev.skipped(),
-              ev.skipScope(),
-              ev.skipReason(),
-              ev.overrideId(),
-              ev.movedAfterSkip(),
-              ev.exceptionAction(),
-              ev.exceptionReason(),
-              hasClass,
-              hasMy,
-              total,
-              ev.collisionGroupId(),
-              ev.collisionSeverity(),
-              ev.editable(),
-              ev.flexibility(),
-              ev.allowOverlap(),
-              ev.collisionPriority()));
-    }
-    return out;
-  }
-
   @Transactional
   public DeadlinesBoardDto deadlines(AuthenticatedAccount actor, UUID courseId) {
     UUID student = actor.getUserId();
     OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
     List<TimetableDto> timetables = store.ensureAndListTimetables(student);
     TimetableDto collegeTt =
-        timetables.stream()
-            .filter(t -> t.system() && "college".equals(t.kind()))
-            .findFirst()
-            .orElse(null);
+        timetables.stream().filter(t -> t.system() && "college".equals(t.kind())).findFirst().orElse(null);
     TimetableDto studyTt =
         timetables.stream().filter(t -> "study".equals(t.kind())).findFirst().orElse(null);
+    // Always show deadlines regardless of temporary visibility toggle
     if (collegeTt != null && !collegeTt.visible()) {
       collegeTt =
           new TimetableDto(
@@ -305,7 +242,8 @@ public class StudentPlannerService {
     ZoneId cairo = PlannerEngine.DEFAULT_ZONE;
     LocalDate todayCairo = now.atZoneSameInstant(cairo).toLocalDate();
     OffsetDateTime endOfToday =
-        ZonedDateTime.of(todayCairo.plusDays(1), LocalTime.MIDNIGHT, cairo).toOffsetDateTime();
+        ZonedDateTime.of(todayCairo.plusDays(1), java.time.LocalTime.MIDNIGHT, cairo)
+            .toOffsetDateTime();
     OffsetDateTime endOfWeek = endOfToday.plusDays(7);
 
     List<PlannerEventDto> overdue = new ArrayList<>();
@@ -334,6 +272,113 @@ public class StudentPlannerService {
       }
     }
     return new DeadlinesBoardDto(overdue, today, thisWeek, later);
+  }
+
+  @Transactional
+  public Items<TermWeekLoadDto> termOverview(AuthenticatedAccount actor, UUID courseId) {
+    UUID student = actor.getUserId();
+    List<TimetableDto> timetables = store.ensureAndListTimetables(student);
+    PlannerSettingsDto settings = store.getSettings(student);
+    List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(student, courseId);
+
+    AcademicTermDto activeTerm =
+        bundles.stream()
+            .map(SeriesBundle::term)
+            .filter(java.util.Objects::nonNull)
+            .findFirst()
+            .orElse(null);
+
+    LocalDate today = LocalDate.now(PlannerEngine.DEFAULT_ZONE);
+    int weekStart =
+        activeTerm != null ? activeTerm.weekStartDay() : settings.weekStartDay();
+    LocalDate termStart =
+        activeTerm != null
+            ? activeTerm.startsOn()
+            : PlannerEngine.startOfCustomWeek(today.minusWeeks(2), weekStart);
+    LocalDate termEnd =
+        activeTerm != null ? activeTerm.endsOn() : termStart.plusWeeks(14).minusDays(1);
+
+    OffsetDateTime rangeFrom =
+        ZonedDateTime.of(termStart, java.time.LocalTime.MIDNIGHT, PlannerEngine.DEFAULT_ZONE)
+            .toOffsetDateTime();
+    OffsetDateTime rangeTo =
+        ZonedDateTime.of(
+                termEnd.plusDays(1), java.time.LocalTime.MIDNIGHT, PlannerEngine.DEFAULT_ZONE)
+            .toOffsetDateTime();
+
+    Map<UUID, TimetableDto> ttMap = new LinkedHashMap<>();
+    TimetableDto collegeTt = null;
+    TimetableDto studyTt = null;
+    for (TimetableDto tt : timetables) {
+      ttMap.put(tt.id(), tt);
+      if (tt.system() && "college".equals(tt.kind())) collegeTt = tt;
+      if ("study".equals(tt.kind()) && studyTt == null) studyTt = tt;
+    }
+
+    List<PlannerEventDto> events =
+        assembleRawEvents(
+            student,
+            ttMap,
+            collegeTt,
+            studyTt,
+            rangeFrom,
+            rangeTo,
+            courseId,
+            OffsetDateTime.now(ZoneOffset.UTC));
+
+    List<TermWeekLoadDto> weeks = new ArrayList<>();
+    LocalDate cursor = PlannerEngine.startOfCustomWeek(termStart, weekStart);
+    int weekNum = 1;
+    while (!cursor.isAfter(termEnd) && weekNum <= 24) {
+      LocalDate weekEnd = cursor.plusDays(6);
+      LocalDate wStart = cursor;
+      LocalDate wEnd = weekEnd;
+
+      int sessionsCount = 0;
+      int deadlinesCount = 0;
+      int examsCount = 0;
+      for (PlannerEventDto ev : events) {
+        if (ev.startsAt() == null || ev.skipped() || "cancelled".equalsIgnoreCase(ev.status())) {
+          continue;
+        }
+        LocalDate d = ev.startsAt().atZoneSameInstant(PlannerEngine.DEFAULT_ZONE).toLocalDate();
+        if (d.isBefore(wStart) || d.isAfter(wEnd)) continue;
+        if ("exam".equals(ev.type())) {
+          examsCount++;
+        } else if ("assignment".equals(ev.type()) || "task".equals(ev.type())) {
+          deadlinesCount++;
+        } else if ("college".equals(ev.layer())) {
+          sessionsCount++;
+        }
+      }
+
+      List<String> holidayLabels = new ArrayList<>();
+      if (activeTerm != null && activeTerm.blackouts() != null) {
+        for (TermBlackoutDto b : activeTerm.blackouts()) {
+          if (!b.toDate().isBefore(wStart) && !b.fromDate().isAfter(wEnd)) {
+            holidayLabels.add(b.label());
+          }
+        }
+      }
+
+      int pressure = examsCount * 3 + deadlinesCount * 2 + (sessionsCount >= 12 ? 2 : 0);
+      boolean crunch = examsCount >= 2 || (examsCount >= 1 && deadlinesCount >= 2) || deadlinesCount >= 4;
+      String level = crunch || pressure >= 6 ? "high" : (pressure >= 3 ? "medium" : "normal");
+
+      weeks.add(
+          new TermWeekLoadDto(
+              weekNum++,
+              wStart,
+              wEnd,
+              sessionsCount,
+              deadlinesCount,
+              examsCount,
+              holidayLabels,
+              crunch,
+              level));
+      cursor = cursor.plusDays(7);
+    }
+    return new Items<>(weeks);
   }
 
   // --- Timetables CRUD ---
@@ -466,18 +511,15 @@ public class StudentPlannerService {
     }
     List<TimetableDto> timetables = store.ensureAndListTimetables(userId);
     TimetableDto tt = resolvePersonalTimetable(userId, timetables, request.timetableId());
-    String title =
-        normalizeRequired(request.title(), 200, "Enter an event title up to 200 characters");
-    String notes =
-        normalizeOptional(request.notes(), 4000, "Notes must be 4000 characters or fewer");
+    String title = normalizeRequired(request.title(), 200, "Enter an event title up to 200 characters");
+    String notes = normalizeOptional(request.notes(), 4000, "Notes must be 4000 characters or fewer");
     String location =
         normalizeOptional(request.location(), 200, "Location must be 200 characters or fewer");
     OffsetDateTime startsAt = request.startsAt();
     OffsetDateTime endsAt =
         request.endsAt() != null ? request.endsAt() : startsAt.plusMinutes(60);
     if (endsAt.isBefore(startsAt)) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
     }
     String timezone =
         request.timezone() == null || request.timezone().isBlank()
@@ -488,8 +530,7 @@ public class StudentPlannerService {
     String flexibility =
         request.flexibility() == null
             ? ("study".equals(tt.kind()) ? "flexible" : "fixed")
-            : normalizeOption(
-                request.flexibility(), FLEXIBILITIES, "Flexibility must be fixed or flexible");
+            : normalizeOption(request.flexibility(), FLEXIBILITIES, "Flexibility must be fixed or flexible");
     requireEnrolledIfPresent(userId, request.courseId());
     String color = normalizeOptional(request.color(), 24, "Color too long");
     Integer reminder = validateReminder(request.reminderMin());
@@ -545,8 +586,7 @@ public class StudentPlannerService {
     OffsetDateTime startsAt = request.startsAt() == null ? existing.startsAt() : request.startsAt();
     OffsetDateTime endsAt = request.endsAt() == null ? existing.endsAt() : request.endsAt();
     if (endsAt.isBefore(startsAt)) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
     }
     String timezone =
         request.timezone() == null || request.timezone().isBlank()
@@ -634,8 +674,7 @@ public class StudentPlannerService {
     String[] parts = key.strip().split(":");
     if (parts.length != 3 || !("session".equals(parts[0]) || "lecture".equals(parts[0]))) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Occurrence key must have format session:{seriesId}:{yyyy-MM-dd}");
+          HttpStatus.BAD_REQUEST, "Occurrence key must have format session:{seriesId}:{yyyy-MM-dd}");
     }
     try {
       return new ParsedSessionOccurrence(UUID.fromString(parts[1]), LocalDate.parse(parts[2]));
@@ -705,10 +744,10 @@ public class StudentPlannerService {
     }
     ZoneId zone = PlannerEngine.safeZone(series.timezone());
     OffsetDateTime startsAt =
-        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.startTime()), zone)
+        ZonedDateTime.of(parsed.originalDate(), java.time.LocalTime.parse(series.startTime()), zone)
             .toOffsetDateTime();
     OffsetDateTime endsAt =
-        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.endTime()), zone)
+        ZonedDateTime.of(parsed.originalDate(), java.time.LocalTime.parse(series.endTime()), zone)
             .toOffsetDateTime();
 
     List<TimetableDto> timetables = store.ensureAndListTimetables(actor.getUserId());
@@ -936,6 +975,8 @@ public class StudentPlannerService {
     store.deleteNote(noteId);
   }
 
+  // --- Collisions, Free Time, Opt-In Suggestions, Settings & ICS ---
+
   @Transactional
   public void acknowledgeCollision(AuthenticatedAccount actor, CollisionAckRequest request) {
     if (request == null
@@ -954,6 +995,101 @@ public class StudentPlannerService {
     if (request == null || request.keyA() == null || request.keyB() == null) return;
     String[] ordered = PlannerEngine.canonicalOrderedPair(request.keyA(), request.keyB());
     store.deleteCollisionAck(actor.getUserId(), ordered[0], ordered[1]);
+  }
+
+  @Transactional
+  public Items<FreeSlotDto> freeTime(
+      AuthenticatedAccount actor, OffsetDateTime from, OffsetDateTime to, Integer minMinutes) {
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    OffsetDateTime resolvedFrom = from != null ? from : now;
+    OffsetDateTime resolvedTo = to != null ? to : resolvedFrom.plusDays(7);
+    int min = minMinutes != null ? Math.max(15, Math.min(720, minMinutes)) : 60;
+    PlannerCalendarResponseDto cal =
+        calendar(actor, resolvedFrom, resolvedTo, null, null, null);
+    return new Items<>(
+        PlannerEngine.findFreeSlots(
+            cal.events(),
+            resolvedFrom,
+            resolvedTo,
+            min,
+            cal.settings().dayStartHour(),
+            cal.settings().dayEndHour(),
+            PlannerEngine.DEFAULT_ZONE));
+  }
+
+  @Transactional
+  public SuggestionsResponseDto suggestions(
+      AuthenticatedAccount actor, OffsetDateTime from, OffsetDateTime to) {
+    UUID student = actor.getUserId();
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    OffsetDateTime resolvedFrom = from != null ? from : now;
+    OffsetDateTime resolvedTo = to != null ? to : resolvedFrom.plusDays(7);
+    PlannerCalendarResponseDto cal =
+        calendar(actor, resolvedFrom, resolvedTo.plusDays(7), null, null, null);
+    List<FreeSlotDto> free =
+        PlannerEngine.findFreeSlots(
+            cal.events(),
+            resolvedFrom,
+            resolvedTo,
+            45,
+            cal.settings().dayStartHour(),
+            cal.settings().dayEndHour(),
+            PlannerEngine.DEFAULT_ZONE);
+    int weeklyGoal = legacyPlannerStore.goal(student);
+    int weekMinutes = store.studyMinutesInRange(student, now.minusDays(6), resolvedTo);
+    return PlannerEngine.generateStudySuggestions(
+        cal.events(), free, weeklyGoal, weekMinutes, now);
+  }
+
+  @Transactional
+  public Items<PersonalEventDto> acceptSuggestions(
+      AuthenticatedAccount actor, AcceptSuggestionsRequest request) {
+    if (request == null || request.items() == null || request.items().isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No suggestions selected");
+    }
+    UUID student = actor.getUserId();
+    List<TimetableDto> timetables = store.ensureAndListTimetables(student);
+    TimetableDto defaultStudy =
+        timetables.stream()
+            .filter(t -> "study".equals(t.kind()) && !t.system())
+            .findFirst()
+            .orElseGet(
+                () ->
+                    timetables.stream()
+                        .filter(t -> !t.system())
+                        .findFirst()
+                        .orElseThrow());
+
+    List<PersonalEventDto> created = new ArrayList<>();
+    for (AcceptSuggestionItem item : request.items()) {
+      if (item == null || item.startsAt() == null || item.endsAt() == null) continue;
+      TimetableDto tt =
+          item.timetableId() != null
+              ? resolvePersonalTimetable(student, timetables, item.timetableId())
+              : defaultStudy;
+      String title =
+          normalizeRequired(item.title(), 200, "Suggested study block title is required");
+      requireEnrolledIfPresent(student, item.courseId());
+      created.add(
+          store.createPersonalEvent(
+              student,
+              tt.id(),
+              title,
+              "Accepted smart study suggestion",
+              null,
+              item.startsAt(),
+              item.endsAt(),
+              "Africa/Cairo",
+              false,
+              null,
+              null,
+              "flexible",
+              item.courseId(),
+              item.taskId(),
+              tt.color(),
+              tt.defaultReminderMin()));
+    }
+    return new Items<>(created);
   }
 
   @Transactional(readOnly = true)
@@ -994,7 +1130,90 @@ public class StudentPlannerService {
 
     return store.saveSettings(
         actor.getUserId(),
-        new PlannerSettingsDto(weekStart, dayStart, dayEnd, buffer, view, profile, profilesJson));
+        new PlannerSettingsDto(
+            weekStart, dayStart, dayEnd, buffer, view, profile, profilesJson));
+  }
+
+  @Transactional(readOnly = true)
+  public String exportTimetableIcs(String rawToken) {
+    String token = rawToken != null && rawToken.endsWith(".ics")
+        ? rawToken.substring(0, rawToken.length() - 4)
+        : rawToken;
+    TimetableOwnerRow owner =
+        store
+            .findTimetableByIcsToken(token)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ICS feed not found"));
+    OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+    OffsetDateTime from = now.minusDays(30);
+    OffsetDateTime to = now.plusDays(150);
+
+    TimetableDto tt = owner.timetable();
+    List<PlannerEventDto> events;
+    if (tt.system() && "college".equals(tt.kind())) {
+      List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(owner.userId(), null);
+      List<AttendanceOverrideDto> overrides = store.listOverrides(owner.userId());
+      events = new ArrayList<>(
+          PlannerEngine.expandClassSeries(bundles, overrides, tt, from, to, false));
+      events.addAll(
+          store.loadDeadlineAndExamEvents(owner.userId(), tt, null, from, to, null, now).stream()
+              .filter(e -> "college".equals(e.layer()) || "deadline".equals(e.layer()))
+              .toList());
+    } else {
+      List<PersonalEventDto> personal = store.listPersonalEvents(owner.userId(), tt.id());
+      TimetableDto visibleCopy =
+          new TimetableDto(
+              tt.id(),
+              tt.name(),
+              tt.color(),
+              tt.icon(),
+              tt.kind(),
+              false,
+              true,
+              tt.collisionPriority(),
+              tt.allowOverlap(),
+              tt.defaultReminderMin(),
+              tt.icsPath(),
+              tt.sortOrder());
+      events =
+          PlannerEngine.expandPersonalEvents(
+              personal, Map.of(tt.id(), visibleCopy), from, to);
+    }
+    return PlannerEngine.toIcs("Rafiq · " + tt.name(), events);
+  }
+
+  // --- Private Helpers ---
+
+  private List<PlannerEventDto> assembleRawEvents(
+      UUID student,
+      Map<UUID, TimetableDto> effectiveTimetables,
+      TimetableDto collegeTt,
+      TimetableDto studyTt,
+      OffsetDateTime from,
+      OffsetDateTime to,
+      UUID courseId,
+      OffsetDateTime now) {
+    List<PlannerEventDto> combined = new ArrayList<>();
+
+    // Layer 1 + 2 + 3: Leader session series + exceptions + student private overrides
+    List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(student, courseId);
+    List<AttendanceOverrideDto> overrides = store.listOverrides(student);
+    combined.addAll(
+        PlannerEngine.expandClassSeries(bundles, overrides, collegeTt, from, to, false));
+
+    // Layer 4: Personal timetables (Study, Work, Gym, Custom) + RRULE + exceptions
+    List<PersonalEventDto> personal = store.listPersonalEvents(student, null);
+    if (courseId != null) {
+      personal = personal.stream().filter(p -> courseId.equals(p.courseId())).toList();
+    }
+    combined.addAll(
+        PlannerEngine.expandPersonalEvents(personal, effectiveTimetables, from, to));
+
+    // Layer 5: Deadlines, exams, make-up sessions, tasks, and logged study sessions
+    combined.addAll(
+        store.loadDeadlineAndExamEvents(student, collegeTt, studyTt, from, to, courseId, now));
+
+    return combined;
   }
 
   private TimetableDto resolvePersonalTimetable(
