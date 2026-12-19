@@ -101,21 +101,6 @@ export interface AdminUpdateClassDto {
   readonly status?: "active" | "upcoming" | "completed" | "archived";
 }
 
-export interface AdminEnrollmentRequestDto {
-  readonly id: string;
-  readonly courseId: string;
-  readonly courseName: string;
-  readonly courseCode: string | null;
-  readonly userId: string;
-  readonly username: string;
-  readonly email: string;
-  readonly status: "pending" | "approved" | "rejected";
-  readonly note: string | null;
-  readonly rejectionReason: string | null;
-  readonly createdAt: string;
-  readonly reviewedAt: string | null;
-}
-
 export interface AdminResourceDto {
   readonly id: string;
   readonly courseId: string;

@@ -17,6 +17,7 @@ import { AdminPage, AdminRoute } from "./features/admin";
 import { ClassesPage, ClassesRoute, ClassWorkspace } from "./features/classes";
 import { ProjectsPage, ProjectWorkspacePage } from "./features/projects";
 import { useProjectInvitations } from "./features/projects/hooks/useProjectInvitations";
+import { useProjectSocket } from "./features/projects/hooks/useProjectEvents";
 import { ResourcesRoute } from "./features/resources/ResourcesRoute";
 import { RouteNotice } from "./RouteNotice";
 import { appPaths, workspacePages } from "./routing/appPaths";
@@ -26,9 +27,12 @@ function AppRoutes() {
   const landing = useLandingController();
   const { status, account, refreshSession } = useBrowserSession();
   const location = useLocation();
+  const signedInUserId = status === "signed-in" ? account?.userId : undefined;
+  const projectSocketConnected = useProjectSocket(signedInUserId);
   const invitations = useProjectInvitations(
-    status === "signed-in" ? account?.userId : undefined,
+    signedInUserId,
     location.pathname.replace(/\/+$/, "") === appPaths.projects,
+    projectSocketConnected,
   );
   const isAdmin = account?.roleCodes.includes("ADMIN") ?? false;
   const authPage =
@@ -104,7 +108,10 @@ function AppRoutes() {
                 locale={landing.locale}
                 title={landing.locale === "ar" ? "المشاريع" : "Projects"}
               >
-                <ProjectWorkspacePage />
+                <ProjectWorkspacePage
+                  locale={landing.locale}
+                  userId={account?.userId}
+                />
               </WorkspaceGate>
             }
           />

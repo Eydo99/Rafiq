@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProjectDocTag } from "../types/project.types";
+import { useProjectEventRevision } from "../hooks/useProjectEvents";
 import { AddDocModal, DOC_TAGS } from "./AddDocModal";
 import { DeleteDocDialog } from "./DeleteDocDialog";
 import { projectDocsApi } from "./projectDocsApi";
@@ -24,6 +25,7 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
   const [error, setError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [revision, setRevision] = useState(0);
+  const liveRevision = useProjectEventRevision("PROJECT_CHANGED", projectId);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProjectDocSummary | null>(
     null,
@@ -52,7 +54,7 @@ export function ProjectDocsTab({ projectId }: ProjectDocsTabProps) {
     return () => {
       current = false;
     };
-  }, [projectId, tag, revision]);
+  }, [projectId, tag, revision, liveRevision]);
 
   const download = async (doc: ProjectDocSummary) => {
     setDownloading(doc.id);

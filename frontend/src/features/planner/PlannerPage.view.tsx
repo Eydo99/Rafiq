@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAppConfig } from "../../controllers/AppConfigContext";
-import type { CourseHealthDto } from "../../models/interfaces/dashboard.dto";
+import type { CourseOptionDto } from "../../models/interfaces/dashboard.dto";
 import type {
   DeadlinesBoardDto,
   PlannerEventDto,
@@ -10,6 +10,7 @@ import type {
   TimetableDto,
 } from "../../models/interfaces/planner.dto";
 import { DashboardApiService } from "../../services/DashboardApiService";
+import { invalidateAllApiCaches } from "../../services/ApiCache";
 import { PlannerApiService } from "../../services/PlannerApiService";
 import { LeaderAutomationDrawer } from "./LeaderAutomationDrawer";
 import { getPlannerStrings } from "./planner.strings";
@@ -152,7 +153,7 @@ export function PlannerPage({
     () => initialSearch.get("mode") === "manage",
   );
 
-  const [courses, setCourses] = useState<ReadonlyArray<CourseHealthDto>>([]);
+  const [courses, setCourses] = useState<ReadonlyArray<CourseOptionDto>>([]);
   const [events, setEvents] = useState<ReadonlyArray<PlannerEventDto>>([]);
   const [timetables, setTimetables] = useState<ReadonlyArray<TimetableDto>>([]);
   const [settings, setSettings] = useState<PlannerSettingsDto>({
@@ -212,13 +213,14 @@ export function PlannerPage({
   >([]);
 
   const bumpRefresh = useCallback(() => {
+    invalidateAllApiCaches();
     setRefreshTick((v) => v + 1);
   }, []);
 
   useEffect(() => {
     dashboardService
-      .getOverview()
-      .then((res) => setCourses(res.courses ?? []))
+      .getCourseOptions()
+      .then((res) => setCourses(res.items ?? []))
       .catch(() => setCourses([]));
   }, [dashboardService, refreshTick]);
 
@@ -259,7 +261,7 @@ export function PlannerPage({
       rangeEnd = endOfDayLocal(weekDays[6]);
     }
 
-    setStatus("loading");
+    setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     plannerService
       .getCalendar({
         from: rangeStart.toISOString(),

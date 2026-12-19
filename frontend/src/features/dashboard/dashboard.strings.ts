@@ -224,6 +224,41 @@ export interface DashboardStrings {
     readonly createAssignment: string;
     readonly updateAssignment: string;
     readonly saved: string;
+    readonly requestsHeading: string;
+    readonly requestsSubtitle: string;
+    readonly requestsEmpty: string;
+    readonly requestsLoadError: string;
+    readonly requestedLabel: string;
+    readonly requestNoteLabel: string;
+    readonly rejectionReason: string;
+    readonly rejectionReasonPlaceholder: string;
+    readonly approve: string;
+    readonly reject: string;
+    readonly approving: string;
+    readonly rejecting: string;
+    readonly requestApproved: (username: string) => string;
+    readonly requestRejected: (username: string) => string;
+    readonly reviewError: string;
+    readonly membersHeading: string;
+    readonly membersSubtitle: string;
+    readonly membersEmpty: string;
+    readonly membersLoadError: string;
+    readonly memberSearchLabel: string;
+    readonly memberSearchPlaceholder: string;
+    readonly searchStudents: string;
+    readonly noStudentsFound: string;
+    readonly addStudent: string;
+    readonly removeStudent: string;
+    readonly makeModerator: string;
+    readonly makeStudent: string;
+    readonly studentRole: string;
+    readonly moderatorRole: string;
+    readonly leaderRole: string;
+    readonly memberAdded: (username: string) => string;
+    readonly memberRemoved: (username: string) => string;
+    readonly moderatorMade: (username: string) => string;
+    readonly moderatorRemoved: (username: string) => string;
+    readonly memberActionError: string;
   };
 }
 
@@ -499,6 +534,43 @@ const en: DashboardStrings = {
     createAssignment: "Create assignment",
     updateAssignment: "Update assignment",
     saved: "Saved.",
+    requestsHeading: "Enrollment requests",
+    requestsSubtitle:
+      "Approve or reject students who asked to join this class.",
+    requestsEmpty: "No pending enrollment requests for this class.",
+    requestsLoadError: "Could not load enrollment requests.",
+    requestedLabel: "Requested",
+    requestNoteLabel: "Student note",
+    rejectionReason: "Rejection reason",
+    rejectionReasonPlaceholder: "Optional reason for the student",
+    approve: "Approve",
+    reject: "Reject",
+    approving: "Approving…",
+    rejecting: "Rejecting…",
+    requestApproved: (username) => `Approved @${username} to join the class.`,
+    requestRejected: (username) => `Rejected @${username}’s request.`,
+    reviewError: "Could not review the enrollment request.",
+    membersHeading: "Class members",
+    membersSubtitle:
+      "View class members. Class leaders can manage membership and moderators.",
+    membersEmpty: "No members are listed for this class.",
+    membersLoadError: "Could not load class members.",
+    memberSearchLabel: "Find a student by username",
+    memberSearchPlaceholder: "Enter at least 2 characters",
+    searchStudents: "Search",
+    noStudentsFound: "No available students found.",
+    addStudent: "Add to class",
+    removeStudent: "Remove student",
+    makeModerator: "Make moderator",
+    makeStudent: "Remove moderator role",
+    studentRole: "Student",
+    moderatorRole: "Moderator",
+    leaderRole: "Class leader",
+    memberAdded: (username) => `@${username} was added to the class.`,
+    memberRemoved: (username) => `@${username} was removed from the class.`,
+    moderatorMade: (username) => `@${username} is now a class moderator.`,
+    moderatorRemoved: (username) => `@${username} is now a student.`,
+    memberActionError: "Could not update class membership.",
   },
 };
 
@@ -770,6 +842,43 @@ const ar: DashboardStrings = {
     createAssignment: "إنشاء تكليف",
     updateAssignment: "تحديث التكليف",
     saved: "تم الحفظ.",
+    requestsHeading: "طلبات الالتحاق",
+    requestsSubtitle:
+      "وافق على الطلاب الذين طلبوا الانضمام إلى هذا الصف أو ارفض طلباتهم.",
+    requestsEmpty: "لا توجد طلبات التحاق معلقة لهذا الصف.",
+    requestsLoadError: "تعذّر تحميل طلبات الالتحاق.",
+    requestedLabel: "تاريخ الطلب",
+    requestNoteLabel: "ملاحظة الطالب",
+    rejectionReason: "سبب الرفض",
+    rejectionReasonPlaceholder: "سبب اختياري للطالب",
+    approve: "قبول",
+    reject: "رفض",
+    approving: "جارٍ القبول…",
+    rejecting: "جارٍ الرفض…",
+    requestApproved: (username) => `تم قبول @${username} للانضمام إلى الصف.`,
+    requestRejected: (username) => `تم رفض طلب @${username}.`,
+    reviewError: "تعذّر مراجعة طلب الالتحاق.",
+    membersHeading: "أعضاء الصف",
+    membersSubtitle:
+      "اعرض أعضاء الصف. يمكن لقائد الصف إدارة العضوية والمشرفين.",
+    membersEmpty: "لا يوجد أعضاء مسجلون في هذا الصف.",
+    membersLoadError: "تعذّر تحميل أعضاء الصف.",
+    memberSearchLabel: "ابحث عن طالب باسم المستخدم",
+    memberSearchPlaceholder: "أدخل حرفين على الأقل",
+    searchStudents: "بحث",
+    noStudentsFound: "لم يتم العثور على طلاب متاحين.",
+    addStudent: "إضافة إلى الصف",
+    removeStudent: "إزالة الطالب",
+    makeModerator: "تعيين مشرف",
+    makeStudent: "إزالة دور المشرف",
+    studentRole: "طالب",
+    moderatorRole: "مشرف",
+    leaderRole: "قائد الصف",
+    memberAdded: (username) => `تمت إضافة @${username} إلى الصف.`,
+    memberRemoved: (username) => `تمت إزالة @${username} من الصف.`,
+    moderatorMade: (username) => `أصبح @${username} مشرفًا للصف.`,
+    moderatorRemoved: (username) => `أصبح @${username} طالبًا.`,
+    memberActionError: "تعذّر تحديث عضوية الصف.",
   },
 };
 

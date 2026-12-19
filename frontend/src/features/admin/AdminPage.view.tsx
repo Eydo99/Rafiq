@@ -7,7 +7,6 @@ import { AdminAuditSection } from "./sections/Audit/AdminAuditSection.view";
 import { AdminClassesSection } from "./sections/Classes/AdminClassesSection.view";
 import { AdminModerationSection } from "./sections/Moderation/AdminModerationSection.view";
 import { AdminOverviewSection } from "./sections/Overview/AdminOverviewSection.view";
-import { AdminRequestsSection } from "./sections/Requests/AdminRequestsSection.view";
 import { AdminResourcesSection } from "./sections/Resources/AdminResourcesSection.view";
 import { AdminUsersSection } from "./sections/Users/AdminUsersSection.view";
 import styles from "./AdminPage.module.css";
@@ -15,19 +14,12 @@ import styles from "./AdminPage.module.css";
 const defaultService = new AdminApiService();
 
 type AdminTab =
-  | "overview"
-  | "users"
-  | "classes"
-  | "requests"
-  | "resources"
-  | "moderation"
-  | "audit";
+  "overview" | "users" | "classes" | "resources" | "moderation" | "audit";
 
 const TAB_IDS: ReadonlyArray<AdminTab> = [
   "overview",
   "users",
   "classes",
-  "requests",
   "resources",
   "moderation",
   "audit",
@@ -87,9 +79,6 @@ export function AdminPage({ service = defaultService }: Props) {
       ) : null}
       {activeTab === "classes" ? (
         <AdminClassesSection service={service} locale={locale} s={s} />
-      ) : null}
-      {activeTab === "requests" ? (
-        <AdminRequestsSection service={service} locale={locale} s={s} />
       ) : null}
       {activeTab === "resources" ? (
         <AdminResourcesSection service={service} locale={locale} s={s} />

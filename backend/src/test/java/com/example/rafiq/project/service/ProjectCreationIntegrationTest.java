@@ -13,7 +13,9 @@ import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
+import com.example.rafiq.project.storage.ProjectDocStorage;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.UUID;
@@ -32,7 +34,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(ProjectService.class)
+@Import({
+  ProjectService.class,
+  ProjectAccessService.class,
+  ProjectDocStorage.class,
+  ProjectEvents.class
+})
 class ProjectCreationIntegrationTest {
 
   @Autowired private ProjectService service;

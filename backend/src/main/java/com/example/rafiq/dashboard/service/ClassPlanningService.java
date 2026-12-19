@@ -227,7 +227,7 @@ public class ClassPlanningService {
 
   private void requireManager(AuthenticatedAccount actor, UUID courseId) {
     requireCourse(courseId);
-    if (!classQueries.canManageCourse(actor.getUserId(), actor.getRoleCodes(), courseId)) {
+    if (!classQueries.canManageCourse(actor.getUserId(), courseId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "Only class admins can manage class schedule and assignments");
     }
@@ -236,7 +236,7 @@ public class ClassPlanningService {
   private void requireReader(AuthenticatedAccount actor, UUID courseId) {
     requireCourse(courseId);
     if (!classQueries.isEnrolled(actor.getUserId(), courseId)
-        && !classQueries.canManageCourse(actor.getUserId(), actor.getRoleCodes(), courseId)) {
+        && !classQueries.canManageCourse(actor.getUserId(), courseId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "You are not enrolled in this class");
     }

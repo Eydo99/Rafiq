@@ -11,7 +11,6 @@ export interface AdminStrings {
     readonly overview: string;
     readonly users: string;
     readonly classes: string;
-    readonly requests: string;
     readonly resources: string;
     readonly moderation: string;
     readonly audit: string;
@@ -132,26 +131,6 @@ export interface AdminStrings {
     readonly assignSubmit: string;
     readonly roleAssigned: (username: string, course: string) => string;
   };
-  readonly requests: {
-    readonly heading: string;
-    readonly subtitle: string;
-    readonly filterLabel: string;
-    readonly statuses: {
-      readonly pending: string;
-      readonly approved: string;
-      readonly rejected: string;
-    };
-    readonly listEmpty: string;
-    readonly requestedLabel: string;
-    readonly reviewedLabel: string;
-    readonly noteLabel: string;
-    readonly rejectionReasonLabel: string;
-    readonly rejectionReasonPlaceholder: string;
-    readonly approve: string;
-    readonly reject: string;
-    readonly approvedToast: (username: string) => string;
-    readonly rejectedToast: (username: string) => string;
-  };
   readonly resources: {
     readonly heading: string;
     readonly subtitle: string;
@@ -225,7 +204,6 @@ const en: AdminStrings = {
     overview: "Overview",
     users: "Users & security",
     classes: "Classes",
-    requests: "Enrollment requests",
     resources: "Resources & cache",
     moderation: "Moderation",
     audit: "Audit log",
@@ -360,26 +338,6 @@ const en: AdminStrings = {
     assignSubmit: "Save class role",
     roleAssigned: (username, course) => `Assigned @${username} in ${course}.`,
   },
-  requests: {
-    heading: "Enrollment requests",
-    subtitle: "Approve or reject students waiting to join a class.",
-    filterLabel: "Request status",
-    statuses: {
-      pending: "Pending",
-      approved: "Approved",
-      rejected: "Rejected",
-    },
-    listEmpty: "No enrollment requests in this view.",
-    requestedLabel: "Requested",
-    reviewedLabel: "Reviewed",
-    noteLabel: "Student note",
-    rejectionReasonLabel: "Rejection reason",
-    rejectionReasonPlaceholder: "Optional reason for the student",
-    approve: "Approve",
-    reject: "Reject",
-    approvedToast: (username) => `Approved @${username} to join the class.`,
-    rejectedToast: (username) => `Rejected @${username}’s request.`,
-  },
   resources: {
     heading: "Resources & PDF cache",
     subtitle:
@@ -455,7 +413,6 @@ const ar: AdminStrings = {
     overview: "نظرة عامة",
     users: "المستخدمون والأمان",
     classes: "الصفوف",
-    requests: "طلبات الالتحاق",
     resources: "المصادر والتخزين المؤقت",
     moderation: "الإشراف",
     audit: "سجل التدقيق",
@@ -587,26 +544,6 @@ const ar: AdminStrings = {
     reasonLabel: "السبب (اختياري)",
     assignSubmit: "حفظ دور الصف",
     roleAssigned: (username, course) => `تم تعيين @${username} في ${course}.`,
-  },
-  requests: {
-    heading: "طلبات الالتحاق",
-    subtitle: "وافق على طلبات الطلاب المنتظرين للانضمام إلى الصف أو ارفضها.",
-    filterLabel: "حالة الطلب",
-    statuses: {
-      pending: "معلّق",
-      approved: "مقبول",
-      rejected: "مرفوض",
-    },
-    listEmpty: "لا توجد طلبات التحاق في هذا العرض.",
-    requestedLabel: "تاريخ الطلب",
-    reviewedLabel: "تاريخ المراجعة",
-    noteLabel: "ملاحظة الطالب",
-    rejectionReasonLabel: "سبب الرفض",
-    rejectionReasonPlaceholder: "سبب اختياري للطالب",
-    approve: "قبول",
-    reject: "رفض",
-    approvedToast: (username) => `تم قبول @${username} للانضمام إلى الصف.`,
-    rejectedToast: (username) => `تم رفض طلب @${username}.`,
   },
   resources: {
     heading: "المصادر وذاكرة PDF المؤقتة",

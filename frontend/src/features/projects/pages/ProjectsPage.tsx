@@ -1,93 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import type { SupportedLocale } from "../../../config/env.config";
 import type { ClassCardDto } from "../../../models/interfaces/classes.dto";
 import { appPaths } from "../../../routing/appPaths";
 import { ClassesApiService } from "../../../services/ClassesApiService";
 import { NewProjectModal } from "../components/NewProjectModal";
+import { ProjectCard } from "../components/ProjectCard";
 import { ProjectInvitationsCard } from "../components/ProjectInvitationsCard";
 import type { useProjectInvitations } from "../hooks/useProjectInvitations";
+import { useProjectEventRevision } from "../hooks/useProjectEvents";
 import { projectsApi } from "../services/projectsApi";
 import type { ProjectSort } from "../services/projectsApi";
 import type { ProjectStatus, ProjectSummary } from "../types/project.types";
 import styles from "./ProjectsPage.module.css";
 
 const classesApi = new ClassesApiService();
-const deadlineFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-});
-
-function ProjectCard({
-  project,
-  courseLabel,
-}: {
-  project: ProjectSummary;
-  courseLabel: string;
-}) {
-  const completed = project.status === "COMPLETED";
-  const collaborators = project.collaborators.slice(0, 3);
-  const extraCollaborators =
-    project.collaborators.length - collaborators.length;
-
-  return (
-    <Link
-      className={styles.card}
-      to={`${appPaths.projects}/${encodeURIComponent(project.id)}`}
-    >
-      <div className={styles.pills}>
-        <span className={styles.pill}>{courseLabel}</span>
-        <span
-          className={`${styles.pill} ${completed ? styles.completed : styles.active}`}
-        >
-          {completed ? "Completed" : "Active"}
-        </span>
-      </div>
-      <h2>{project.title}</h2>
-      {project.description && (
-        <p className={styles.description}>{project.description}</p>
-      )}
-      <progress
-        className={styles.progress}
-        value={project.doneTasks}
-        max={Math.max(project.totalTasks, 1)}
-        aria-hidden="true"
-      />
-      <span className={styles.muted}>
-        {project.doneTasks} / {project.totalTasks} tasks done
-      </span>
-      <div className={styles.cardFooter}>
-        {project.dueDate && (
-          <time className={styles.pill} dateTime={project.dueDate}>
-            Due {deadlineFormat.format(new Date(project.dueDate))}
-          </time>
-        )}
-        <span className={styles.pill}>
-          {project.docCount} {project.docCount === 1 ? "doc" : "docs"}
-        </span>
-        {collaborators.length > 0 && (
-          <span
-            className={styles.avatars}
-            role="img"
-            aria-label={project.collaborators
-              .map(({ username }) => `@${username}`)
-              .join(", ")}
-          >
-            {collaborators.map(({ userId, username }) => (
-              <span key={userId} title={`@${username}`} aria-hidden="true">
-                {username.charAt(0).toUpperCase()}
-              </span>
-            ))}
-            {extraCollaborators > 0 && (
-              <span className={styles.extraAvatar} aria-hidden="true">
-                +{extraCollaborators}
-              </span>
-            )}
-          </span>
-        )}
-      </div>
-    </Link>
-  );
-}
 
 interface ProjectsPageProps {
   locale: SupportedLocale;
@@ -106,6 +33,7 @@ export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
   const [reload, setReload] = useState(0);
+  const liveRevision = useProjectEventRevision("PROJECT_CHANGED");
   const [showNewProject, setShowNewProject] = useState(false);
   const [lastInvitationResponse, setLastInvitationResponse] = useState<
     "accept" | "decline"
@@ -157,7 +85,7 @@ export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [search, course, status, sort, reload]);
+  }, [search, course, status, sort, reload, liveRevision]);
 
   const courseLabels = new Map(
     courses.map(({ id, code, name }) => [id, code || name]),
@@ -304,10 +232,14 @@ export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
               <ProjectCard
                 key={project.id}
                 project={project}
+                locale={locale}
                 courseLabel={
                   project.courseId
-                    ? (courseLabels.get(project.courseId) ?? "Course project")
-                    : "Personal"
+                    ? (courseLabels.get(project.courseId) ??
+                      (locale === "ar" ? "مشروع مقرر" : "Course project"))
+                    : locale === "ar"
+                      ? "شخصي"
+                      : "Personal"
                 }
               />
             ))}

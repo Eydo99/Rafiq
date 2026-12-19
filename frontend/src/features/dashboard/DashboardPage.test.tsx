@@ -18,6 +18,8 @@ import type {
   StudySessionDto,
   TaskDto,
 } from "../../models/interfaces/dashboard.dto";
+import type { PendingEnrollmentRequestDto } from "../../models/interfaces/classes.dto";
+import { ClassesApiService } from "../../services/ClassesApiService";
 import { DashboardApiService } from "../../services/DashboardApiService";
 import { DashboardPage } from "./DashboardPage.view";
 
@@ -322,6 +324,32 @@ const assignmentsFixture: ReadonlyArray<AssignmentItemDto> = [
   },
 ];
 
+const pendingEnrollmentRequestsFixture: ReadonlyArray<PendingEnrollmentRequestDto> =
+  [
+    {
+      id: "req-1",
+      courseId: "course-1",
+      courseName: "Algorithms",
+      courseCode: "CSE301",
+      userId: "u-5",
+      username: "sara",
+      status: "pending",
+      note: "Group 2",
+      createdAt: "2026-12-17T20:00:00Z",
+    },
+    {
+      id: "req-2",
+      courseId: "course-1",
+      courseName: "Algorithms",
+      courseCode: "CSE301",
+      userId: "u-6",
+      username: "omar",
+      status: "pending",
+      note: null,
+      createdAt: "2026-12-18T09:00:00Z",
+    },
+  ];
+
 function setup(overrides?: {
   readonly overview?: DashboardOverviewDto;
   readonly rejectOverviewOnce?: boolean;
@@ -396,11 +424,52 @@ function setup(overrides?: {
     throw new Error(`Unexpected PATCH ${path}`);
   });
   const del = jest.fn(async () => undefined);
+  const classesGet = jest.fn(async (path: string) => {
+    if (path.startsWith("/classes/enrollment-requests/pending")) {
+      return { canManage: true, items: pendingEnrollmentRequestsFixture };
+    }
+    throw new Error(`Unexpected classes GET ${path}`);
+  });
+  const classesPatch = jest.fn(
+    async (path: string, body: Record<string, unknown>) => {
+      if (path.startsWith("/classes/enrollment-requests/")) {
+        const requestId = path.split("/")[3];
+        const request = pendingEnrollmentRequestsFixture.find(
+          (item) => item.id === requestId,
+        );
+        if (!request) throw new Error("Missing request");
+        return {
+          ...request,
+          status: body.decision as PendingEnrollmentRequestDto["status"],
+        };
+      }
+      throw new Error(`Unexpected classes PATCH ${path}`);
+    },
+  );
+  const classesService = new ClassesApiService(
+    { get: classesGet },
+    {
+      post: jest.fn(),
+      put: jest.fn(),
+      patch: classesPatch,
+      delete: jest.fn(),
+    },
+  );
   const service = new DashboardApiService(
     { get },
     { post, put, patch, delete: del },
   );
-  return { service, get, post, put, patch, del };
+  return {
+    service,
+    get,
+    post,
+    put,
+    patch,
+    del,
+    classesService,
+    classesGet,
+    classesPatch,
+  };
 }
 
 function itemByText(
@@ -418,6 +487,7 @@ function renderPage(
   service: DashboardApiService,
   path = "/dashboard",
   isAdmin = false,
+  classesService?: ClassesApiService,
 ) {
   return render(
     <MemoryRouter
@@ -425,7 +495,11 @@ function renderPage(
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <AppConfigProvider>
-        <DashboardPage service={service} isAdmin={isAdmin} />
+        <DashboardPage
+          service={service}
+          classesService={classesService}
+          isAdmin={isAdmin}
+        />
       </AppConfigProvider>
     </MemoryRouter>,
   );
@@ -606,9 +680,17 @@ it("updates the weekly goal and manages study sessions", async () => {
   });
 });
 
-it("lets class admins manage schedules, events, and assignments", async () => {
-  const { service, post, patch, del } = setup();
-  renderPage(service, "/dashboard?tab=manage");
+it("lets class admins manage schedules, events, assignments, and enrollment requests", async () => {
+  const {
+    service,
+    post,
+    patch,
+    del,
+    classesService,
+    classesGet,
+    classesPatch,
+  } = setup();
+  renderPage(service, "/dashboard?tab=manage", false, classesService);
 
   expect(
     await screen.findByRole("heading", { name: "Class planning" }),
@@ -618,6 +700,40 @@ it("lets class admins manage schedules, events, and assignments", async () => {
   });
   expect(screen.getByText("Midterm Exam")).toBeVisible();
   expect(screen.getByText("Graph Sheet 1")).toBeVisible();
+
+  const requestsSection = await screen.findByRole("region", {
+    name: "Enrollment requests",
+  });
+  await waitFor(() => {
+    expect(classesGet).toHaveBeenCalledWith(
+      "/classes/enrollment-requests/pending?courseId=course-1",
+    );
+  });
+  const saraItem = await waitFor(() => itemByText(requestsSection, "@sara"));
+  expect(within(saraItem).getByText(/Group 2/)).toBeVisible();
+  fireEvent.change(within(saraItem).getByLabelText("Rejection reason"), {
+    target: { value: "Class is full" },
+  });
+  fireEvent.click(within(saraItem).getByRole("button", { name: "Reject" }));
+  await waitFor(() => {
+    expect(classesPatch).toHaveBeenCalledWith(
+      "/classes/enrollment-requests/req-1",
+      { decision: "rejected", rejectionReason: "Class is full" },
+    );
+  });
+  expect(await screen.findByText("Rejected @sara’s request.")).toBeVisible();
+
+  const omarItem = itemByText(requestsSection, "@omar");
+  fireEvent.click(within(omarItem).getByRole("button", { name: "Approve" }));
+  await waitFor(() => {
+    expect(classesPatch).toHaveBeenCalledWith(
+      "/classes/enrollment-requests/req-2",
+      { decision: "approved" },
+    );
+  });
+  expect(
+    await screen.findByText("Approved @omar to join the class."),
+  ).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Lecture title"), {
     target: { value: "Algorithms Weekly" },

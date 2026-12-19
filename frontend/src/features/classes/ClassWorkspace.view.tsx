@@ -15,6 +15,7 @@ import resourceStyles from "../resources/ResourcesPage.module.css";
 import { ResourceKindIcon } from "../resources/sections/Saved/ResourceKindIcon";
 import { SheetsLabs } from "../resources/sections/SheetsLabs/SheetsLabs.view";
 import { useResourceQuery } from "../resources/useResourceQuery";
+import { ClassProjectsTab } from "./ClassProjectsTab.view";
 import {
   classesIndexHref,
   classWorkspaceHref,
@@ -202,6 +203,12 @@ export function ClassWorkspace({
                 {s.tabs.overview}
               </Link>
               <Link
+                to={classWorkspaceHref(detail.course.id, "projects")}
+                aria-current={tab === "projects" ? "page" : undefined}
+              >
+                {s.tabs.projects}
+              </Link>
+              <Link
                 to={classWorkspaceHref(detail.course.id, "resources")}
                 aria-current={tab === "resources" ? "page" : undefined}
               >
@@ -230,6 +237,9 @@ export function ClassWorkspace({
           )}
 
           {tab === "overview" && <ClassOverviewTab detail={detail} />}
+          {tab === "projects" && (
+            <ClassProjectsTab key={detail.course.id} course={detail.course} />
+          )}
           {tab === "resources" && (
             <ClassResourcesTab
               key={detail.course.id}
