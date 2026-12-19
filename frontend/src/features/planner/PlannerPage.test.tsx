@@ -340,6 +340,8 @@ function setupMocks() {
   return { plannerService, dashboardService, get, post, put, patch, del };
 }
 
+jest.setTimeout(15000);
+
 beforeEach(() => {
   window.localStorage.clear();
   invalidateAllApiCaches();

@@ -28,3 +28,7 @@ frontend/.vite/
 
 # Local progress notes
 progress.md
+
+# Raw source green-screen MP4s (converted web assets live in frontend/public/characters/)
+vidoes/
+videos/

@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { CharacterStage } from "../../components/characters/CharacterStage";
 import type { SupportedLocale } from "../../config/env.config";
 import { useAppConfig } from "../../controllers/AppConfigContext";
 import { isWorkspaceHref } from "../../routing/appPaths";
@@ -90,6 +91,8 @@ function PublicShell({
   const { isDark, toggleTheme } = useAppConfig();
   const navigate = useNavigate();
   const arabic = locale === "ar";
+  const [passwordFocused, setPasswordFocused] = useState(false);
+
   return (
     <main className={`rx-public ${isDark ? "night" : ""}`}>
       <div className="rx-public-canvas">
@@ -122,8 +125,26 @@ function PublicShell({
             </button>
           </div>
         </header>
-        <div className="rx-public-grid">
-          <CampusArtwork />
+        <div
+          className="rx-public-grid"
+          onFocusCapture={(ev) => {
+            const el = ev.target as HTMLElement | null;
+            if (el?.closest(".rx-input-password")) {
+              setPasswordFocused(true);
+            }
+          }}
+          onBlurCapture={(ev) => {
+            const next = ev.relatedTarget as HTMLElement | null;
+            if (!next?.closest?.(".rx-input-password")) {
+              setPasswordFocused(false);
+            }
+          }}
+        >
+          <CampusArtwork
+            passwordFocused={passwordFocused}
+            arabic={arabic}
+            active={active}
+          />
           <section className="rx-form-stage">{children}</section>
         </div>
         <footer className="rx-public-footer">
@@ -135,7 +156,27 @@ function PublicShell({
   );
 }
 
-function CampusArtwork() {
+function CampusArtwork({
+  passwordFocused,
+  arabic,
+  active,
+}: {
+  readonly passwordFocused: boolean;
+  readonly arabic: boolean;
+  readonly active: "signin" | "signup";
+}) {
+  const speechLine = passwordFocused
+    ? arabic
+      ? "مغمض عيني أهو.. اكتب الباسورد براحتك في أمان! 🙈"
+      : "Eyes closed! Type your password safely — I'm not peeking."
+    : active === "signup"
+      ? arabic
+        ? "أهلاً بيك في عيلة رفيق! خطوة واحدة وتبقى دفعتك كلها في مكان واحد."
+        : "Welcome to Rafiq! Let's get your academic space ready together."
+      : arabic
+        ? "وحشتنا! ادخل ويلا نكمل يومنا خطوة بخطوة بهدوء."
+        : "Welcome back! Sign in and let's tackle today one calm step at a time.";
+
   return (
     <aside className="rx-campus" aria-label="Rafiq college companion">
       <div className="rx-sun">
@@ -149,35 +190,31 @@ function CampusArtwork() {
         <strong>Every study day feels lighter with a Rafiq.</strong>
         <small>كل حكاية جامعية محتاجة رفيق</small>
       </div>
-      <div className="rx-campus-scene" aria-hidden="true">
-        <div className="rx-building">
-          <i />
-          <i />
-          <i />
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="rx-student one">
-          <b />
-          <i />
-          <span />
-        </div>
-        <div className="rx-student two">
-          <b />
-          <i />
-          <span />
-        </div>
-        <div className="rx-books">
-          <i />
-          <i />
-          <i />
-        </div>
-        <div className="rx-paper">
-          <span>DB</span>
-          <i />
-          <i />
-          <i />
+      <div className="rx-campus-scene">
+        <div className="rx-rafiq-arch">
+          <div
+            className="rx-rafiq-bubble"
+            data-peeking={!passwordFocused}
+            dir={arabic ? "rtl" : "ltr"}
+          >
+            {speechLine}
+          </div>
+          <div className="rx-rafiq-stage">
+            <CharacterStage
+              introSrc="/characters/rafiq-intro.webm"
+              loopSrc="/characters/rafiq-loop.webm"
+              overrideLoopSrc="/characters/rafiq-password.webm"
+              overrideActive={passwordFocused}
+              posterSrc="/characters/rafiq-loop.webp"
+              overridePosterSrc="/characters/rafiq-password.webp"
+              alt={
+                passwordFocused
+                  ? "Rafiq covering his eyes while you type your password"
+                  : "Rafiq waving and smiling"
+              }
+            />
+          </div>
+          <div className="rx-rafiq-ground" aria-hidden="true" />
         </div>
       </div>
       <div className="rx-spark one">✦</div>
