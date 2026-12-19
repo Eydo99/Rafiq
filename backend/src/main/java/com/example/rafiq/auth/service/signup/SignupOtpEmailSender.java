@@ -1,18 +1,22 @@
 package com.example.rafiq.auth.service.signup;
 
+import java.util.function.Consumer;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 public class SignupOtpEmailSender {
 
-  // JavaMailSender knows which SMTP server to use
-  private final JavaMailSender mailSender;
+  private final Consumer<SimpleMailMessage> transport;
 
   // the from address
   private final String from;
 
   public SignupOtpEmailSender(JavaMailSender mailSender, String from) {
-    this.mailSender = mailSender;
+    this(mailSender::send, from);
+  }
+
+  public SignupOtpEmailSender(Consumer<SimpleMailMessage> transport, String from) {
+    this.transport = transport;
     this.from = from;
   }
 
@@ -38,7 +42,6 @@ public class SignupOtpEmailSender {
         """
             .formatted(code));
 
-    // hand the message to the configured SMTP server
-    mailSender.send(message);
+    transport.accept(message);
   }
 }
