@@ -393,9 +393,10 @@ class PlannerIntegrationTest {
   }
 
   private void makeCourseAdmin(UUID user, UUID course) {
-    jdbc.sql("insert into course_admin (course_id, user_id, role_label) values (?, ?, 'Class Admin')")
-        .param(course)
+    jdbc.sql(
+            "insert into student_course (user_id, course_id, group_number, class_role) values (?, ?, 1, 'LEADER')")
         .param(user)
+        .param(course)
         .update();
   }
 }
