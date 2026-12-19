@@ -3,6 +3,7 @@ package com.example.rafiq.chat.api;
 import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.enums.ClassRole;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
+import com.example.rafiq.chat.repository.ChatRoomLastMessageProjection;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,7 +20,37 @@ public record ChatRoomResponse(
         boolean canPostAnnouncements,
         ClassRole currentUserRole,
         Integer announcementMemberCount,
-        Instant createdAt) {
+        Instant createdAt,
+        LastMessage lastMessage) {
+
+    public record LastMessage(
+            UUID id,
+            String content,
+            UUID senderId,
+            String senderUsername,
+            Instant createdAt,
+            boolean deleted,
+            boolean hasAttachment) {
+
+        public static LastMessage from(ChatRoomLastMessageProjection projection) {
+            if (projection == null) {
+                return null;
+            }
+            boolean deleted = projection.isDeleted();
+            String username =
+                    projection.getSenderUsername() != null
+                            ? projection.getSenderUsername()
+                            : "Unknown User";
+            return new LastMessage(
+                    projection.getMessageId(),
+                    deleted ? null : projection.getContent(),
+                    projection.getSenderId(),
+                    username,
+                    projection.getCreatedAt(),
+                    deleted,
+                    !deleted && projection.isHasAttachment());
+        }
+    }
 
     public static ChatRoomResponse from(
             ChatRoomEntity room,
@@ -34,6 +65,7 @@ public record ChatRoomResponse(
                 canPinAnnouncements,
                 canPostAnnouncements,
                 ClassRole.MEMBER,
+                null,
                 null);
     }
 
@@ -51,6 +83,7 @@ public record ChatRoomResponse(
                 canPinAnnouncements,
                 canPostAnnouncements,
                 currentUserRole,
+                null,
                 null);
     }
 
@@ -68,7 +101,8 @@ public record ChatRoomResponse(
                 canPinAnnouncements,
                 canPostAnnouncements,
                 ClassRole.MEMBER,
-                announcementMemberCount);
+                announcementMemberCount,
+                null);
     }
 
     public static ChatRoomResponse from(
@@ -79,6 +113,26 @@ public record ChatRoomResponse(
             boolean canPostAnnouncements,
             ClassRole currentUserRole,
             Integer announcementMemberCount) {
+        return from(
+                room,
+                unreadCount,
+                muted,
+                canPinAnnouncements,
+                canPostAnnouncements,
+                currentUserRole,
+                announcementMemberCount,
+                null);
+    }
+
+    public static ChatRoomResponse from(
+            ChatRoomEntity room,
+            int unreadCount,
+            boolean muted,
+            boolean canPinAnnouncements,
+            boolean canPostAnnouncements,
+            ClassRole currentUserRole,
+            Integer announcementMemberCount,
+            LastMessage lastMessage) {
         return new ChatRoomResponse(
                 room.getId(),
                 room.getClassId(),
@@ -91,6 +145,7 @@ public record ChatRoomResponse(
                 canPostAnnouncements,
                 currentUserRole != null ? currentUserRole : ClassRole.MEMBER,
                 announcementMemberCount,
-                room.getCreatedAt());
+                room.getCreatedAt(),
+                lastMessage);
     }
 }

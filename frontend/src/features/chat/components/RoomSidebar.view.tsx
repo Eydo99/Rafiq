@@ -13,6 +13,7 @@ export interface RoomDisplayItem {
 
 interface RoomSidebarProps {
   readonly className?: string;
+  readonly currentUserId?: string | null;
   readonly rooms: ReadonlyArray<RoomDisplayItem>;
   readonly selectedRoomId: string | null;
   readonly onSelectRoom: (roomId: string) => void;
@@ -20,6 +21,7 @@ interface RoomSidebarProps {
 
 export function RoomSidebar({
   className,
+  currentUserId,
   rooms,
   selectedRoomId,
   onSelectRoom,
@@ -52,6 +54,8 @@ export function RoomSidebar({
               id={item.room.id}
               name={item.name}
               roomType={item.room.roomType}
+              lastMessage={item.room.lastMessage}
+              currentUserId={currentUserId}
               preview={item.preview}
               timeLabel={item.timeLabel}
               unreadCount={item.room.unreadCount}
@@ -72,6 +76,8 @@ export function RoomSidebar({
               id={item.room.id}
               name={item.name}
               roomType={item.room.roomType}
+              lastMessage={item.room.lastMessage}
+              currentUserId={currentUserId}
               preview={item.preview}
               timeLabel={item.timeLabel}
               unreadCount={item.room.unreadCount}
@@ -93,6 +99,8 @@ export function RoomSidebar({
               id={item.room.id}
               name={item.name}
               roomType={item.room.roomType}
+              lastMessage={item.room.lastMessage}
+              currentUserId={currentUserId}
               preview={item.preview}
               timeLabel={item.timeLabel}
               unreadCount={item.room.unreadCount}

@@ -58,9 +58,25 @@
 .content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bottomRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .nameRow {
@@ -68,6 +84,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  flex: 1;
 }
 
 .name {
@@ -90,6 +107,9 @@
 }
 
 .preview {
+  display: block;
+  min-width: 0;
+  flex: 1;
   font-size: 0.8125rem;
   line-height: 1.35;
   color: var(--muted);
@@ -98,18 +118,38 @@
   white-space: nowrap;
 }
 
-.meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
+.previewSender {
+  font-weight: 500;
+}
+
+.previewBidi {
+  unicode-bidi: plaintext;
+}
+
+.deletedInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-style: italic;
+  vertical-align: bottom;
+}
+
+.deletedIcon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.badgeWrap {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 
 .time {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--muted);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .unreadBadge {

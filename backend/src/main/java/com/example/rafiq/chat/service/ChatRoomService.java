@@ -1,5 +1,6 @@
 package com.example.rafiq.chat.service;
 
+import com.example.rafiq.chat.api.ChatRoomResponse;
 import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
@@ -11,8 +12,10 @@ import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
+import com.example.rafiq.chat.repository.ChatRoomLastMessageProjection;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -102,6 +105,17 @@ public class ChatRoomService {
         chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId).stream()
             .collect(Collectors.toMap(ChatRoomUnreadCountProjection::getRoomId, state -> state));
 
+    List<UUID> roomIds = rooms.stream().map(ChatRoomEntity::getId).toList();
+    Map<UUID, ChatRoomResponse.LastMessage> latestMessagesByRoomId =
+        roomIds.isEmpty()
+            ? Collections.emptyMap()
+            : chatMessageRepository.findLatestMessagesByRoomIds(roomIds).stream()
+                .collect(
+                    Collectors.toMap(
+                        ChatRoomLastMessageProjection::getRoomId,
+                        ChatRoomResponse.LastMessage::from,
+                        (first, second) -> first));
+
     return rooms.stream()
         .map(
             room -> {
@@ -116,7 +130,8 @@ public class ChatRoomService {
                   muted,
                   canManageAnnouncements,
                   canManageAnnouncements,
-                  canManageAnnouncements ? announcementMemberCount : null);
+                  canManageAnnouncements ? announcementMemberCount : null,
+                  latestMessagesByRoomId.get(room.getId()));
             })
         .toList();
   }

@@ -32,7 +32,8 @@ public class ChatRoomController {
                                         room.canPinAnnouncements(),
                                         room.canPostAnnouncements(),
                                         currentUserRole,
-                                        room.announcementMemberCount()))
+                                        room.announcementMemberCount(),
+                                        room.lastMessage()))
                 .toList();
     }
 }

@@ -12,7 +12,6 @@ import { appPaths } from "../../routing/appPaths";
 import { ClassesApiService } from "../../services/ClassesApiService";
 import { ChatRow } from "./components/ChatRow.view";
 import { ConnectionBanner } from "./components/ConnectionBanner.view";
-import { DeadlineAnnouncementSheet } from "./components/DeadlineAnnouncementSheet.view";
 import { MessageComposer } from "./components/MessageComposer.view";
 import { MessageList } from "./components/MessageList.view";
 import { MuteUserModal } from "./components/MuteUserModal.view";
@@ -27,7 +26,7 @@ import { useChatSocket } from "./hooks/useChatSocket";
 import { setChatUnreadTotal } from "./hooks/useChatUnreadTotal";
 import { useRoomMessages } from "./hooks/useRoomMessages";
 import { usePinnedAnnouncements } from "./hooks/usePinnedAnnouncements";
-import { intlLocale, useChatT } from "./i18n/chat.strings";
+import { useChatT } from "./i18n/chat.strings";
 import {
   chatApi,
   ChatConflictError,
@@ -44,11 +43,6 @@ import type {
 } from "./types/chat.types";
 import styles from "./ChatPage.module.css";
 
-interface RoomPreviewState {
-  readonly preview: string;
-  readonly createdAt: string;
-}
-
 export interface ChatPageProps {
   readonly classId?: string;
   readonly className?: string;
@@ -62,7 +56,7 @@ export function ChatPage({
   className: propClassName,
   memberCount,
 }: ChatPageProps) {
-  const { t, locale, dir } = useChatT();
+  const { t, dir } = useChatT();
   const { user, isLoading: isSessionLoading } = useChatSession();
   const userId = user?.userId ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -138,11 +132,7 @@ export function ChatPage({
     "noAuth" | "notMember" | "roomsError" | null
   >(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [previews, setPreviews] = useState<Record<string, RoomPreviewState>>(
-    {},
-  );
   const [focusMode, setFocusMode] = useState(false);
-  const [deadlineRoomId, setDeadlineRoomId] = useState<string | null>(null);
   const [undoTarget, setUndoTarget] = useState<{
     roomId: string;
     messageId: string;
@@ -234,10 +224,8 @@ export function ChatPage({
   useEffect(() => {
     setRooms([]);
     setSelectedRoomId(null);
-    setDeadlineRoomId(null);
     setPinnedPanelRoomId(null);
     setRoomsError(null);
-    setPreviews({});
 
     if (!userId || !classId) return;
 
@@ -252,13 +240,13 @@ export function ChatPage({
         setRooms(
           initialRoomId
             ? list.map((r) =>
-                r.id === initialRoomId ? { ...r, unreadCount: 0 } : r,
-              )
+              r.id === initialRoomId ? { ...r, unreadCount: 0 } : r,
+            )
             : list,
         );
         setSelectedRoomId(initialRoomId);
         if (initialRoomId) {
-          void chatApi.markRoomRead(initialRoomId).catch(() => {});
+          void chatApi.markRoomRead(initialRoomId).catch(() => { });
         }
       })
       .catch((err: unknown) => {
@@ -284,28 +272,33 @@ export function ChatPage({
   }, [rooms]);
 
   // Refs to forward socket callbacks into useRoomMessages without circular deps
-  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => {});
-  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => {});
-  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => {});
+  const roomEventHandlerRef = useRef<(event: WsRoomEvent) => void>(() => { });
+  const errorEventHandlerRef = useRef<(event: WsErrorEvent) => void>(() => { });
+  const catchUpHandlerRef = useRef<() => Promise<void>>(async () => { });
 
   const handleClassSummary = useCallback((event: WsClassSummaryEvent) => {
-    setPreviews((prev) => ({
-      ...prev,
-      [event.roomId]: {
-        preview: event.preview,
-        createdAt: event.createdAt,
-      },
-    }));
-
-    if (event.roomId !== selectedRoomIdRef.current) {
-      setRooms((prev) =>
-        prev.map((room) =>
-          room.id === event.roomId
-            ? { ...room, unreadCount: room.unreadCount + 1 }
-            : room,
-        ),
-      );
-    }
+    const isOtherRoom = event.roomId !== selectedRoomIdRef.current;
+    setRooms((prev) =>
+      prev.map((room) =>
+        room.id === event.roomId
+          ? {
+              ...room,
+              unreadCount: isOtherRoom
+                ? room.unreadCount + 1
+                : room.unreadCount,
+              lastMessage: {
+                id: event.messageId,
+                content: event.preview,
+                senderId: event.senderId,
+                senderUsername: event.senderUsername ?? "Unknown User",
+                createdAt: event.createdAt,
+                deleted: false,
+                hasAttachment: Boolean(event.hasAttachment),
+              },
+            }
+          : room,
+      ),
+    );
   }, []);
 
   const handleRoomEventBridge = useCallback(
@@ -320,15 +313,67 @@ export function ChatPage({
         refreshPins();
       }
       if (event.eventType === "MESSAGE_CREATED" && event.payload) {
-        setPreviews((prev) => ({
-          ...prev,
-          [event.roomId]: {
-            preview: event.payload!.body,
-            createdAt: event.payload!.createdAt,
-          },
-        }));
+        const msg = event.payload;
+        setRooms((prev) =>
+          prev.map((room) =>
+            room.id === event.roomId
+              ? {
+                  ...room,
+                  lastMessage: {
+                    id: msg.id,
+                    content: msg.body,
+                    senderId: msg.senderId,
+                    senderUsername:
+                      msg.senderUsername ?? msg.senderName ?? "Unknown User",
+                    createdAt: msg.createdAt,
+                    deleted: false,
+                    hasAttachment: Boolean(msg.attachedItem),
+                  },
+                }
+              : room,
+          ),
+        );
         if (event.roomId === selectedRoomIdRef.current) {
-          void chatApi.markRoomRead(event.roomId).catch(() => {});
+          void chatApi.markRoomRead(event.roomId).catch(() => { });
+        }
+      } else if (event.eventType === "MESSAGE_DELETED") {
+        const deletedId = event.messageId ?? event.payload?.id;
+        if (deletedId) {
+          setRooms((prev) =>
+            prev.map((room) =>
+              room.id === event.roomId && room.lastMessage?.id === deletedId
+                ? {
+                    ...room,
+                    lastMessage: {
+                      ...room.lastMessage,
+                      deleted: true,
+                      content: null,
+                      hasAttachment: false,
+                    },
+                  }
+                : room,
+            ),
+          );
+        }
+      } else if (event.eventType === "MESSAGE_RESTORED") {
+        const restoredId = event.messageId ?? event.payload?.id;
+        const restoredBody = event.payload?.body;
+        if (restoredId && restoredBody !== undefined) {
+          setRooms((prev) =>
+            prev.map((room) =>
+              room.id === event.roomId && room.lastMessage?.id === restoredId
+                ? {
+                    ...room,
+                    lastMessage: {
+                      ...room.lastMessage,
+                      deleted: false,
+                      content: restoredBody,
+                      hasAttachment: Boolean(event.payload?.attachedItem),
+                    },
+                  }
+                : room,
+            ),
+          );
         }
       }
     },
@@ -367,12 +412,11 @@ export function ChatPage({
 
   const handleSelectRoom = useCallback((roomId: string) => {
     setSelectedRoomId(roomId);
-    setDeadlineRoomId(null);
     setPinnedPanelRoomId(null);
     setRooms((prev) =>
       prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
     );
-    void chatApi.markRoomRead(roomId).catch(() => {});
+    void chatApi.markRoomRead(roomId).catch(() => { });
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -394,6 +438,21 @@ export function ChatPage({
         roomMessages.markMessageDeleted(
           messageId,
           isOwnMsg ? "DELETED_BY_AUTHOR" : "REMOVED_BY_MODERATOR",
+        );
+        setRooms((prev) =>
+          prev.map((room) =>
+            room.id === selectedRoomId && room.lastMessage?.id === messageId
+              ? {
+                  ...room,
+                  lastMessage: {
+                    ...room.lastMessage,
+                    deleted: true,
+                    content: null,
+                    hasAttachment: false,
+                  },
+                }
+              : room,
+          ),
         );
         setUndoTarget({ roomId: selectedRoomId, messageId });
         if (selectedRoomId === announcementRoomId) refreshPins();
@@ -465,23 +524,11 @@ export function ChatPage({
   );
 
   const sidebarItems: RoomDisplayItem[] = useMemo(() => {
-    return rooms.map((room) => {
-      const p = previews[room.id];
-      const timeLabel = p
-        ? new Date(p.createdAt).toLocaleTimeString(intlLocale(locale), {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          })
-        : undefined;
-      return {
-        room,
-        name: getRoomName(room),
-        preview: p?.preview,
-        timeLabel,
-      };
-    });
-  }, [rooms, previews, getRoomName, locale]);
+    return rooms.map((room) => ({
+      room,
+      name: getRoomName(room),
+    }));
+  }, [rooms, getRoomName]);
 
   if (isSessionLoading) {
     return (
@@ -527,12 +574,6 @@ export function ChatPage({
   }
 
   const activeRoomName = selectedRoom ? getRoomName(selectedRoom) : t("chat");
-  const deadlineSubjects = rooms.flatMap((room) =>
-    room.classId === classId && room.roomType === "SUBJECT" && room.subjectId
-      ? [{ id: room.subjectId, name: getRoomName(room) }]
-      : [],
-  );
-  const announcementMemberCount = selectedRoom?.announcementMemberCount;
   const composerPlaceholder =
     selectedRoom?.roomType === "SUBJECT"
       ? t("messageRoomPlaceholder", { room: activeRoomName })
@@ -559,6 +600,7 @@ export function ChatPage({
         {!focusMode ? (
           <RoomSidebar
             className={className}
+            currentUserId={userId}
             rooms={sidebarItems}
             selectedRoomId={selectedRoomId}
             onSelectRoom={handleSelectRoom}
@@ -628,41 +670,6 @@ export function ChatPage({
               onSend={roomMessages.sendMessage}
             />
           )}
-          {announcementRoomId &&
-          selectedRoom?.canPostAnnouncements &&
-          !selectedRoom.isLocked &&
-          announcementMemberCount != null &&
-          deadlineSubjects.length > 0 ? (
-            <div className={styles.deadlineAction}>
-              <button
-                type="button"
-                disabled={connectionState === "offline"}
-                onClick={() => setDeadlineRoomId(announcementRoomId)}
-              >
-                {t("deadlineAnnouncement")}
-              </button>
-              {deadlineRoomId === announcementRoomId ? (
-                <DeadlineAnnouncementSheet
-                  subjects={deadlineSubjects}
-                  memberCount={announcementMemberCount}
-                  onClose={() => setDeadlineRoomId(null)}
-                  onSend={async (announcement) => {
-                    const message = await chatApi.sendDeadlineAnnouncement(
-                      announcementRoomId,
-                      announcement,
-                    );
-                    if (selectedRoomIdRef.current === announcementRoomId) {
-                      handleRoomEventBridge({
-                        eventType: "MESSAGE_CREATED",
-                        roomId: announcementRoomId,
-                        payload: message,
-                      });
-                    }
-                  }}
-                />
-              ) : null}
-            </div>
-          ) : null}
         </section>
         {pinnedPanelOpen ? (
           <PinnedAnnouncementsPanel

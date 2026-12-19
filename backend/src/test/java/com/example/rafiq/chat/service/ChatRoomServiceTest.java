@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.example.rafiq.chat.api.ChatRoomResponse;
 import com.example.rafiq.chat.enums.ChatMessageKind;
 import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.enums.ChatRoomType;
@@ -24,8 +25,10 @@ import com.example.rafiq.chat.port.ClassMembershipChecker;
 import com.example.rafiq.chat.port.CurrentUserProvider;
 import com.example.rafiq.chat.repository.ChatMessageRepository;
 import com.example.rafiq.chat.repository.ChatReadStateRepository;
+import com.example.rafiq.chat.repository.ChatRoomLastMessageProjection;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import com.example.rafiq.chat.repository.ChatRoomUnreadCountProjection;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -535,6 +538,149 @@ class ChatRoomServiceTest {
     assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     verifyNoInteractions(
         chatRoomRepository, currentUserProvider, classMembershipChecker, chatMessageRepository);
+  }
+
+  @Test
+  void listRoomsWithUnreadCountsAttachesLatestMessageMasksDeletedAndLeavesEmptyRoomsNull() {
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID generalRoomId = UUID.randomUUID();
+    UUID announcementsRoomId = UUID.randomUUID();
+    UUID subjectId = UUID.randomUUID();
+    UUID subjectRoomId = UUID.randomUUID();
+
+    ChatRoomEntity generalRoom = mock(ChatRoomEntity.class);
+    when(generalRoom.getId()).thenReturn(generalRoomId);
+    when(generalRoom.getRoomType()).thenReturn(ChatRoomType.GENERAL);
+
+    ChatRoomEntity announcementsRoom = mock(ChatRoomEntity.class);
+    when(announcementsRoom.getId()).thenReturn(announcementsRoomId);
+    when(announcementsRoom.getRoomType()).thenReturn(ChatRoomType.ANNOUNCEMENTS);
+
+    ChatRoomEntity subjectRoom = mock(ChatRoomEntity.class);
+    when(subjectRoom.getId()).thenReturn(subjectRoomId);
+    when(subjectRoom.getRoomType()).thenReturn(ChatRoomType.SUBJECT);
+
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
+    when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.MEMBER));
+    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+            classId, ChatRoomType.GENERAL))
+        .thenReturn(Optional.of(generalRoom));
+    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
+            classId, ChatRoomType.ANNOUNCEMENTS))
+        .thenReturn(Optional.of(announcementsRoom));
+    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
+            classId, ChatRoomType.SUBJECT, subjectId))
+        .thenReturn(Optional.of(subjectRoom));
+    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+        .thenReturn(List.of(generalRoom, announcementsRoom, subjectRoom));
+    when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
+        .thenReturn(List.of());
+
+    UUID visibleMsgId = UUID.randomUUID();
+    UUID sender1 = UUID.randomUUID();
+    Instant t1 = Instant.parse("2026-12-19T01:00:00Z");
+    ChatRoomLastMessageProjection visibleProjection =
+        lastMessageProjection(
+            generalRoomId, visibleMsgId, "Hello class!", sender1, "ahmed", t1, false, true);
+
+    UUID deletedMsgId = UUID.randomUUID();
+    UUID sender2 = UUID.randomUUID();
+    Instant t2 = Instant.parse("2026-12-19T02:00:00Z");
+    ChatRoomLastMessageProjection deletedProjection =
+        lastMessageProjection(
+            announcementsRoomId,
+            deletedMsgId,
+            "Secret text that must be masked",
+            sender2,
+            "sara",
+            t2,
+            true,
+            true);
+
+    when(chatMessageRepository.findLatestMessagesByRoomIds(
+            List.of(generalRoomId, announcementsRoomId, subjectRoomId)))
+        .thenReturn(List.of(visibleProjection, deletedProjection));
+
+    List<ChatRoomWithUnreadCount> result = chatRoomService.listRoomsWithUnreadCounts(classId);
+
+    assertEquals(3, result.size());
+
+    ChatRoomResponse.LastMessage generalLast = result.get(0).lastMessage();
+    assertEquals(visibleMsgId, generalLast.id());
+    assertEquals("Hello class!", generalLast.content());
+    assertEquals(sender1, generalLast.senderId());
+    assertEquals("ahmed", generalLast.senderUsername());
+    assertEquals(t1, generalLast.createdAt());
+    assertFalse(generalLast.deleted());
+    assertTrue(generalLast.hasAttachment());
+
+    ChatRoomResponse.LastMessage announcementsLast = result.get(1).lastMessage();
+    assertEquals(deletedMsgId, announcementsLast.id());
+    assertNull(announcementsLast.content());
+    assertEquals(sender2, announcementsLast.senderId());
+    assertEquals("sara", announcementsLast.senderUsername());
+    assertEquals(t2, announcementsLast.createdAt());
+    assertTrue(announcementsLast.deleted());
+    assertFalse(announcementsLast.hasAttachment());
+
+    assertNull(result.get(2).lastMessage());
+    verify(chatMessageRepository)
+        .findLatestMessagesByRoomIds(List.of(generalRoomId, announcementsRoomId, subjectRoomId));
+  }
+
+  private ChatRoomLastMessageProjection lastMessageProjection(
+      UUID roomId,
+      UUID messageId,
+      String content,
+      UUID senderId,
+      String senderUsername,
+      Instant createdAt,
+      boolean deleted,
+      boolean hasAttachment) {
+    return new ChatRoomLastMessageProjection() {
+      @Override
+      public UUID getRoomId() {
+        return roomId;
+      }
+
+      @Override
+      public UUID getMessageId() {
+        return messageId;
+      }
+
+      @Override
+      public String getContent() {
+        return content;
+      }
+
+      @Override
+      public UUID getSenderId() {
+        return senderId;
+      }
+
+      @Override
+      public String getSenderUsername() {
+        return senderUsername;
+      }
+
+      @Override
+      public Instant getCreatedAt() {
+        return createdAt;
+      }
+
+      @Override
+      public boolean isDeleted() {
+        return deleted;
+      }
+
+      @Override
+      public boolean isHasAttachment() {
+        return hasAttachment;
+      }
+    };
   }
 
   private ChatRoomEntity room(UUID roomId, UUID classId, boolean locked) {

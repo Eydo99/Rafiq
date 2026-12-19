@@ -4,6 +4,7 @@ import com.example.rafiq.chat.enums.ChatMessageStatus;
 import com.example.rafiq.chat.persistence.ChatMessageEntity;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,4 +102,25 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessageEntity, 
       nativeQuery = true)
   List<ChatRoomUnreadCountProjection> findUnreadCountsByClassIdAndUserId(
       @Param("classId") UUID classId, @Param("userId") UUID userId);
+
+  @Query(
+      value =
+          """
+          SELECT DISTINCT ON (m.room_id)
+                 m.room_id AS "roomId",
+                 m.id AS "messageId",
+                 m.body AS "content",
+                 m.user_id AS "senderId",
+                 COALESCE(u.username, 'Unknown User') AS "senderUsername",
+                 m.created_at AS "createdAt",
+                 (m.status <> 'VISIBLE' OR m.deleted_at IS NOT NULL) AS "deleted",
+                 (m.attached_item_id IS NOT NULL) AS "hasAttachment"
+          FROM chat_messages m
+          LEFT JOIN app_user u ON u.id = m.user_id
+          WHERE m.room_id IN (:roomIds)
+          ORDER BY m.room_id, m.created_at DESC, m.id DESC
+          """,
+      nativeQuery = true)
+  List<ChatRoomLastMessageProjection> findLatestMessagesByRoomIds(
+      @Param("roomIds") Collection<UUID> roomIds);
 }

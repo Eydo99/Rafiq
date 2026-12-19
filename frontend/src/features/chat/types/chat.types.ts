@@ -25,6 +25,16 @@ export interface SendErrorBanner {
   readonly persistent: boolean;
 }
 
+export interface ChatRoomLastMessage {
+  readonly id: string;
+  readonly content: string | null;
+  readonly senderId: string;
+  readonly senderUsername: string;
+  readonly createdAt: string;
+  readonly deleted: boolean;
+  readonly hasAttachment?: boolean;
+}
+
 export interface ChatRoom {
   readonly id: string;
   readonly classId: string;
@@ -38,6 +48,7 @@ export interface ChatRoom {
   readonly currentUserRole?: ChatRole | "MEMBER";
   readonly announcementMemberCount?: number | null;
   readonly createdAt: string;
+  readonly lastMessage?: ChatRoomLastMessage | null;
 }
 
 export interface ChatReplyRef {
@@ -122,7 +133,9 @@ export interface WsClassSummaryEvent {
   readonly roomId: string;
   readonly messageId: string;
   readonly senderId: string;
+  readonly senderUsername?: string;
   readonly preview: string;
+  readonly hasAttachment?: boolean;
   readonly createdAt: string;
 }
 
