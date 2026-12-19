@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CourseHealthDto } from "../../models/interfaces/dashboard.dto";
+import type { CourseOptionDto } from "../../models/interfaces/dashboard.dto";
 import type {
   AcademicClassDto,
   ClassConflictDto,
@@ -15,7 +15,7 @@ import styles from "./PlannerPage.module.css";
 
 interface Props {
   readonly service: PlannerApiService;
-  readonly managedCourses: ReadonlyArray<CourseHealthDto>;
+  readonly managedCourses: ReadonlyArray<CourseOptionDto>;
   readonly s: PlannerStrings;
   readonly onScheduleMutated: () => void;
 }

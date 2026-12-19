@@ -3,11 +3,13 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppConfigProvider } from "../../controllers/AppConfigContext";
+import type { DashboardOverviewDto } from "../../models/interfaces/dashboard.dto";
 import type {
   NoteBundleDto,
   PlannerCalendarResponseDto,
   PlannerEventDto,
 } from "../../models/interfaces/planner.dto";
+import { invalidateAllApiCaches } from "../../services/ApiCache";
 import { DashboardApiService } from "../../services/DashboardApiService";
 import { PlannerApiService } from "../../services/PlannerApiService";
 import { PlannerPage } from "./PlannerPage.view";
@@ -64,18 +66,68 @@ const dbSectionEvent: PlannerEventDto = {
   hasClassNote: true,
   hasMyNote: false,
   noteCount: 1,
-  collisionGroupId: null,
-  collisionSeverity: null,
+  collisionGroupId: "clash-1",
+  collisionSeverity: "hard",
   editable: false,
   flexibility: "fixed",
   allowOverlap: false,
   collisionPriority: 100,
 };
 
+const workShiftEvent: PlannerEventDto = {
+  ...dbSectionEvent,
+  id: `personal:ev-work:${todayDateStr()}`,
+  occurrenceKey: `personal:ev-work:${todayDateStr()}`,
+  layer: "personal",
+  type: "personal",
+  sessionType: null,
+  title: "Part-time Shift",
+  courseId: null,
+  courseName: null,
+  courseCode: null,
+  classId: null,
+  className: null,
+  timetableId: "tt-work",
+  timetableName: "Work",
+  color: "#b45309",
+  instructor: null,
+  location: "Remote",
+  startsAt: todayAt(10, 30),
+  endsAt: todayAt(12, 0),
+  seriesId: null,
+  personalEventId: "ev-work",
+  editable: true,
+};
+
 const calendarFixture: PlannerCalendarResponseDto = {
-  events: [dbSectionEvent],
-  collisions: [],
-  freeSlots: [],
+  events: [dbSectionEvent, workShiftEvent],
+  collisions: [
+    {
+      id: `${dbSectionEvent.occurrenceKey}|${workShiftEvent.occurrenceKey}`,
+      groupId: "clash-1",
+      severity: "hard",
+      reason: "Overlapping fixed commitments",
+      keyA: dbSectionEvent.occurrenceKey,
+      titleA: "Database Section",
+      startsAtA: dbSectionEvent.startsAt,
+      endsAtA: dbSectionEvent.endsAt!,
+      layerA: "college",
+      keyB: workShiftEvent.occurrenceKey,
+      titleB: "Part-time Shift",
+      startsAtB: workShiftEvent.startsAt,
+      endsAtB: workShiftEvent.endsAt!,
+      layerB: "personal",
+      suggestedFreeStart: todayAt(14, 0),
+      suggestedFreeEnd: todayAt(15, 30),
+    },
+  ],
+  freeSlots: [
+    {
+      startsAt: todayAt(14, 0),
+      endsAt: todayAt(16, 0),
+      minutes: 120,
+    },
+  ],
   timetables: [
     {
       id: "tt-college",
@@ -104,6 +156,20 @@ const calendarFixture: PlannerCalendarResponseDto = {
       defaultReminderMin: 10,
       icsPath: "/api/v1/planner/ics/tok2.ics",
       sortOrder: 1,
+    },
+    {
+      id: "tt-work",
+      name: "Work",
+      color: "#b45309",
+      icon: "briefcase",
+      kind: "work",
+      system: false,
+      visible: true,
+      collisionPriority: 80,
+      allowOverlap: false,
+      defaultReminderMin: null,
+      icsPath: "/api/v1/planner/ics/tok3.ics",
+      sortOrder: 2,
     },
   ],
   settings: {
@@ -159,29 +225,92 @@ const noteBundleFixture: NoteBundleDto = {
   },
 };
 
+const overviewFixture: DashboardOverviewDto = {
+  displayName: "Youssef",
+  courses: [
+    {
+      id: "course-db",
+      name: "Database",
+      code: "CSE310",
+      status: "active",
+      lecturesTotal: 5,
+      lecturesOpened: 3,
+      assignmentsTotal: 2,
+      assignmentsDone: 1,
+      progressPercent: 60,
+      health: "on_track",
+      canManage: true,
+      nextDeadlineAt: null,
+      nextDeadlineTitle: null,
+    },
+  ],
+  recentActivity: [],
+  study: {
+    todayMinutes: 30,
+    weekMinutes: 120,
+    weeklyGoalMinutes: 300,
+    streakDays: 2,
+    activeDaysThisWeek: 3,
+    sessionsThisWeek: 2,
+    daily: [],
+  },
+  upcoming: [],
+  weeklySummary: {
+    studyMinutes: 120,
+    previousStudyMinutes: 90,
+    sessions: 2,
+    tasksCompleted: 1,
+    assignmentsSubmitted: 1,
+    activityCount: 4,
+  },
+  briefing: {
+    todayLectures: [],
+    dueToday: [],
+    upcomingDeadlines: [],
+    plannedSessions: [],
+  },
+  recommendations: [],
+};
+
 function setupMocks() {
   const get = jest.fn(async (path: string) => {
+    if (path === "/dashboard/overview") return overviewFixture;
     if (path === "/dashboard/courses") {
       return {
-        items: [
-          {
-            id: "course-db",
-            name: "Database",
-            code: "CSE310",
-            status: "active",
-            canManage: true,
-          },
-        ],
+        items: overviewFixture.courses.map((c) => ({
+          id: c.id,
+          name: c.name,
+          code: c.code,
+          status: c.status,
+          canManage: c.canManage,
+        })),
       };
     }
     if (path.startsWith("/planner/calendar")) return calendarFixture;
     if (path.startsWith("/planner/notes/bundle")) return noteBundleFixture;
-    if (path.startsWith("/planner/notes")) {
-      return { items: noteBundleFixture.classNotes };
-    }
     if (path.startsWith("/planner/deadlines")) {
       return { overdue: [], today: [], thisWeek: [], later: [] };
     }
+    if (path.startsWith("/planner/term-overview")) {
+      return {
+        items: [
+          {
+            weekNumber: 4,
+            startsOn: "2026-12-19",
+            endsOn: "2026-12-25",
+            sessionsCount: 8,
+            deadlinesCount: 3,
+            examsCount: 2,
+            holidayLabels: [],
+            crunchWeek: true,
+            loadLevel: "high",
+          },
+        ],
+      };
+    }
+    if (path === "/academic-classes") return { items: [] };
+    if (path.endsWith("/sessions")) return { items: [] };
+    if (path.endsWith("/conflicts")) return { items: [] };
     return { items: [] };
   });
 
@@ -207,9 +336,10 @@ function setupMocks() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  invalidateAllApiCaches();
 });
 
-it("renders timetables sidebar, private skip, rich notes, and custom timetable creation", async () => {
+it("renders the week time grid, clashes resolver, rich notes with last-time card, and private skip", async () => {
   const { plannerService, dashboardService, post } = setupMocks();
   render(
     <MemoryRouter
@@ -231,26 +361,51 @@ it("renders timetables sidebar, private skip, rich notes, and custom timetable c
     }),
   ).toBeVisible();
 
-  // Create a custom timetable from the sidebar
-  fireEvent.click(
-    await screen.findByRole("button", { name: "+ New timetable" }),
-  );
-  fireEvent.change(screen.getByPlaceholderText(/Timetable name/), {
-    target: { value: "Gym" },
+  // Overlapping events and clash pill appear
+  const clashBtn = await screen.findByRole("button", {
+    name: /1 clash in this view/,
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(clashBtn).toBeVisible();
+  fireEvent.click(clashBtn);
+  expect(screen.getByText(/Database Section ↔ Part-time Shift/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Accept overlap" }));
   await waitFor(() => {
-    expect(post).toHaveBeenCalledWith(
-      "/planner/timetables",
-      expect.objectContaining({ name: "Gym", kind: "custom" }),
-    );
+    expect(post).toHaveBeenCalledWith("/planner/collisions/ack", {
+      keyA: dbSectionEvent.occurrenceKey,
+      keyB: workShiftEvent.occurrenceKey,
+    });
   });
 
-  // Open Database Section -> rich notes + private skip
-  fireEvent.click(screen.getByRole("button", { name: /Database Section/ }));
+  // Click Database Section on the grid -> opens inspector + Last Time card + Class note + Private skip
+  const sectionBlock = screen.getByRole("button", {
+    name: /Database Section/,
+  });
+  fireEvent.click(sectionBlock);
+
   expect(await screen.findByText("Quiz on Normalization")).toBeVisible();
   expect(screen.getByText("Stopped at 3NF slide 19")).toBeVisible();
 
+  // Save a private checklist note
+  fireEvent.change(screen.getByPlaceholderText(/Note headline/), {
+    target: { value: "Review joins" },
+  });
+  fireEvent.change(screen.getByPlaceholderText(/Bring calculator/), {
+    target: { value: "Solve Q4" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "+ Checklist item" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+
+  await waitFor(() => {
+    expect(post).toHaveBeenCalledWith(
+      "/planner/notes",
+      expect.objectContaining({
+        title: "Review joins",
+        visibility: "private",
+      }),
+    );
+  });
+
+  // Privately skip this occurrence
   fireEvent.click(screen.getByRole("button", { name: "Skip this date only" }));
   await waitFor(() => {
     expect(post).toHaveBeenCalledWith(
@@ -262,7 +417,7 @@ it("renders timetables sidebar, private skip, rich notes, and custom timetable c
   });
 });
 
-it("supports Arabic RTL and Leader Timetable Studio", async () => {
+it("supports Arabic RTL, Term crunch-week view, and Leader Timetable Studio", async () => {
   window.localStorage.setItem("rafiq-locale", "ar");
   const { plannerService, dashboardService } = setupMocks();
   render(
@@ -285,4 +440,18 @@ it("supports Arabic RTL and Leader Timetable Studio", async () => {
     }),
   ).toBeVisible();
   expect(screen.getByRole("main")).toHaveAttribute("dir", "rtl");
+
+  // Switch to Term overview
+  fireEvent.click(screen.getByRole("button", { name: "الفصل" }));
+  expect(await screen.findByText(/أسبوع ضغط/)).toBeVisible();
+
+  // Open Leader Timetable Studio
+  fireEvent.click(
+    await screen.findByRole("button", { name: /استوديو جدول قائد الدفعة/ }),
+  );
+  expect(
+    await screen.findByRole("heading", {
+      name: "أتمتة جدول الدفعة لقائد الدفعة",
+    }),
+  ).toBeVisible();
 });
