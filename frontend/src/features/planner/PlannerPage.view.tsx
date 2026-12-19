@@ -3,14 +3,20 @@ import { Link, useLocation } from "react-router-dom";
 import { useAppConfig } from "../../controllers/AppConfigContext";
 import type { CourseOptionDto } from "../../models/interfaces/dashboard.dto";
 import type {
+  CollisionDto,
   DeadlinesBoardDto,
+  FreeSlotDto,
   PlannerEventDto,
   PlannerNoteDto,
   PlannerSettingsDto,
+  PlannerViewMode,
+  StudySuggestionDto,
+  SuggestionsResponseDto,
+  TermWeekLoadDto,
   TimetableDto,
 } from "../../models/interfaces/planner.dto";
-import { DashboardApiService } from "../../services/DashboardApiService";
 import { invalidateAllApiCaches } from "../../services/ApiCache";
+import { DashboardApiService } from "../../services/DashboardApiService";
 import { PlannerApiService } from "../../services/PlannerApiService";
 import { LeaderAutomationDrawer } from "./LeaderAutomationDrawer";
 import { getPlannerStrings } from "./planner.strings";
@@ -21,6 +27,7 @@ import {
   customWeekDates,
   endOfDayLocal,
   isoDayOfWeek,
+  layoutAuxiliaryBlocks,
   layoutDayTimedEvents,
   localDateKey,
   parseLocalDateKey,
@@ -32,8 +39,6 @@ import { RichNoteEditor } from "./RichNoteEditor";
 const defaultPlannerService = new PlannerApiService();
 const defaultDashboardService = new DashboardApiService();
 
-type CalendarViewMode = "week" | "day" | "month" | "agenda" | "deadlines";
-
 const ICS_DAY_CODES: Record<number, string> = {
   1: "MO",
   2: "TU",
@@ -44,13 +49,14 @@ const ICS_DAY_CODES: Record<number, string> = {
   7: "SU",
 };
 
-function parseViewParam(raw: string | null): CalendarViewMode {
+function parseViewParam(raw: string | null): PlannerViewMode {
   if (
     raw === "week" ||
     raw === "day" ||
     raw === "month" ||
     raw === "agenda" ||
-    raw === "deadlines"
+    raw === "deadlines" ||
+    raw === "term"
   ) {
     return raw;
   }
@@ -142,7 +148,7 @@ export function PlannerPage({
     [],
   );
 
-  const [view, setView] = useState<CalendarViewMode>(() =>
+  const [view, setView] = useState<PlannerViewMode>(() =>
     parseViewParam(initialSearch.get("view")),
   );
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -155,6 +161,8 @@ export function PlannerPage({
 
   const [courses, setCourses] = useState<ReadonlyArray<CourseOptionDto>>([]);
   const [events, setEvents] = useState<ReadonlyArray<PlannerEventDto>>([]);
+  const [collisions, setCollisions] = useState<ReadonlyArray<CollisionDto>>([]);
+  const [freeSlots, setFreeSlots] = useState<ReadonlyArray<FreeSlotDto>>([]);
   const [timetables, setTimetables] = useState<ReadonlyArray<TimetableDto>>([]);
   const [settings, setSettings] = useState<PlannerSettingsDto>({
     weekStartDay: 6,
@@ -165,19 +173,34 @@ export function PlannerPage({
     activeProfile: "full_week",
     profilesJson: "[]",
   });
+
   const [deadlinesBoard, setDeadlinesBoard] =
     useState<DeadlinesBoardDto | null>(null);
+  const [termWeeks, setTermWeeks] = useState<ReadonlyArray<TermWeekLoadDto>>(
+    [],
+  );
+  const [suggestions, setSuggestions] = useState<SuggestionsResponseDto | null>(
+    null,
+  );
+  const [dismissedSuggestionIds, setDismissedSuggestionIds] = useState<
+    ReadonlyArray<string>
+  >([]);
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [refreshTick, setRefreshTick] = useState(0);
 
+  // Filters & Overlays
   const [courseFilter, setCourseFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [savedProfile, setSavedProfile] = useState<"full_week" | "exam_mode">(
     "full_week",
   );
+  const [showFreeGaps, setShowFreeGaps] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [clashDrawerOpen, setClashDrawerOpen] = useState(false);
+  const [icsFeedback, setIcsFeedback] = useState<string | null>(null);
 
   // New Timetable form
   const [addingTimetable, setAddingTimetable] = useState(false);
@@ -185,7 +208,7 @@ export function PlannerPage({
   const [newTtColor, setNewTtColor] = useState("#0284c7");
   const [newTtAllowOverlap, setNewTtAllowOverlap] = useState(false);
 
-  // Inspector selection / Private skip / Quick create
+  // Inspector selection / Quick create
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
   const [skipReason, setSkipReason] = useState("");
   const [useTimeOpen, setUseTimeOpen] = useState(false);
@@ -217,6 +240,7 @@ export function PlannerPage({
     setRefreshTick((v) => v + 1);
   }, []);
 
+  // Load overview courses once
   useEffect(() => {
     dashboardService
       .getCourseOptions()
@@ -233,6 +257,7 @@ export function PlannerPage({
     [selectedDate, settings.weekStartDay],
   );
 
+  // Active timetable IDs according to saved profile
   const activeTimetableParam = useMemo(() => {
     if (timetables.length === 0) return undefined;
     if (savedProfile === "exam_mode") {
@@ -243,6 +268,7 @@ export function PlannerPage({
     return undefined;
   }, [savedProfile, timetables]);
 
+  // Load main layered calendar
   useEffect(() => {
     let cancelled = false;
     let rangeStart: Date;
@@ -273,6 +299,8 @@ export function PlannerPage({
       .then((res) => {
         if (cancelled) return;
         setEvents(res.events ?? []);
+        setCollisions(res.collisions ?? []);
+        setFreeSlots(res.freeSlots ?? []);
         setTimetables(res.timetables ?? []);
         if (res.settings) setSettings(res.settings);
         setStatus("ready");
@@ -297,15 +325,33 @@ export function PlannerPage({
     weekDays,
   ]);
 
+  // Load Deadlines Board / Term Overview / Smart Suggestions on demand
   useEffect(() => {
     if (view === "deadlines") {
       plannerService
         .getDeadlines(courseFilter || undefined)
         .then(setDeadlinesBoard)
         .catch(() => setDeadlinesBoard(null));
+    } else if (view === "term") {
+      plannerService
+        .getTermOverview(courseFilter || undefined)
+        .then((res) => setTermWeeks(res.items ?? []))
+        .catch(() => setTermWeeks([]));
     }
   }, [courseFilter, plannerService, refreshTick, view]);
 
+  useEffect(() => {
+    if (!showSuggestions) return;
+    plannerService
+      .getSuggestions({
+        from: weekDays[0].toISOString(),
+        to: endOfDayLocal(weekDays[6]).toISOString(),
+      })
+      .then(setSuggestions)
+      .catch(() => setSuggestions(null));
+  }, [plannerService, refreshTick, showSuggestions, weekDays]);
+
+  // Keyboard navigation shortcuts (T, W, D, M, A, Left/Right)
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -367,6 +413,22 @@ export function PlannerPage({
     () => timetables.filter((t) => !t.system),
     [timetables],
   );
+
+  // Pre-save overlap check when quick-creating a personal event
+  const quickCreateHasOverlap = useMemo(() => {
+    if (!quickCreateOpen || !qcStart || !qcEnd) return false;
+    const st = new Date(qcStart).getTime();
+    const en = new Date(qcEnd).getTime();
+    if (Number.isNaN(st) || Number.isNaN(en) || en <= st) return false;
+    return events.some((ev) => {
+      if (ev.allDay || ev.skipped || ev.status === "cancelled" || !ev.endsAt) {
+        return false;
+      }
+      const evSt = new Date(ev.startsAt).getTime();
+      const evEn = new Date(ev.endsAt).getTime();
+      return st < evEn && evSt < en;
+    });
+  }, [events, qcEnd, qcStart, quickCreateOpen]);
 
   function openQuickCreateAt(day: Date, hour: number) {
     const start = new Date(day);
@@ -434,6 +496,15 @@ export function PlannerPage({
     bumpRefresh();
   }
 
+  async function handleCopyIcs(icsPath: string) {
+    const fullUrl = `${window.location.origin}${icsPath}`;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+    }
+    setIcsFeedback(s.sidebar.icsCopied);
+    window.setTimeout(() => setIcsFeedback(null), 2500);
+  }
+
   async function handleChangeWeekStart(day: number) {
     const updated = await plannerService.updateSettings({ weekStartDay: day });
     setSettings(updated);
@@ -487,6 +558,67 @@ export function PlannerPage({
     bumpRefresh();
   }
 
+  async function handleResolveCollisionMove(col: CollisionDto) {
+    if (!col.suggestedFreeStart || !col.suggestedFreeEnd) return;
+    const movableKey = col.keyB.startsWith("personal:") ? col.keyB : col.keyA;
+    if (!movableKey.startsWith("personal:")) return;
+    const parts = movableKey.split(":");
+    const personalId = parts[1];
+    const origDate = parts[2];
+    await plannerService.addPersonalEventException(personalId, {
+      originalDate: origDate,
+      action: "move",
+      newStartsAt: col.suggestedFreeStart,
+      newEndsAt: col.suggestedFreeEnd,
+    });
+    bumpRefresh();
+  }
+
+  async function handleResolveCollisionSkip(col: CollisionDto) {
+    const collegeKey = col.keyA.startsWith("session:") ? col.keyA : col.keyB;
+    if (!collegeKey.startsWith("session:")) return;
+    await plannerService.setOccurrenceOverride(collegeKey, {
+      scope: "occurrence",
+      action: "skip",
+      reason: "Resolved schedule clash",
+    });
+    bumpRefresh();
+  }
+
+  async function handleAcceptOverlap(col: CollisionDto) {
+    await plannerService.acknowledgeCollision(col.keyA, col.keyB);
+    bumpRefresh();
+  }
+
+  async function handleAcceptSuggestion(item: StudySuggestionDto) {
+    await plannerService.acceptSuggestions([
+      {
+        title: item.title,
+        courseId: item.courseId,
+        taskId: item.taskId,
+        startsAt: item.startsAt,
+        endsAt: item.endsAt,
+      },
+    ]);
+    bumpRefresh();
+  }
+
+  async function handleAcceptAllSuggestions(
+    list: ReadonlyArray<StudySuggestionDto>,
+  ) {
+    if (list.length === 0) return;
+    await plannerService.acceptSuggestions(
+      list.map((item) => ({
+        title: item.title,
+        courseId: item.courseId,
+        taskId: item.taskId,
+        startsAt: item.startsAt,
+        endsAt: item.endsAt,
+      })),
+    );
+    bumpRefresh();
+  }
+
   async function runNotesSearch(e: React.FormEvent) {
     e.preventDefault();
     const res = await plannerService.searchNotes({
@@ -495,6 +627,23 @@ export function PlannerPage({
     });
     setSearchedNotes(res.items ?? []);
   }
+
+  const visibleSuggestions = useMemo(
+    () =>
+      showSuggestions && suggestions
+        ? suggestions.items.filter(
+            (x) => !dismissedSuggestionIds.includes(x.id),
+          )
+        : [],
+    [dismissedSuggestionIds, showSuggestions, suggestions],
+  );
+
+  const totalFreeHours = useMemo(() => {
+    const mins = freeSlots
+      .filter((s) => s.minutes >= 90)
+      .reduce((acc, cur) => acc + cur.minutes, 0);
+    return Math.round(mins / 60);
+  }, [freeSlots]);
 
   const eventsByDay = useMemo(() => {
     const map = new Map<string, PlannerEventDto[]>();
@@ -580,6 +729,22 @@ export function PlannerPage({
               settings.dayStartHour,
               settings.dayEndHour,
             );
+            const gapBlocks = showFreeGaps
+              ? layoutAuxiliaryBlocks(
+                  freeSlots.filter((g) => g.minutes >= 90),
+                  key,
+                  settings.dayStartHour,
+                  settings.dayEndHour,
+                )
+              : [];
+            const ghostBlocks = showSuggestions
+              ? layoutAuxiliaryBlocks(
+                  visibleSuggestions,
+                  key,
+                  settings.dayStartHour,
+                  settings.dayEndHour,
+                )
+              : [];
 
             return (
               <div key={key} className={styles.dayTrack}>
@@ -599,6 +764,59 @@ export function PlannerPage({
                   />
                 ) : null}
 
+                {gapBlocks.map((g) => (
+                  <div
+                    key={`gap-${g.item.startsAt}`}
+                    className={styles.freeGapBlock}
+                    style={{
+                      top: `${g.topPct}%`,
+                      height: `${g.heightPct}%`,
+                    }}
+                  >
+                    ✦ {Math.round((g.item.minutes / 60) * 10) / 10}h free
+                  </div>
+                ))}
+
+                {ghostBlocks.map((g) => (
+                  <div
+                    key={g.item.id}
+                    className={styles.ghostSuggestionBlock}
+                    style={{
+                      top: `${g.topPct}%`,
+                      height: `${g.heightPct}%`,
+                    }}
+                  >
+                    <div>
+                      <strong>✨ {g.item.title}</strong>
+                      <div className={styles.eventBlockMeta}>
+                        {formatShortTime(g.item.startsAt, locale)} ·{" "}
+                        {g.item.minutes}m
+                      </div>
+                    </div>
+                    <div className={styles.ghostActions}>
+                      <button
+                        type="button"
+                        className={styles.tinyBtn}
+                        onClick={() => void handleAcceptSuggestion(g.item)}
+                      >
+                        {s.banners.accept}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.tinyBtn}
+                        onClick={() =>
+                          setDismissedSuggestionIds((prev) => [
+                            ...prev,
+                            g.item.id,
+                          ])
+                        }
+                      >
+                        {s.banners.dismiss}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
                 {positioned.map((pos) => {
                   const ev = pos.item;
                   const widthPct = 100 / pos.colCount;
@@ -610,6 +828,7 @@ export function PlannerPage({
                       className={styles.gridEventBlock}
                       data-skipped={ev.skipped}
                       data-cancelled={ev.status === "cancelled"}
+                      data-clash={ev.collisionSeverity ?? undefined}
                       style={{
                         top: `${pos.topPct}%`,
                         height: `${pos.heightPct}%`,
@@ -625,8 +844,9 @@ export function PlannerPage({
                       }}
                     >
                       <span className={styles.eventBlockTitle}>
+                        {ev.collisionSeverity === "hard" ? "⚠ " : ""}
                         {ev.hasClassNote || ev.hasMyNote ? "📝 " : ""}
-                        {ev.skipped ? "[Skipped] " : ""}
+                        {ev.skipped ? `[Skipped] ` : ""}
                         {ev.title}
                       </span>
                       <span className={styles.eventBlockMeta}>
@@ -675,13 +895,6 @@ export function PlannerPage({
           <button
             type="button"
             className={styles.secondaryBtn}
-            onClick={() => setNotesSearchOpen(true)}
-          >
-            🔎 {s.sidebar.notesSearchBtn}
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryBtn}
             onClick={() => window.print()}
           >
             🖨 {s.printWeek}
@@ -705,6 +918,105 @@ export function PlannerPage({
           s={s}
           onScheduleMutated={bumpRefresh}
         />
+      ) : null}
+
+      {/* Live Clashes, Free Time & Opt-In Suggestions Bar */}
+      <div className={styles.statusBar}>
+        <div className={styles.statusPills}>
+          {collisions.length > 0 ? (
+            <button
+              type="button"
+              className={styles.clashPill}
+              onClick={() => setClashDrawerOpen((v) => !v)}
+            >
+              ⚠ {s.banners.clashesCount(collisions.length)}
+            </button>
+          ) : null}
+          <span className={styles.freePill}>
+            ✦ {s.banners.freeHoursCount(totalFreeHours)}
+          </span>
+          {showSuggestions && visibleSuggestions.length > 0 ? (
+            <span className={styles.suggestPill}>
+              ✨ {s.banners.suggestionsCount(visibleSuggestions.length)}
+              <button
+                type="button"
+                className={styles.tinyBtn}
+                onClick={() =>
+                  void handleAcceptAllSuggestions(visibleSuggestions)
+                }
+              >
+                {s.banners.acceptAll}
+              </button>
+            </span>
+          ) : null}
+          {icsFeedback ? (
+            <span className={styles.freePill}>{icsFeedback}</span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className={styles.secondaryBtn}
+          onClick={() => setNotesSearchOpen(true)}
+        >
+          🔎 {s.sidebar.notesSearchBtn}
+        </button>
+      </div>
+
+      {showSuggestions &&
+      suggestions?.overloaded &&
+      suggestions.overloadSummary ? (
+        <div className={styles.overloadBanner} role="status">
+          💡 {suggestions.overloadSummary}
+        </div>
+      ) : null}
+
+      {clashDrawerOpen && collisions.length > 0 ? (
+        <section className={styles.clashDrawer} aria-label="Schedule clashes">
+          {collisions.map((col) => (
+            <div key={col.id} className={styles.clashRow}>
+              <div>
+                <strong>
+                  [{col.severity.toUpperCase()}] {col.titleA} ↔ {col.titleB}
+                </strong>
+                <div className={styles.mutedSmall}>
+                  {col.reason} · {formatShortTime(col.startsAtA, locale)}–
+                  {formatShortTime(col.endsAtA, locale)}
+                </div>
+              </div>
+              <div className={styles.clashActions}>
+                {(col.keyA.startsWith("session:") ||
+                  col.keyB.startsWith("session:")) && (
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => void handleResolveCollisionSkip(col)}
+                  >
+                    {s.banners.skipCollege}
+                  </button>
+                )}
+                {col.suggestedFreeStart &&
+                  (col.keyA.startsWith("personal:") ||
+                    col.keyB.startsWith("personal:")) && (
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() => void handleResolveCollisionMove(col)}
+                    >
+                      {s.banners.moveToFree} (
+                      {formatShortTime(col.suggestedFreeStart, locale)})
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  className={styles.tinyBtn}
+                  onClick={() => void handleAcceptOverlap(col)}
+                >
+                  {s.banners.acceptOverlap}
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
       ) : null}
 
       <div className={styles.shell}>
@@ -770,20 +1082,30 @@ export function PlannerPage({
                     />
                     <span>{tt.name}</span>
                   </label>
-                  {!tt.system ? (
+                  <div className={styles.noteCardActions}>
                     <button
                       type="button"
                       className={styles.tinyBtn}
-                      aria-label={`Delete ${tt.name}`}
-                      onClick={() =>
-                        void plannerService
-                          .deleteTimetable(tt.id)
-                          .then(bumpRefresh)
-                      }
+                      title={s.sidebar.copyIcs}
+                      onClick={() => void handleCopyIcs(tt.icsPath)}
                     >
-                      ×
+                      ICS
                     </button>
-                  ) : null}
+                    {!tt.system ? (
+                      <button
+                        type="button"
+                        className={styles.tinyBtn}
+                        aria-label={`Delete ${tt.name}`}
+                        onClick={() =>
+                          void plannerService
+                            .deleteTimetable(tt.id)
+                            .then(bumpRefresh)
+                        }
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -900,6 +1222,24 @@ export function PlannerPage({
                   <option value={1}>{s.sidebar.monday}</option>
                 </select>
               </label>
+
+              <label className={styles.toggleCheck}>
+                <input
+                  type="checkbox"
+                  checked={showFreeGaps}
+                  onChange={(e) => setShowFreeGaps(e.target.checked)}
+                />
+                <span>{s.sidebar.freeTimeFinder}</span>
+              </label>
+
+              <label className={styles.toggleCheck}>
+                <input
+                  type="checkbox"
+                  checked={showSuggestions}
+                  onChange={(e) => setShowSuggestions(e.target.checked)}
+                />
+                <span>{s.sidebar.suggestionsToggle}</span>
+              </label>
             </div>
           </div>
         </aside>
@@ -935,19 +1275,19 @@ export function PlannerPage({
             </div>
 
             <div className={styles.viewTabs} role="group" aria-label="Views">
-              {(["week", "day", "month", "agenda", "deadlines"] as const).map(
-                (mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={styles.viewTabBtn}
-                    aria-pressed={view === mode}
-                    onClick={() => setView(mode)}
-                  >
-                    {s.views[mode]}
-                  </button>
-                ),
-              )}
+              {(
+                ["week", "day", "month", "agenda", "deadlines", "term"] as const
+              ).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={styles.viewTabBtn}
+                  aria-pressed={view === mode}
+                  onClick={() => setView(mode)}
+                >
+                  {s.views[mode]}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -1042,7 +1382,7 @@ export function PlannerPage({
                 ))
               )}
             </div>
-          ) : (
+          ) : view === "deadlines" ? (
             <div className={styles.deadlinesBoard}>
               {(
                 [
@@ -1079,10 +1419,42 @@ export function PlannerPage({
                 </div>
               ))}
             </div>
+          ) : (
+            <div className={styles.termStrip}>
+              {termWeeks.map((wk) => (
+                <div
+                  key={wk.weekNumber}
+                  className={styles.termWeekCard}
+                  data-crunch={wk.crunchWeek}
+                >
+                  <div className={styles.cardTopSpread}>
+                    <strong>{s.term.weekLabel(wk.weekNumber)}</strong>
+                    {wk.crunchWeek ? (
+                      <span className={styles.clashPill}>
+                        🔥 {s.term.crunchBadge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className={styles.mutedSmall}>
+                    {wk.startsOn} → {wk.endsOn}
+                  </div>
+                  <div className={styles.mutedSmall}>
+                    {s.term.sessions(wk.sessionsCount)} ·{" "}
+                    {s.term.deadlines(wk.deadlinesCount)} ·{" "}
+                    {s.term.exams(wk.examsCount)}
+                  </div>
+                  {wk.holidayLabels.length > 0 ? (
+                    <div className={styles.freePill}>
+                      🏖 {wk.holidayLabels.join(", ")}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           )}
         </section>
 
-        {/* RIGHT INSPECTOR / QUICK CREATE / PRIVATE SKIP / RICH NOTES */}
+        {/* RIGHT INSPECTOR / QUICK CREATE / RICH NOTES */}
         <aside className={styles.inspector} aria-label={s.popover.heading}>
           <div className={styles.inspectorHead}>
             <h3>
@@ -1107,6 +1479,11 @@ export function PlannerPage({
               className={styles.quickCreateBox}
               onSubmit={submitQuickCreate}
             >
+              {quickCreateHasOverlap ? (
+                <div className={styles.errBanner} role="alert">
+                  ⚠ {s.quickCreate.clashWarning}
+                </div>
+              ) : null}
               <label className={styles.compactLabel}>
                 <span>{s.quickCreate.titleLabel}</span>
                 <input
@@ -1212,6 +1589,16 @@ export function PlannerPage({
                 {selectedEvent.exceptionAction === "move" ? (
                   <span className={styles.pill}>{s.popover.movedBadge}</span>
                 ) : null}
+                {selectedEvent.collisionSeverity ? (
+                  <span className={styles.clashPill}>
+                    ⚠{" "}
+                    {selectedEvent.collisionSeverity === "hard"
+                      ? s.popover.hardClash
+                      : selectedEvent.collisionSeverity === "soft"
+                        ? s.popover.softClash
+                        : s.popover.infoClash}
+                  </span>
+                ) : null}
               </div>
 
               {selectedEvent.movedAfterSkip ? (
@@ -1283,6 +1670,7 @@ export function PlannerPage({
                 ) : null}
               </div>
 
+              {/* Strictly private Skip / Undo / Use This Time */}
               {selectedEvent.seriesId &&
               selectedEvent.status !== "cancelled" ? (
                 <div className={styles.skipBox}>
@@ -1378,6 +1766,7 @@ export function PlannerPage({
                 </div>
               ) : null}
 
+              {/* Personal Event Delete / Single-date exception */}
               {selectedEvent.personalEventId ? (
                 <div
                   className={styles.inlineRow}
@@ -1419,6 +1808,7 @@ export function PlannerPage({
         </aside>
       </div>
 
+      {/* Course & Global Lecture Notes Search Modal */}
       {notesSearchOpen ? (
         <div
           className={styles.modalBackdrop}
