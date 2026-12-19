@@ -1,0 +1,109 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: calc(100vh - 84px);
+  min-height: 540px;
+  padding-block: 10px 16px;
+  padding-inline: 20px;
+  box-sizing: border-box;
+}
+
+.workspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 16px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--stitch);
+  overflow: hidden;
+}
+
+.pinNotice {
+  margin: 0;
+  padding: 8px 14px;
+  border-block-end: 1px solid var(--stitch);
+  color: var(--text);
+}
+
+.postingNotice {
+  margin: 0;
+  padding: 12px 14px;
+  border-block-start: 1px solid var(--stitch);
+  color: var(--muted);
+}
+
+.deadlineAction {
+  padding: 0 14px 10px;
+  text-align: end;
+}
+
+.deadlineAction > button {
+  padding: 5px 8px;
+  border: 1px solid var(--stitch);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.deadlineAction > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.stateCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  padding: 32px;
+  border-radius: 16px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--stitch);
+  text-align: center;
+  color: var(--text);
+}
+
+.stateCard p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.signInLink {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 10px;
+  padding-inline: 20px;
+  border-radius: 12px;
+  border: 2px solid var(--stitch);
+  background: var(--teal);
+  color: var(--color-on-primary);
+  box-shadow: 2px 2px 0 var(--stitch);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

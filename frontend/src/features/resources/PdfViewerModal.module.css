@@ -1,0 +1,229 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(1000px, 100%);
+  block-size: min(92vh, 100%);
+  background: var(--color-panel);
+  color: var(--color-ink-primary);
+  border: 2px solid var(--stitch);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--stitch);
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-block-end: 1px solid var(--color-divider);
+}
+
+.title {
+  margin: 0;
+  min-inline-size: 0;
+  flex: 1 1 200px;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.controls button,
+.link {
+  border: 2px solid var(--color-divider);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.controls button:focus-visible,
+.link:focus-visible,
+.pageInfo input:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: 2px;
+}
+
+.pageInfo,
+.zoom {
+  font-size: 0.875rem;
+  color: var(--color-ink-muted);
+}
+
+.pageInfo input {
+  inline-size: 3.5em;
+  border: 2px solid var(--color-divider);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+  background: var(--color-panel);
+  color: inherit;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 16px 24px;
+  background: var(--color-papyrus);
+}
+
+.body:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: -4px;
+}
+
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.slot {
+  display: flex;
+  justify-content: center;
+  inline-size: 100%;
+}
+
+.slot :global(.react-pdf__Page) {
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+}
+
+.message {
+  margin: 0;
+  text-align: center;
+}
+
+.controls .solveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.controls .solveToggle[aria-pressed="true"] {
+  border-color: var(--color-primary-teal);
+  background: color-mix(in srgb, var(--color-primary-teal) 14%, transparent);
+}
+
+/* Split view: the document and the solving board side by side */
+.dialog[data-split="true"] {
+  inline-size: min(1600px, 100%);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-block-size: 0;
+}
+
+.workspace > .body {
+  min-block-size: 0;
+}
+
+.workspace[data-split="true"] {
+  grid-template-columns:
+    minmax(0, calc(var(--split, 0.5) * 100%))
+    10px
+    minmax(0, 1fr);
+}
+
+.divider {
+  position: relative;
+  cursor: col-resize;
+  background: var(--color-panel);
+  border-inline: 1px solid var(--color-divider);
+  touch-action: none;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(50% - 18px);
+  inset-inline: 3px;
+  border-radius: 2px;
+  background: var(--color-divider);
+}
+
+.divider:hover::after,
+.divider:focus-visible::after {
+  background: var(--color-primary-teal);
+}
+
+.divider:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: -2px;
+}
+
+.boardPane {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.divider[hidden],
+.boardPane[hidden] {
+  display: none;
+}
+
+/* Narrow screens: document on top, board underneath */
+@media (max-width: 760px) {
+  .workspace[data-split="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .divider {
+    display: none;
+  }
+
+  .boardPane {
+    border-block-start: 1px solid var(--color-divider);
+  }
+}
+
+/* Full screen / expanded window */
+.backdrop[data-expanded="true"] {
+  padding: 0;
+}
+
+.dialog[data-expanded="true"] {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 0;
+  border-inline: 0;
+  box-shadow: none;
+}

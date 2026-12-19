@@ -1,0 +1,57 @@
+.siteCanvas {
+  position: relative;
+  width: 100%;
+  max-width: 1720px;
+  margin: 0 auto;
+  background: var(--bg);
+  border: 2px solid var(--stitch);
+  border-radius: 32px;
+  overflow: hidden;
+}
+
+.siteCanvas::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 88px 12px;
+  background-image: var(--pattern-canvas-rail), var(--pattern-canvas-rail);
+  background-repeat: repeat-y;
+  background-position:
+    left top,
+    right top;
+  background-size: 44px 44px;
+}
+
+.siteCanvas::after {
+  content: "";
+  position: absolute;
+  z-index: 50;
+  pointer-events: none;
+  inset: 10px;
+  border: 1.2px dashed color-mix(in srgb, var(--stitch) 35%, transparent);
+  border-radius: 22px;
+}
+
+.siteCanvas > nav,
+.siteCanvas > main,
+.siteCanvas > section,
+.siteCanvas > footer {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 800px) {
+  .siteCanvas {
+    border-radius: 20px;
+  }
+
+  .siteCanvas::before {
+    display: none;
+  }
+
+  .siteCanvas::after {
+    inset: 10px;
+    border-radius: 12px;
+  }
+}
