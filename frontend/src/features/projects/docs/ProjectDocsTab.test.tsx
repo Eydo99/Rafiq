@@ -33,15 +33,13 @@ beforeEach(() => {
 });
 
 test("shows an Open link for link documents", async () => {
-  jest
-    .mocked(projectDocsApi.list)
-    .mockResolvedValue([
-      {
-        ...document,
-        docType: "LINK",
-        externalUrl: "https://example.com/design",
-      },
-    ]);
+  jest.mocked(projectDocsApi.list).mockResolvedValue([
+    {
+      ...document,
+      docType: "LINK",
+      externalUrl: "https://example.com/design",
+    },
+  ]);
   render(<ProjectDocsTab projectId="project-1" />);
   const link = await screen.findByRole("link", { name: "Open" });
   expect(link.getAttribute("href")).toBe("https://example.com/design");

@@ -1,10 +1,5 @@
 import "@testing-library/jest-dom";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AddDocModal } from "./AddDocModal";
 import { projectDocsApi } from "./projectDocsApi";
 
