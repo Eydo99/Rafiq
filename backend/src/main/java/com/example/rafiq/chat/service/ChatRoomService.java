@@ -29,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ChatRoomService {
 
   private final ChatRoomRepository chatRoomRepository;
+  private final ChatRoomCacheService chatRoomCacheService;
   private final ChatMessageRepository chatMessageRepository;
   private final ChatReadStateRepository chatReadStateRepository;
   private final ClassMembershipChecker classMembershipChecker;
@@ -36,11 +37,13 @@ public class ChatRoomService {
 
   public ChatRoomService(
       ChatRoomRepository chatRoomRepository,
+      ChatRoomCacheService chatRoomCacheService,
       ChatMessageRepository chatMessageRepository,
       ChatReadStateRepository chatReadStateRepository,
       ClassMembershipChecker classMembershipChecker,
       CurrentUserProvider currentUserProvider) {
     this.chatRoomRepository = chatRoomRepository;
+    this.chatRoomCacheService = chatRoomCacheService;
     this.chatMessageRepository = chatMessageRepository;
     this.chatReadStateRepository = chatReadStateRepository;
     this.classMembershipChecker = classMembershipChecker;
@@ -79,13 +82,47 @@ public class ChatRoomService {
     UUID userId = currentUserProvider.getCurrentUserId();
     requireMembership(classId, userId);
 
-    ensureRoom(classId, ChatRoomType.GENERAL, null);
-    ensureRoom(classId, ChatRoomType.ANNOUNCEMENTS, null);
-    classMembershipChecker.getSubjectIds(classId).stream()
-        .distinct()
-        .forEach(subjectId -> ensureRoom(classId, ChatRoomType.SUBJECT, subjectId));
+    List<UUID> expectedSubjectIds =
+        classMembershipChecker.getSubjectIds(classId).stream().distinct().toList();
+    List<ChatRoomEntity> cachedRooms = chatRoomCacheService.getRoomsForClass(classId);
 
-    List<ChatRoomEntity> rooms = chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
+    boolean hasGeneral =
+        cachedRooms.stream().anyMatch(room -> room.getRoomType() == ChatRoomType.GENERAL);
+    boolean hasAnnouncements =
+        cachedRooms.stream().anyMatch(room -> room.getRoomType() == ChatRoomType.ANNOUNCEMENTS);
+    boolean hasAllSubjects =
+        expectedSubjectIds.stream()
+            .allMatch(
+                subjectId ->
+                    cachedRooms.stream()
+                        .anyMatch(
+                            room ->
+                                room.getRoomType() == ChatRoomType.SUBJECT
+                                    && subjectId.equals(room.getSubjectId())));
+
+    List<ChatRoomEntity> rooms = cachedRooms;
+    if (!hasGeneral || !hasAnnouncements || !hasAllSubjects) {
+      if (!hasGeneral) {
+        ensureRoom(classId, ChatRoomType.GENERAL, null);
+      }
+      if (!hasAnnouncements) {
+        ensureRoom(classId, ChatRoomType.ANNOUNCEMENTS, null);
+      }
+      for (UUID subjectId : expectedSubjectIds) {
+        boolean exists =
+            cachedRooms.stream()
+                .anyMatch(
+                    room ->
+                        room.getRoomType() == ChatRoomType.SUBJECT
+                            && subjectId.equals(room.getSubjectId()));
+        if (!exists) {
+          ensureRoom(classId, ChatRoomType.SUBJECT, subjectId);
+        }
+      }
+      chatRoomCacheService.evictClassRooms(classId);
+      rooms = chatRoomCacheService.getRoomsForClass(classId);
+    }
+
     rooms.forEach(room -> chatReadStateRepository.initializeIfAbsent(room.getId(), userId));
     return rooms;
   }
@@ -244,6 +281,7 @@ public class ChatRoomService {
 
     room.setLocked(locked);
     chatRoomRepository.save(room);
+    chatRoomCacheService.evictClassRooms(room.getClassId());
     String body = locked ? "A moderator locked this room" : "A moderator unlocked this room";
     chatMessageRepository.save(
         new ChatMessageEntity(room.getId(), userId, ChatMessageKind.SYSTEM, body, null, null));
@@ -253,12 +291,24 @@ public class ChatRoomService {
     if (subjectId == null) {
       return chatRoomRepository
           .findByClassIdAndRoomTypeAndSubjectIdIsNull(classId, roomType)
-          .orElseGet(() -> chatRoomRepository.save(new ChatRoomEntity(classId, null, roomType)));
+          .orElseGet(
+              () -> {
+                ChatRoomEntity saved =
+                    chatRoomRepository.save(new ChatRoomEntity(classId, null, roomType));
+                chatRoomCacheService.evictClassRooms(classId);
+                return saved;
+              });
     }
 
     return chatRoomRepository
         .findByClassIdAndRoomTypeAndSubjectId(classId, roomType, subjectId)
-        .orElseGet(() -> chatRoomRepository.save(new ChatRoomEntity(classId, subjectId, roomType)));
+        .orElseGet(
+            () -> {
+              ChatRoomEntity saved =
+                  chatRoomRepository.save(new ChatRoomEntity(classId, subjectId, roomType));
+              chatRoomCacheService.evictClassRooms(classId);
+              return saved;
+            });
   }
 
   private void requireMembership(UUID classId, UUID userId) {

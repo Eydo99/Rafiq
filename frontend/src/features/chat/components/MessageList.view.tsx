@@ -17,6 +17,7 @@ interface MessageListProps {
   readonly messages: ReadonlyArray<LocalMessage>;
   readonly currentUserId: string | null;
   readonly currentUserRole?: ChatRole | "MEMBER";
+  readonly isLoadingRooms?: boolean;
   readonly isLoadingInitial: boolean;
   readonly isLoadingEarlier: boolean;
   readonly hasMore: boolean;
@@ -40,6 +41,7 @@ export function MessageList({
   messages,
   currentUserId,
   currentUserRole = "MEMBER",
+  isLoadingRooms = false,
   isLoadingInitial,
   isLoadingEarlier,
   hasMore,
@@ -164,7 +166,8 @@ export function MessageList({
         role="log"
         aria-live="polite"
       >
-        {isLoadingInitial ? (
+        {(isLoadingRooms || isLoadingInitial || !roomId) &&
+        messages.length === 0 ? (
           <p className={styles.loadingRow} role="status">
             {t("loadingRoom")}
           </p>
@@ -182,7 +185,10 @@ export function MessageList({
               <p className={styles.startNotice}>{t("startOfRoom")}</p>
             ) : null}
 
-            {messages.length === 0 ? (
+            {!isLoadingRooms &&
+            !isLoadingInitial &&
+            roomId !== null &&
+            messages.length === 0 ? (
               <p className={styles.emptyState}>{t("noMessagesYet")}</p>
             ) : null}
 

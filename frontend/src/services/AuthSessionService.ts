@@ -1,4 +1,5 @@
 import { ENV_CONFIG } from "../config/env.config";
+import { clearChatCache } from "../features/chat/chatCache";
 import { invalidateAllApiCaches } from "./ApiCache";
 import { HttpClient } from "./HttpClient";
 
@@ -127,6 +128,7 @@ export class AuthSessionService {
   async logout(): Promise<void> {
     await this.http.post<void>("/logout", {}, await this.csrfHeaders());
     invalidateAllApiCaches();
+    clearChatCache();
   }
 
   async getTotpStatus(): Promise<{ enabled: boolean }> {

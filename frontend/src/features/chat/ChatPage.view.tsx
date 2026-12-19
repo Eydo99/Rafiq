@@ -22,6 +22,17 @@ import {
 import type { RoomDisplayItem } from "./components/RoomSidebar.view";
 import { RoomSidebar } from "./components/RoomSidebar.view";
 import { UndoToast } from "./components/UndoToast.view";
+import {
+  ensureChatCacheUser,
+  getCachedClasses,
+  getCachedRooms,
+  getLastSelectedClassId,
+  getLastSelectedRoomId,
+  setCachedClasses,
+  setCachedRooms,
+  setLastSelectedClassId,
+  setLastSelectedRoomId,
+} from "./chatCache";
 import { useChatSocket } from "./hooks/useChatSocket";
 import { setChatUnreadTotal } from "./hooks/useChatUnreadTotal";
 import { useRoomMessages } from "./hooks/useRoomMessages";
@@ -51,6 +62,19 @@ export interface ChatPageProps {
 
 const classesApiService = new ClassesApiService();
 
+function resolveInitialRoomId(
+  classId: string | null,
+  roomList: ReadonlyArray<ChatRoom>,
+): string | null {
+  if (!classId || roomList.length === 0) return null;
+  const remembered = getLastSelectedRoomId(classId);
+  if (remembered && roomList.some((r) => r.id === remembered)) {
+    return remembered;
+  }
+  const general = roomList.find((r) => r.roomType === "GENERAL");
+  return general ? general.id : roomList[0].id;
+}
+
 export function ChatPage({
   classId: propClassId,
   className: propClassName,
@@ -62,15 +86,29 @@ export function ChatPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClassId = searchParams.get("classId");
 
+  ensureChatCacheUser(userId);
+
   const [enrolledClasses, setEnrolledClasses] = useState<
     ReadonlyArray<ClassCardDto>
-  >([]);
-  const [classesLoaded, setClassesLoaded] = useState(false);
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(
-    propClassId ?? queryClassId ?? null,
+  >(() => getCachedClasses() ?? []);
+  const [classesLoaded, setClassesLoaded] = useState<boolean>(
+    () => getCachedClasses() !== null,
   );
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(() => {
+    const cachedClasses = getCachedClasses();
+    if (propClassId) return propClassId;
+    if (queryClassId) return queryClassId;
+    const remembered = getLastSelectedClassId();
+    if (
+      remembered &&
+      (!cachedClasses || cachedClasses.some((c) => c.id === remembered))
+    ) {
+      return remembered;
+    }
+    return cachedClasses?.[0]?.id ?? null;
+  });
 
-  // Fetch the logged-in user's real enrolled courses from student_course
+  // Fetch the logged-in user's real enrolled courses from student_course (SWR)
   useEffect(() => {
     if (!userId) {
       setEnrolledClasses([]);
@@ -78,6 +116,7 @@ export function ChatPage({
       return;
     }
 
+    const hadCachedClasses = getCachedClasses() !== null;
     let cancelled = false;
     classesApiService
       .listClasses()
@@ -85,20 +124,34 @@ export function ChatPage({
         if (cancelled) return;
         const items = res.items ?? [];
         setEnrolledClasses(items);
+        setCachedClasses(items);
         setClassesLoaded(true);
         setSelectedClassId((curr) => {
-          if (propClassId) return propClassId;
-          if (queryClassId && items.some((c) => c.id === queryClassId)) {
-            return queryClassId;
+          let next: string | null = null;
+          if (propClassId) {
+            next = propClassId;
+          } else if (queryClassId && items.some((c) => c.id === queryClassId)) {
+            next = queryClassId;
+          } else if (curr && items.some((c) => c.id === curr)) {
+            next = curr;
+          } else {
+            const remembered = getLastSelectedClassId();
+            if (remembered && items.some((c) => c.id === remembered)) {
+              next = remembered;
+            } else {
+              next = items[0]?.id ?? null;
+            }
           }
-          if (curr && items.some((c) => c.id === curr)) return curr;
-          return items[0]?.id ?? null;
+          if (next) setLastSelectedClassId(next);
+          return next;
         });
       })
       .catch(() => {
         if (cancelled) return;
-        setEnrolledClasses([]);
-        setClassesLoaded(true);
+        if (!hadCachedClasses) {
+          setEnrolledClasses([]);
+          setClassesLoaded(true);
+        }
       });
 
     return () => {
@@ -119,19 +172,44 @@ export function ChatPage({
         : activeClass.name
       : undefined);
 
+  const [rooms, setRooms] = useState<ChatRoom[]>(() =>
+    selectedClassId ? (getCachedRooms(selectedClassId) ?? []) : [],
+  );
+  const [isLoadingRooms, setIsLoadingRooms] = useState<boolean>(() => {
+    if (!userId || !selectedClassId) return false;
+    const cached = getCachedRooms(selectedClassId);
+    return !(cached && cached.length > 0);
+  });
+  const [roomsError, setRoomsError] = useState<
+    "noAuth" | "notMember" | "roomsError" | null
+  >(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(() => {
+    if (!selectedClassId) return null;
+    const cached = getCachedRooms(selectedClassId);
+    return cached ? resolveInitialRoomId(selectedClassId, cached) : null;
+  });
+
   const handleSelectClass = useCallback(
     (nextClassId: string) => {
+      setLastSelectedClassId(nextClassId);
       setSelectedClassId(nextClassId);
+      const cached = getCachedRooms(nextClassId);
+      if (cached && cached.length > 0) {
+        const nextRoomId = resolveInitialRoomId(nextClassId, cached);
+        setRooms(
+          nextRoomId
+            ? cached.map((r) =>
+                r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+              )
+            : cached,
+        );
+        setSelectedRoomId(nextRoomId);
+        setIsLoadingRooms(false);
+      }
       setSearchParams({ classId: nextClassId }, { replace: true });
     },
     [setSearchParams],
   );
-
-  const [rooms, setRooms] = useState<ChatRoom[]>([]);
-  const [roomsError, setRoomsError] = useState<
-    "noAuth" | "notMember" | "roomsError" | null
-  >(null);
-  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [undoTarget, setUndoTarget] = useState<{
     roomId: string;
@@ -222,46 +300,91 @@ export function ChatPage({
 
   // Load rooms once per classId + userId change; never retry on 401/403
   useEffect(() => {
-    setRooms([]);
-    setSelectedRoomId(null);
+    ensureChatCacheUser(userId);
     setPinnedPanelRoomId(null);
     setRoomsError(null);
 
-    if (!userId || !classId) return;
+    if (!userId || !classId) {
+      setRooms([]);
+      setSelectedRoomId(null);
+      setIsLoadingRooms(false);
+      return;
+    }
+
+    setLastSelectedClassId(classId);
+
+    const cachedRooms = getCachedRooms(classId);
+    const hasCache = Boolean(cachedRooms && cachedRooms.length > 0);
+
+    if (hasCache && cachedRooms) {
+      const nextRoomId = resolveInitialRoomId(classId, cachedRooms);
+      setRooms(
+        nextRoomId
+          ? cachedRooms.map((r) =>
+              r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+            )
+          : cachedRooms,
+      );
+      setSelectedRoomId((curr) =>
+        curr && cachedRooms.some((r) => r.id === curr) ? curr : nextRoomId,
+      );
+      setIsLoadingRooms(false);
+    } else {
+      setRooms([]);
+      setSelectedRoomId(null);
+      setIsLoadingRooms(true);
+    }
 
     let cancelled = false;
     chatApi
       .getRooms(classId)
       .then((list) => {
         if (cancelled) return;
-        const general =
-          list.find((r) => r.roomType === "GENERAL") ?? list[0] ?? null;
-        const initialRoomId = general ? general.id : null;
-        setRooms(
-          initialRoomId
-            ? list.map((r) =>
-              r.id === initialRoomId ? { ...r, unreadCount: 0 } : r,
-            )
-            : list,
-        );
-        setSelectedRoomId(initialRoomId);
-        if (initialRoomId) {
-          void chatApi.markRoomRead(initialRoomId).catch(() => { });
+        const currentSelected = selectedRoomIdRef.current;
+        const activeRoomId =
+          currentSelected && list.some((r) => r.id === currentSelected)
+            ? currentSelected
+            : resolveInitialRoomId(classId, list);
+        const normalized = activeRoomId
+          ? list.map((r) =>
+            r.id === activeRoomId ? { ...r, unreadCount: 0 } : r,
+          )
+          : list;
+        setRooms(normalized);
+        setCachedRooms(classId, normalized);
+        setSelectedRoomId(activeRoomId);
+        if (activeRoomId) {
+          setLastSelectedRoomId(classId, activeRoomId);
+          void chatApi.markRoomRead(activeRoomId).catch(() => { });
         }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        if (hasCache) {
+          // Swallow background refetch errors so cached rooms remain visible
+          return;
+        }
         if (err instanceof ChatUnauthorizedError) {
           setRoomsError(err.statusCode === 401 ? "noAuth" : "notMember");
         } else {
           setRoomsError("roomsError");
         }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingRooms(false);
       });
 
     return () => {
       cancelled = true;
     };
   }, [classId, userId]);
+
+  // Keep in-memory rooms cache synced with live unread/lastMessage updates
+  useEffect(() => {
+    if (classId && rooms.length > 0 && rooms[0].classId === classId) {
+      setCachedRooms(classId, rooms);
+    }
+  }, [classId, rooms]);
 
   // Sync total unread across non-muted rooms to the exported hook store
   useEffect(() => {
@@ -282,20 +405,20 @@ export function ChatPage({
       prev.map((room) =>
         room.id === event.roomId
           ? {
-              ...room,
-              unreadCount: isOtherRoom
-                ? room.unreadCount + 1
-                : room.unreadCount,
-              lastMessage: {
-                id: event.messageId,
-                content: event.preview,
-                senderId: event.senderId,
-                senderUsername: event.senderUsername ?? "Unknown User",
-                createdAt: event.createdAt,
-                deleted: false,
-                hasAttachment: Boolean(event.hasAttachment),
-              },
-            }
+            ...room,
+            unreadCount: isOtherRoom
+              ? room.unreadCount + 1
+              : room.unreadCount,
+            lastMessage: {
+              id: event.messageId,
+              content: event.preview,
+              senderId: event.senderId,
+              senderUsername: event.senderUsername ?? "Unknown User",
+              createdAt: event.createdAt,
+              deleted: false,
+              hasAttachment: Boolean(event.hasAttachment),
+            },
+          }
           : room,
       ),
     );
@@ -318,18 +441,18 @@ export function ChatPage({
           prev.map((room) =>
             room.id === event.roomId
               ? {
-                  ...room,
-                  lastMessage: {
-                    id: msg.id,
-                    content: msg.body,
-                    senderId: msg.senderId,
-                    senderUsername:
-                      msg.senderUsername ?? msg.senderName ?? "Unknown User",
-                    createdAt: msg.createdAt,
-                    deleted: false,
-                    hasAttachment: Boolean(msg.attachedItem),
-                  },
-                }
+                ...room,
+                lastMessage: {
+                  id: msg.id,
+                  content: msg.body,
+                  senderId: msg.senderId,
+                  senderUsername:
+                    msg.senderUsername ?? msg.senderName ?? "Unknown User",
+                  createdAt: msg.createdAt,
+                  deleted: false,
+                  hasAttachment: Boolean(msg.attachedItem),
+                },
+              }
               : room,
           ),
         );
@@ -343,14 +466,14 @@ export function ChatPage({
             prev.map((room) =>
               room.id === event.roomId && room.lastMessage?.id === deletedId
                 ? {
-                    ...room,
-                    lastMessage: {
-                      ...room.lastMessage,
-                      deleted: true,
-                      content: null,
-                      hasAttachment: false,
-                    },
-                  }
+                  ...room,
+                  lastMessage: {
+                    ...room.lastMessage,
+                    deleted: true,
+                    content: null,
+                    hasAttachment: false,
+                  },
+                }
                 : room,
             ),
           );
@@ -363,14 +486,14 @@ export function ChatPage({
             prev.map((room) =>
               room.id === event.roomId && room.lastMessage?.id === restoredId
                 ? {
-                    ...room,
-                    lastMessage: {
-                      ...room.lastMessage,
-                      deleted: false,
-                      content: restoredBody,
-                      hasAttachment: Boolean(event.payload?.attachedItem),
-                    },
-                  }
+                  ...room,
+                  lastMessage: {
+                    ...room.lastMessage,
+                    deleted: false,
+                    content: restoredBody,
+                    hasAttachment: Boolean(event.payload?.attachedItem),
+                  },
+                }
                 : room,
             ),
           );
@@ -410,14 +533,20 @@ export function ChatPage({
   errorEventHandlerRef.current = roomMessages.handleErrorEvent;
   catchUpHandlerRef.current = roomMessages.catchUp;
 
-  const handleSelectRoom = useCallback((roomId: string) => {
-    setSelectedRoomId(roomId);
-    setPinnedPanelRoomId(null);
-    setRooms((prev) =>
-      prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
-    );
-    void chatApi.markRoomRead(roomId).catch(() => { });
-  }, []);
+  const handleSelectRoom = useCallback(
+    (roomId: string) => {
+      if (classId) {
+        setLastSelectedRoomId(classId, roomId);
+      }
+      setSelectedRoomId(roomId);
+      setPinnedPanelRoomId(null);
+      setRooms((prev) =>
+        prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
+      );
+      void chatApi.markRoomRead(roomId).catch(() => {});
+    },
+    [classId],
+  );
 
   const handleToggleMute = useCallback(() => {
     if (!selectedRoomId) return;
@@ -443,14 +572,14 @@ export function ChatPage({
           prev.map((room) =>
             room.id === selectedRoomId && room.lastMessage?.id === messageId
               ? {
-                  ...room,
-                  lastMessage: {
-                    ...room.lastMessage,
-                    deleted: true,
-                    content: null,
-                    hasAttachment: false,
-                  },
-                }
+                ...room,
+                lastMessage: {
+                  ...room.lastMessage,
+                  deleted: true,
+                  content: null,
+                  hasAttachment: false,
+                },
+              }
               : room,
           ),
         );
@@ -637,6 +766,7 @@ export function ChatPage({
             messages={roomMessages.messages}
             currentUserId={user.userId}
             currentUserRole={currentUserRole}
+            isLoadingRooms={!classesLoaded || isLoadingRooms}
             isLoadingInitial={roomMessages.isLoadingInitial}
             isLoadingEarlier={roomMessages.isLoadingEarlier}
             hasMore={roomMessages.hasMore}

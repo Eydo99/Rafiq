@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ensureChatCacheUser,
+  getCachedMessages,
+  setCachedMessages,
+} from "../chatCache";
 import type { ChatApiClient } from "../services/chatApi";
 import { chatApi } from "../services/chatApi";
 import type { ChatUser } from "../services/chatAuth";
@@ -73,8 +78,14 @@ export function useRoomMessages({
   sendViaSocket,
   api = chatApi,
 }: UseRoomMessagesOptions): UseRoomMessagesResult {
-  const [messages, setMessages] = useState<LocalMessage[]>([]);
-  const [isLoadingInitial, setIsLoadingInitial] = useState(false);
+  const [messages, setMessages] = useState<LocalMessage[]>(() =>
+    roomId ? (getCachedMessages(roomId) ?? []) : [],
+  );
+  const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(() => {
+    if (!roomId || !user?.userId) return false;
+    const cached = getCachedMessages(roomId);
+    return !(cached && cached.length > 0);
+  });
   const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,33 +102,47 @@ export function useRoomMessages({
 
   const userId = user?.userId ?? null;
 
-  // Load initial history whenever roomId or userId changes
+  // Load initial history whenever roomId or userId changes (SWR with in-memory cache)
   useEffect(() => {
-    setMessages([]);
+    ensureChatCacheUser(userId);
     setError(null);
     setHasMore(false);
     nextCursorRef.current = null;
     loadingEarlierRef.current = false;
 
     if (!roomId || !userId) {
+      setMessages([]);
       setIsLoadingInitial(false);
       return;
     }
 
+    const cached = getCachedMessages(roomId);
+    const hasCache = Boolean(cached && cached.length > 0);
+    if (hasCache && cached) {
+      setMessages(cached);
+      setIsLoadingInitial(false);
+    } else {
+      setMessages([]);
+      setIsLoadingInitial(true);
+    }
+
     let cancelled = false;
-    setIsLoadingInitial(true);
 
     api
       .getHistory(roomId, null, 50)
       .then((page) => {
         if (cancelled) return;
-        setMessages(dedupeById(page.messages));
+        const fresh = dedupeById(page.messages);
+        setMessages(fresh);
+        setCachedMessages(roomId, fresh);
         nextCursorRef.current = page.nextCursor;
         setHasMore(page.hasMore);
       })
       .catch(() => {
         if (cancelled) return;
-        setError("historyError");
+        if (!hasCache) {
+          setError("historyError");
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingInitial(false);
@@ -127,6 +152,14 @@ export function useRoomMessages({
       cancelled = true;
     };
   }, [roomId, userId, api]);
+
+  // Keep in-memory message cache updated on live sends, receives, deletes, and restores
+  useEffect(() => {
+    if (!roomId || !userId || messages.length === 0) return;
+    if (messages[0].roomId === roomId) {
+      setCachedMessages(roomId, messages);
+    }
+  }, [roomId, userId, messages]);
 
   const loadEarlier = useCallback(async () => {
     if (

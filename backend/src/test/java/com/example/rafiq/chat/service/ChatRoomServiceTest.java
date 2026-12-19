@@ -47,6 +47,8 @@ class ChatRoomServiceTest {
 
   @Mock private ChatRoomRepository chatRoomRepository;
 
+  @Mock private ChatRoomCacheService chatRoomCacheService;
+
   @Mock private ChatMessageRepository chatMessageRepository;
 
   @Mock private ChatReadStateRepository chatReadStateRepository;
@@ -149,7 +151,7 @@ class ChatRoomServiceTest {
               savedRooms.add(room);
               return room;
             });
-    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+    when(chatRoomCacheService.getRoomsForClass(classId))
         .thenAnswer(invocation -> List.copyOf(savedRooms));
 
     List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
@@ -182,16 +184,7 @@ class ChatRoomServiceTest {
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
     when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.GENERAL))
-        .thenReturn(Optional.of(existingRooms.get(0)));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.ANNOUNCEMENTS))
-        .thenReturn(Optional.of(existingRooms.get(1)));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
-            classId, ChatRoomType.SUBJECT, subjectId))
-        .thenReturn(Optional.of(existingRooms.get(2)));
-    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId)).thenReturn(existingRooms);
+    when(chatRoomCacheService.getRoomsForClass(classId)).thenReturn(existingRooms);
 
     List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
 
@@ -349,6 +342,7 @@ class ChatRoomServiceTest {
     ChatRoomEntity announcementsRoom = mock(ChatRoomEntity.class);
     ChatRoomUnreadCountProjection generalState = mock(ChatRoomUnreadCountProjection.class);
     when(generalRoom.getId()).thenReturn(roomId);
+    when(generalRoom.getRoomType()).thenReturn(ChatRoomType.GENERAL);
     when(announcementsRoom.getId()).thenReturn(UUID.randomUUID());
     when(announcementsRoom.getRoomType()).thenReturn(ChatRoomType.ANNOUNCEMENTS);
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
@@ -357,13 +351,7 @@ class ChatRoomServiceTest {
     when(classMembershipChecker.getMemberIds(classId))
         .thenReturn(List.of(userId, UUID.randomUUID(), userId));
     when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of());
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.GENERAL))
-        .thenReturn(Optional.of(generalRoom));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.ANNOUNCEMENTS))
-        .thenReturn(Optional.of(announcementsRoom));
-    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+    when(chatRoomCacheService.getRoomsForClass(classId))
         .thenReturn(List.of(generalRoom, announcementsRoom));
     when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
         .thenReturn(List.of(generalState));
@@ -565,16 +553,8 @@ class ChatRoomServiceTest {
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
     when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
     when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.MEMBER));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.GENERAL))
-        .thenReturn(Optional.of(generalRoom));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
-            classId, ChatRoomType.ANNOUNCEMENTS))
-        .thenReturn(Optional.of(announcementsRoom));
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
-            classId, ChatRoomType.SUBJECT, subjectId))
-        .thenReturn(Optional.of(subjectRoom));
-    when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId))
+    when(subjectRoom.getSubjectId()).thenReturn(subjectId);
+    when(chatRoomCacheService.getRoomsForClass(classId))
         .thenReturn(List.of(generalRoom, announcementsRoom, subjectRoom));
     when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
         .thenReturn(List.of());
