@@ -3,7 +3,9 @@ package com.example.rafiq.planner.service;
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
 import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
+import com.example.rafiq.planner.api.PlannerDtos.CollisionAckRequest;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
+import com.example.rafiq.planner.api.PlannerDtos.FreeSlotDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
 import com.example.rafiq.planner.api.PlannerDtos.PersonalEventDto;
@@ -23,6 +25,7 @@ import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
 import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.persistence.ClassAutomationStore;
 import com.example.rafiq.planner.persistence.StudentPlannerStore;
+import com.example.rafiq.planner.service.PlannerEngine.CollisionPassResult;
 import com.example.rafiq.planner.service.PlannerEngine.NoteFlags;
 import com.example.rafiq.planner.service.PlannerEngine.SeriesBundle;
 import java.time.LocalDate;
@@ -164,15 +167,24 @@ public class StudentPlannerService {
               .toList();
     }
 
-    combined.sort(
-        Comparator.comparing(
-                PlannerEventDto::startsAt, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(PlannerEventDto::id));
+    List<FreeSlotDto> freeSlots =
+        PlannerEngine.findFreeSlots(
+            combined,
+            resolvedFrom,
+            resolvedTo,
+            45,
+            settings.dayStartHour(),
+            settings.dayEndHour(),
+            PlannerEngine.DEFAULT_ZONE);
 
+    Set<String> acks = store.listCollisionAcks(student);
     Map<String, NoteFlags> noteFlags = store.loadBatchedNoteFlags(student);
-    List<PlannerEventDto> decorated = decorateNoteFlags(combined, noteFlags);
+    CollisionPassResult pass =
+        PlannerEngine.runCollisionAndNotePass(
+            combined, acks, noteFlags, settings.travelBufferMin(), freeSlots);
 
-    return new PlannerCalendarResponseDto(decorated, List.of(), List.of(), timetables, settings);
+    return new PlannerCalendarResponseDto(
+        pass.events(), pass.collisions(), freeSlots, timetables, settings);
   }
 
   private static List<PlannerEventDto> decorateNoteFlags(
@@ -922,6 +934,26 @@ public class StudentPlannerService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot delete another user's note");
     }
     store.deleteNote(noteId);
+  }
+
+  @Transactional
+  public void acknowledgeCollision(AuthenticatedAccount actor, CollisionAckRequest request) {
+    if (request == null
+        || request.keyA() == null
+        || request.keyA().isBlank()
+        || request.keyB() == null
+        || request.keyB().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "keyA and keyB are required");
+    }
+    String[] ordered = PlannerEngine.canonicalOrderedPair(request.keyA(), request.keyB());
+    store.upsertCollisionAck(actor.getUserId(), ordered[0], ordered[1]);
+  }
+
+  @Transactional
+  public void unacknowledgeCollision(AuthenticatedAccount actor, CollisionAckRequest request) {
+    if (request == null || request.keyA() == null || request.keyB() == null) return;
+    String[] ordered = PlannerEngine.canonicalOrderedPair(request.keyA(), request.keyB());
+    store.deleteCollisionAck(actor.getUserId(), ordered[0], ordered[1]);
   }
 
   @Transactional(readOnly = true)

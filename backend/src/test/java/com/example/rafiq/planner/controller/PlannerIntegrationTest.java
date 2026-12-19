@@ -370,6 +370,102 @@ class PlannerIntegrationTest {
     assertEquals(List.of(false), s2Skipped);
   }
 
+  @Test
+  void collisionEngineDetectsHardClashesAndSuppressesAcknowledgedPairs() throws Exception {
+    UUID leader = user("leader-clash");
+    UUID student = user("student-clash");
+    UUID osCourse = course("Operating Systems", "CSE320");
+    makeCourseAdmin(leader, osCourse);
+    enroll(student, osCourse);
+
+    MockHttpSession leaderSession = login("leader-clash");
+    String leaderCsrf = csrf(leaderSession);
+    MockHttpSession studentSession = login("student-clash");
+    String studentCsrf = csrf(studentSession);
+
+    LocalDate targetDay = LocalDate.now(CAIRO).plusDays(2);
+    int dow = targetDay.getDayOfWeek().getValue();
+
+    mvc.perform(
+            post("/api/v1/courses/" + osCourse + "/sessions")
+                .session(leaderSession)
+                .header("X-CSRF-TOKEN", leaderCsrf)
+                .contentType("application/json")
+                .content(
+                    """
+                    {
+                      "sessionType": "lecture",
+                      "title": "OS Kernel Lecture",
+                      "dayOfWeek": %d,
+                      "startTime": "10:00",
+                      "endTime": "11:30",
+                      "room": "Hall 1",
+                      "validFrom": "%s"
+                    }
+                    """
+                        .formatted(dow, targetDay.minusDays(7))))
+        .andExpect(status().isCreated());
+
+    var ttList =
+        mvc.perform(get("/api/v1/planner/timetables").session(studentSession))
+            .andExpect(status().isOk())
+            .andReturn();
+    List<String> workTtIds =
+        JsonPath.read(ttList.getResponse().getContentAsString(), "$.items[?(@.kind == 'work')].id");
+
+    OffsetDateTime shiftStart = targetDay.atTime(10, 30).atZone(CAIRO).toOffsetDateTime();
+    OffsetDateTime shiftEnd = targetDay.atTime(12, 0).atZone(CAIRO).toOffsetDateTime();
+    mvc.perform(
+            post("/api/v1/planner/events")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content(
+                    """
+                    {
+                      "timetableId": "%s",
+                      "title": "Part-time Shift",
+                      "startsAt": "%s",
+                      "endsAt": "%s",
+                      "flexibility": "fixed"
+                    }
+                    """
+                        .formatted(workTtIds.get(0), shiftStart, shiftEnd)))
+        .andExpect(status().isCreated());
+
+    String winFrom = targetDay.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+    String winTo = targetDay.plusDays(2).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+
+    var calBefore =
+        mvc.perform(
+                get("/api/v1/planner/calendar")
+                    .session(studentSession)
+                    .param("from", winFrom)
+                    .param("to", winTo))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.collisions[0].severity").value("hard"))
+            .andReturn();
+
+    String keyA = JsonPath.read(calBefore.getResponse().getContentAsString(), "$.collisions[0].keyA");
+    String keyB = JsonPath.read(calBefore.getResponse().getContentAsString(), "$.collisions[0].keyB");
+
+    mvc.perform(
+            post("/api/v1/planner/collisions/ack")
+                .session(studentSession)
+                .header("X-CSRF-TOKEN", studentCsrf)
+                .contentType("application/json")
+                .content("{\"keyA\":\"" + keyA + "\",\"keyB\":\"" + keyB + "\"}"))
+        .andExpect(status().isNoContent());
+
+    mvc.perform(
+            get("/api/v1/planner/calendar")
+                .session(studentSession)
+                .param("from", winFrom)
+                .param("to", winTo))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.collisions.length()").value(0));
+  }
+
   private MockHttpSession login(String username) throws Exception {
     var tokenResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
     MockHttpSession session = (MockHttpSession) tokenResult.getRequest().getSession(false);

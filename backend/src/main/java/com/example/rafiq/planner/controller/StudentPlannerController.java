@@ -2,6 +2,7 @@ package com.example.rafiq.planner.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
+import com.example.rafiq.planner.api.PlannerDtos.CollisionAckRequest;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
@@ -214,6 +215,24 @@ public class StudentPlannerController {
   public ResponseEntity<Void> deleteNote(
       @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable UUID noteId) {
     service.deleteNote(requireAccount(account), noteId);
+    return noContent();
+  }
+
+  // --- Collisions ---
+
+  @PostMapping("/collisions/ack")
+  public ResponseEntity<Void> acknowledgeCollision(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody CollisionAckRequest request) {
+    service.acknowledgeCollision(requireAccount(account), request);
+    return noContent();
+  }
+
+  @DeleteMapping("/collisions/ack")
+  public ResponseEntity<Void> unacknowledgeCollision(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @RequestBody CollisionAckRequest request) {
+    service.unacknowledgeCollision(requireAccount(account), request);
     return noContent();
   }
 
