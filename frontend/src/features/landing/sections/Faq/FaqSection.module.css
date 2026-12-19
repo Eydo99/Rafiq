@@ -1,0 +1,82 @@
+.faq {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 80px;
+}
+
+.faq > *:not(svg) {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.accordions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.accordionItem {
+  padding: 20px;
+  background: var(--surface);
+  border: 2px solid var(--stitch);
+  border-radius: 8px;
+}
+
+:global(.dark) .accordionItem {
+  background: var(--night-ink);
+  border-color: var(--amber);
+}
+
+.summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary span {
+  flex: 0 0 auto;
+  color: var(--teal);
+}
+
+.accordionItem p {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.accordionItem[open] .summary span {
+  font-size: 0;
+}
+
+.accordionItem[open] .summary span::after {
+  content: "−";
+  font-size: 20px;
+}
+
+@media (max-width: 980px) {
+  .faq {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+}
+
+@media (max-width: 800px) {
+  .faq {
+    gap: 30px;
+  }
+
+  .accordions {
+    gap: 10px;
+  }
+
+  .accordionItem {
+    padding: 16px;
+  }
+}

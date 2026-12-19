@@ -1,0 +1,61 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 80px;
+  align-items: center;
+}
+
+.split > *:not(svg) {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  line-height: 26px;
+}
+
+.check > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkIcon {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 50%;
+  background: #0b7a6e;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+:global(.dark) .checkIcon {
+  background: var(--amber);
+  color: #101828;
+}
+
+@media (max-width: 1180px) {
+  .split {
+    gap: 48px;
+  }
+}
+
+@media (max-width: 980px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}

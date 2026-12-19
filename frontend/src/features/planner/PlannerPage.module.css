@@ -1,0 +1,1687 @@
+.page {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3.5rem;
+  color: var(--ink-primary, #10252b);
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-teal, #0f766e);
+}
+
+.topBar h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.5vw, 2.08rem);
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin: 0.3rem 0 0;
+  font-size: 0.92rem;
+  opacity: 0.82;
+}
+
+.topActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+/* Horizontally Scrollable Schedule Group Deck */
+.scheduleDeck {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding: 0.35rem 0.15rem 0.65rem;
+  margin-bottom: 0.65rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scheduleGroupPill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.52rem 0.95rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(16, 37, 43, 0.15);
+  background: var(--surface-card, rgba(255, 251, 240, 0.92));
+  color: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.scheduleGroupPill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(16, 37, 43, 0.08);
+}
+
+.scheduleGroupPill[data-active="true"] {
+  background: var(--group-accent, #0f766e);
+  border-color: var(--group-accent, #0f766e);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.22);
+}
+
+.groupDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--group-accent, #0f766e);
+  flex-shrink: 0;
+}
+
+.scheduleGroupPill[data-active="true"] .groupDot {
+  background: #ffffff;
+}
+
+.groupCount {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(16, 37, 43, 0.09);
+}
+
+.scheduleGroupPill[data-active="true"] .groupCount {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.groupClashTag {
+  font-size: 0.7rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.statusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+  background: var(--surface-card, rgba(255, 251, 240, 0.92));
+}
+
+:global([data-theme="dark"]) .statusBar,
+:global([data-theme="dark"]) .sidebar,
+:global([data-theme="dark"]) .mainStage,
+:global([data-theme="dark"]) .inspector,
+:global([data-theme="dark"]) .leaderCard,
+:global([data-theme="dark"]) .modalCard,
+:global([data-theme="dark"]) .scheduleGroupPill:not([data-active="true"]),
+:global([data-theme="dark"]) .dayPreviewPanel,
+:global([data-theme="dark"]) .dayStreamCard {
+  background: rgba(18, 29, 36, 0.94);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+.statusPills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.clashPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: transform 160ms ease;
+}
+
+.clashPill:hover {
+  transform: scale(1.02);
+}
+
+:global([data-theme="dark"]) .clashPill {
+  color: #fca5a5;
+}
+
+.freePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+:global([data-theme="dark"]) .freePill {
+  color: #5eead4;
+}
+
+.suggestPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+:global([data-theme="dark"]) .suggestPill {
+  color: #93c5fd;
+}
+
+.overloadBanner {
+  padding: 0.65rem 1rem;
+  margin-bottom: 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  background: rgba(245, 158, 11, 0.13);
+  font-size: 0.86rem;
+}
+
+.clashDrawer {
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1.5px solid rgba(220, 38, 38, 0.35);
+  background: rgba(254, 242, 242, 0.95);
+  animation: expandIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global([data-theme="dark"]) .clashDrawer {
+  background: rgba(69, 10, 10, 0.52);
+}
+
+.clashRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed rgba(220, 38, 38, 0.2);
+}
+
+.clashRow:last-child {
+  border-bottom: 0;
+}
+
+.clashActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* 3-Column Responsive Workspace */
+.shell {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr) 356px;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1220px) {
+  .shell {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+  .inspector {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .page {
+    padding: 1rem 0.75rem 2.75rem;
+  }
+  .shell {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sidebar,
+.mainStage,
+.inspector {
+  border-radius: 18px;
+  border: 1.5px solid rgba(16, 37, 43, 0.15);
+  background: var(--surface-card, rgba(255, 251, 240, 0.95));
+  padding: 1rem;
+  box-shadow: 0 8px 24px rgba(16, 37, 43, 0.04);
+}
+
+.inspector {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 1220px) {
+  .inspector {
+    position: static;
+    max-height: none;
+  }
+}
+
+.sideBlock {
+  margin-bottom: 1.15rem;
+}
+
+.sideBlock:last-child {
+  margin-bottom: 0;
+}
+
+.sideHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+/* Mini Month */
+.miniMonthHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.miniMonthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.miniDayBtn {
+  border: 0;
+  background: transparent;
+  padding: 0.28rem 0;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.miniDayBtn:hover {
+  background: rgba(15, 118, 110, 0.12);
+}
+
+.miniDayBtn[data-outside="true"] {
+  opacity: 0.35;
+}
+
+.miniDayBtn[data-selected="true"] {
+  background: #0f766e;
+  color: #fff;
+  font-weight: 700;
+}
+
+.miniDayBtn[data-today="true"]:not([data-selected="true"]) {
+  outline: 1.5px solid #0f766e;
+  font-weight: 700;
+}
+
+/* Timetables list */
+.timetableList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.timetableRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+}
+
+.timetableCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.profileRadios {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.profileRadios label,
+.toggleCheck {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+/* Stage Toolbar */
+.stageToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.navBtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.periodTitle {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.stageControlsRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.densityPills {
+  display: inline-flex;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  overflow: hidden;
+}
+
+.densityBtn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.32rem 0.52rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.densityBtn[data-active="true"] {
+  background: rgba(15, 118, 110, 0.16);
+  color: #0f766e;
+}
+
+:global([data-theme="dark"]) .densityBtn[data-active="true"] {
+  color: #5eead4;
+}
+
+.viewTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 37, 43, 0.16);
+  overflow: hidden;
+}
+
+.viewTabBtn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.4rem 0.72rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.viewTabBtn[aria-pressed="true"] {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+/* Smooth Animated Day Expansion & Day Preview Card */
+@keyframes expandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dayPreviewPanel {
+  margin-bottom: 0.9rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  border: 1.5px solid rgba(15, 118, 110, 0.32);
+  background: linear-gradient(
+    135deg,
+    rgba(15, 118, 110, 0.08),
+    rgba(255, 251, 240, 0.96)
+  );
+  box-shadow: 0 10px 26px rgba(15, 118, 110, 0.1);
+  animation: expandIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dayPreviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+
+.dayPreviewTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.dayPreviewTitleWrap h4 {
+  margin: 0;
+  font-size: 1.04rem;
+}
+
+.dayPreviewRail {
+  display: flex;
+  gap: 0.65rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+
+.dayPreviewCard {
+  flex: 0 0 225px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 37, 43, 0.12);
+  border-inline-start: 4px solid var(--card-color, #0f766e);
+  background: rgba(255, 255, 255, 0.82);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+:global([data-theme="dark"]) .dayPreviewCard {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dayPreviewCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(16, 37, 43, 0.11);
+}
+
+/* Horizontal Scrollable Schedule Stream Strip */
+.dayStreamRail {
+  display: flex;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding: 0.15rem 0.1rem 0.65rem;
+  margin-bottom: 0.7rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dayStreamCard {
+  flex: 1 0 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 13px;
+  border: 1.5px solid rgba(16, 37, 43, 0.13);
+  background: rgba(255, 255, 255, 0.62);
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+  transition:
+    flex 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.dayStreamCard:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 118, 110, 0.45);
+}
+
+.dayStreamCard[data-expanded="true"] {
+  flex: 1.85 0 210px;
+  border-color: #0f766e;
+  background: rgba(15, 118, 110, 0.11);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.14);
+}
+
+.dayStreamTop {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.dayStreamDots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0.15rem;
+}
+
+.dayStreamDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Scrollable & Animated Week / Day Hour Time Grid */
+.timeGridWrap {
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+  border-radius: 14px;
+  max-height: 70vh;
+  overflow: auto;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+:global([data-theme="dark"]) .timeGridWrap {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.timeGridHeader {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  border-bottom: 1.5px solid rgba(16, 37, 43, 0.14);
+  background: rgba(247, 244, 233, 0.94);
+  backdrop-filter: blur(10px);
+}
+
+:global([data-theme="dark"]) .timeGridHeader {
+  background: rgba(18, 29, 36, 0.94);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.cornerAxisCell {
+  flex: 0 0 58px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 13;
+  background: inherit;
+}
+
+.dayColHeader {
+  flex: 1 1 124px;
+  min-width: 124px;
+  padding: 0.55rem 0.4rem;
+  text-align: center;
+  border-inline-start: 1px solid rgba(16, 37, 43, 0.1);
+  background: transparent;
+  border-top: 0;
+  border-bottom: 0;
+  border-inline-end: 0;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    flex 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+}
+
+.dayColHeader:hover {
+  background: rgba(15, 118, 110, 0.08);
+}
+
+.dayColHeader[data-today="true"] {
+  background: rgba(15, 118, 110, 0.13);
+  font-weight: 800;
+}
+
+.dayColHeader[data-expanded="true"] {
+  flex: 2.35 1 250px;
+  min-width: 250px;
+  background: rgba(15, 118, 110, 0.18);
+  box-shadow: inset 0 -3px 0 #0f766e;
+}
+
+.dayColHeader span {
+  display: block;
+  font-size: 0.74rem;
+  opacity: 0.78;
+}
+
+.dayColHeader strong {
+  font-size: 1.02rem;
+}
+
+.dayHeaderMeta {
+  display: inline-block;
+  margin-top: 0.15rem;
+  padding: 0.06rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+}
+
+:global([data-theme="dark"]) .dayHeaderMeta {
+  color: #5eead4;
+}
+
+.timeGridBody {
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  position: relative;
+}
+
+.hourAxis {
+  flex: 0 0 58px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  background: rgba(252, 249, 240, 0.95);
+  backdrop-filter: blur(6px);
+}
+
+:global([data-theme="dark"]) .hourAxis {
+  background: rgba(18, 29, 36, 0.95);
+}
+
+.hourLabel {
+  height: var(--hour-h, 58px);
+  box-sizing: border-box;
+  padding: 0.22rem 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.7;
+  text-align: end;
+  border-bottom: 1px dashed rgba(16, 37, 43, 0.08);
+  transition: height 220ms ease;
+}
+
+.dayTrack {
+  flex: 1 1 124px;
+  min-width: 124px;
+  position: relative;
+  border-inline-start: 1px solid rgba(16, 37, 43, 0.1);
+  transition:
+    flex 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms ease;
+}
+
+.dayTrack[data-expanded="true"] {
+  flex: 2.35 1 250px;
+  min-width: 250px;
+  background: rgba(15, 118, 110, 0.045);
+}
+
+.hourSlotCell {
+  height: var(--hour-h, 58px);
+  box-sizing: border-box;
+  border-bottom: 1px dashed rgba(16, 37, 43, 0.09);
+  cursor: crosshair;
+  transition:
+    background-color 140ms ease,
+    height 220ms ease;
+}
+
+.hourSlotCell:hover {
+  background: rgba(15, 118, 110, 0.08);
+}
+
+.nowLine {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: #dc2626;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.nowLine::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+}
+
+.freeGapBlock {
+  position: absolute;
+  inset-inline: 3px;
+  border-radius: 8px;
+  border: 1px dashed rgba(15, 118, 110, 0.45);
+  background: rgba(15, 118, 110, 0.08);
+  color: #0f766e;
+  font-size: 0.7rem;
+  padding: 0.2rem 0.35rem;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ghostSuggestionBlock {
+  position: absolute;
+  inset-inline: 4px;
+  border-radius: 10px;
+  border: 1.5px dashed #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+  padding: 0.28rem 0.45rem;
+  font-size: 0.73rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.ghostActions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.gridEventBlock {
+  position: absolute;
+  border-radius: 10px;
+  padding: 0.3rem 0.46rem;
+  font-size: 0.76rem;
+  line-height: 1.28;
+  text-align: start;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-inline-start: 4px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 4;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    inset-inline-start 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gridEventBlock:hover {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+  z-index: 7;
+}
+
+.gridEventBlock[data-skipped="true"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(100, 116, 139, 0.16),
+    rgba(100, 116, 139, 0.16) 6px,
+    rgba(100, 116, 139, 0.07) 6px,
+    rgba(100, 116, 139, 0.07) 12px
+  ) !important;
+  color: inherit;
+  border: 1.5px dashed #64748b;
+  box-shadow: none;
+}
+
+.gridEventBlock[data-cancelled="true"] {
+  opacity: 0.52;
+  text-decoration: line-through;
+}
+
+.gridEventBlock[data-clash="hard"] {
+  border: 2px solid #fecaca;
+  outline: 2px solid #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
+}
+
+.gridEventBlock[data-clash="soft"] {
+  border: 2px solid #fde68a;
+  outline: 2px solid #f59e0b;
+}
+
+.eventBlockTitle {
+  display: block;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dayTrack[data-expanded="true"] .eventBlockTitle,
+.dayTrack[data-expanded="true"] .eventBlockMeta {
+  white-space: normal;
+}
+
+.eventBlockMeta {
+  display: block;
+  font-size: 0.69rem;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Month View */
+.monthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+@media (max-width: 680px) {
+  .monthGrid {
+    min-width: 560px;
+  }
+}
+
+.monthCell {
+  min-height: 104px;
+  padding: 0.45rem;
+  border-radius: 12px;
+  border: 1.5px solid rgba(16, 37, 43, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.26rem;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.monthCell:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 118, 110, 0.45);
+}
+
+.monthCell[data-expanded="true"] {
+  border-color: #0f766e;
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.16);
+  background: rgba(15, 118, 110, 0.08);
+}
+
+.monthCell[data-heat="busy"] {
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.monthCell[data-heat="heavy"] {
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.monthChip {
+  border: 0;
+  border-radius: 6px;
+  padding: 0.2rem 0.38rem;
+  font-size: 0.72rem;
+  color: #fff;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Agenda, Deadlines Board & Term Strip */
+.agendaList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
+}
+
+.agendaDayCard {
+  padding: 0.85rem;
+  border-radius: 14px;
+  border: 1px solid rgba(16, 37, 43, 0.12);
+  transition: border-color 180ms ease;
+}
+
+.agendaDayCard:hover {
+  border-color: rgba(15, 118, 110, 0.4);
+}
+
+.deadlinesBoard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .deadlinesBoard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .deadlinesBoard {
+    grid-template-columns: 1fr;
+  }
+}
+
+.deadlineCol {
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.deadlineCard {
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 10px;
+  padding: 0.6rem;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.deadlineCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(16, 37, 43, 0.08);
+}
+
+:global([data-theme="dark"]) .deadlineCard {
+  background: rgba(30, 41, 59, 0.75);
+}
+
+.termStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.75rem;
+}
+
+.termWeekCard {
+  padding: 0.75rem;
+  border-radius: 12px;
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+}
+
+.termWeekCard[data-crunch="true"] {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.07);
+}
+
+/* Inspector, Customizable Card Studio & Rich Notes */
+.inspectorHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.65rem;
+}
+
+.inspectorHead h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+}
+
+:global([data-theme="dark"]) .pill {
+  color: #5eead4;
+}
+
+.skipBox,
+.quickCreateBox {
+  margin-top: 0.5rem;
+  padding: 0.85rem;
+  border-radius: 14px;
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+  background: rgba(255, 255, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  animation: expandIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global([data-theme="dark"]) .skipBox,
+:global([data-theme="dark"]) .quickCreateBox {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.presetChipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.presetChip {
+  border: 1px solid rgba(16, 37, 43, 0.18);
+  background: rgba(15, 118, 110, 0.06);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.22rem 0.58rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.presetChip:hover,
+.presetChip[data-active="true"] {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.paletteRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.paletteSwatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.paletteSwatch:hover {
+  transform: scale(1.14);
+}
+
+.paletteSwatch[data-active="true"] {
+  outline: 2.5px solid #0f766e;
+  transform: scale(1.15);
+}
+
+.twoColFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.notesBlock {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(16, 37, 43, 0.14);
+}
+
+.notesBlock h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+}
+
+.lastTimeCard {
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.6rem;
+  border-radius: 10px;
+  border-inline-start: 3px solid #0f766e;
+  background: rgba(15, 118, 110, 0.09);
+  font-size: 0.8rem;
+}
+
+.lastTimeEyebrow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.noteGroup {
+  margin-bottom: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.noteGroupLabel {
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.noteCard {
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  font-size: 0.82rem;
+}
+
+.noteCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.noteMeta {
+  opacity: 0.7;
+}
+
+.noteCardActions {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.noteRichBody {
+  margin-top: 0.35rem;
+  line-height: 1.45;
+}
+
+.checklistView {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.checklistView li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.checklistView span[data-done="true"] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.noteLinks {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+}
+
+.noteComposer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.composerTopRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.richToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 8px;
+  background: rgba(16, 37, 43, 0.06);
+}
+
+.toolBtn {
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.colorDots {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.colorDot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(16, 37, 43, 0.3);
+  cursor: pointer;
+}
+
+.colorDot[data-active="true"] {
+  outline: 2px solid #0f766e;
+}
+
+.richEditable {
+  min-height: 68px;
+  padding: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 37, 43, 0.22);
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.84rem;
+}
+
+:global([data-theme="dark"]) .richEditable {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.checklistAddRow,
+.composerActions,
+.inlineRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Inputs & Buttons */
+.page input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.page select,
+.page textarea {
+  padding: 0.44rem 0.62rem;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 37, 43, 0.22);
+  background: rgba(255, 255, 255, 0.88);
+  color: inherit;
+  font-size: 0.84rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+:global([data-theme="dark"])
+  .page
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+:global([data-theme="dark"]) .page select,
+:global([data-theme="dark"]) .page textarea {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f1f5f9;
+}
+
+.noteTitleInput,
+.checklistAddRow input {
+  flex: 1;
+}
+
+.primaryBtn,
+.accentBtn,
+.secondaryBtn,
+.dangerBtn,
+.tinyBtn {
+  border-radius: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.82rem;
+  padding: 0.42rem 0.78rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease;
+}
+
+.primaryBtn:hover,
+.accentBtn:hover,
+.secondaryBtn:hover {
+  transform: translateY(-1px);
+}
+
+.primaryBtn {
+  border: 0;
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.accentBtn {
+  border: 0;
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.secondaryBtn {
+  border: 1px solid rgba(16, 37, 43, 0.22);
+  background: transparent;
+  color: inherit;
+}
+
+.dangerBtn {
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+.tinyBtn {
+  border: 1px solid rgba(16, 37, 43, 0.18);
+  background: transparent;
+  color: inherit;
+  padding: 0.16rem 0.46rem;
+  font-size: 0.74rem;
+}
+
+/* Leader Studio */
+.leaderStudio {
+  margin-bottom: 1.25rem;
+}
+
+.leaderHeader h2 {
+  margin: 0 0 0.2rem;
+}
+
+.leaderHeader p {
+  margin: 0 0 0.8rem;
+  font-size: 0.88rem;
+  opacity: 0.82;
+}
+
+.leaderColumns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 1rem;
+}
+
+.leaderCard {
+  border-radius: 16px;
+  border: 1.5px solid rgba(16, 37, 43, 0.15);
+  background: var(--surface-card, rgba(255, 251, 240, 0.94));
+  padding: 1rem;
+}
+
+.cardTopSpread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.stackSm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.compactLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  font-size: 0.78rem;
+}
+
+.miniSlotGrid {
+  border: 1px solid rgba(16, 37, 43, 0.15);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+  font-size: 0.74rem;
+}
+
+.miniGridHead,
+.miniGridRow {
+  display: grid;
+  grid-template-columns: 52px repeat(7, 1fr);
+}
+
+.miniGridHead {
+  background: rgba(15, 118, 110, 0.09);
+  font-weight: 700;
+  text-align: center;
+  padding: 0.25rem 0;
+}
+
+.miniHour {
+  padding: 0.25rem;
+  text-align: end;
+  opacity: 0.7;
+}
+
+.miniCell {
+  border: 1px solid rgba(16, 37, 43, 0.07);
+  background: transparent;
+  color: inherit;
+  padding: 0.25rem 0;
+  cursor: pointer;
+  font-size: 0.7rem;
+}
+
+.miniCell[data-filled="true"] {
+  background: rgba(15, 118, 110, 0.2);
+  font-weight: 700;
+}
+
+.miniCell[data-draft="true"] {
+  background: rgba(245, 158, 11, 0.24);
+}
+
+.compactList,
+.conflictList {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.81rem;
+}
+
+.compactList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(16, 37, 43, 0.04);
+}
+
+.conflictList li {
+  color: #b91c1c;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.kindPill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.12rem 0.4rem;
+  border-radius: 6px;
+  background: rgba(15, 118, 110, 0.15);
+}
+
+.kindPill[data-status="draft"] {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+.bulkArea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.exceptionBox,
+.previewBox {
+  margin-top: 0.6rem;
+  padding: 0.65rem;
+  border-radius: 10px;
+  border: 1px dashed rgba(16, 37, 43, 0.25);
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid rgba(16, 37, 43, 0.12);
+  margin: 0.65rem 0;
+}
+
+.okBanner {
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.errBanner {
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.mutedSmall {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+
+.pinToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 1rem;
+}
+
+.modalCard {
+  width: min(620px, 100%);
+  max-height: 82vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: #fffdf7;
+  padding: 1.2rem;
+  border: 1.5px solid rgba(16, 37, 43, 0.2);
+}
+
+@media print {
+  .topActions,
+  .scheduleDeck,
+  .dayStreamRail,
+  .dayPreviewPanel,
+  .sidebar,
+  .inspector,
+  .leaderStudio {
+    display: none !important;
+  }
+  .shell {
+    grid-template-columns: 1fr !important;
+  }
+  .timeGridWrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

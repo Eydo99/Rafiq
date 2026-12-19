@@ -1,0 +1,125 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 24, 40, 0.45);
+  padding: 16px;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 420px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 4px 4px 0 var(--stitch);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.durationBtn {
+  padding-block: 7px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.durationActive {
+  border-color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 18%, var(--surface));
+  color: var(--text);
+}
+
+.reasonInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  border: 2px solid var(--stitch);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  resize: vertical;
+}
+
+.conflictBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--saffron);
+  background: color-mix(in srgb, var(--saffron) 18%, var(--surface));
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.cancelBtn,
+.submitBtn,
+.unmuteBtn {
+  padding-block: 8px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  border: 2px solid var(--stitch);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cancelBtn {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.submitBtn {
+  background: var(--teal);
+  color: var(--color-on-primary);
+}
+
+.submitBtn:disabled,
+.unmuteBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.unmuteBtn {
+  background: var(--surface);
+  color: var(--teal);
+  border-color: var(--teal);
+  padding-block: 5px;
+  padding-inline: 10px;
+  font-size: 0.75rem;
+}

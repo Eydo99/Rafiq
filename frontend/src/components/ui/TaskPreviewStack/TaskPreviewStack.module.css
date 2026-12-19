@@ -1,0 +1,121 @@
+.mockPatch {
+  width: 100%;
+  min-width: 0;
+  min-height: 340px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  background: var(--deep);
+  border: 2px dashed var(--stitch);
+  border-radius: 12px;
+}
+
+:global(.dark) .mockPatch {
+  background: var(--night-ink);
+  border-color: var(--amber);
+}
+
+.phone {
+  width: 100%;
+  max-width: 340px;
+  min-height: 460px;
+  margin-inline: auto;
+  background: var(--navy);
+  border-color: #101828;
+  border-radius: 40px;
+  padding: 28px;
+}
+
+:global(.dark) .phone {
+  background: var(--night-ink);
+  border-color: var(--amber);
+}
+
+.mockCard {
+  min-width: 0;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--text);
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+:global(.dark) .mockCard {
+  background: var(--plaster);
+  border-color: var(--amber);
+}
+
+.mockCard b,
+.mockCard span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mockCard span {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+}
+
+.urgent {
+  background: var(--brick);
+  color: #f3e9d2;
+  border-color: var(--text);
+}
+
+:global(.dark) .urgent {
+  background: var(--ruby);
+  border-color: var(--amber);
+}
+
+.urgent span {
+  color: #f3e9d2;
+}
+
+@media (max-width: 980px) {
+  .mockPatch {
+    width: 100%;
+  }
+
+  .phone {
+    order: 0;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 800px) {
+  .mockPatch {
+    min-height: 300px;
+    padding: 22px;
+  }
+
+  .phone {
+    min-height: 430px;
+  }
+
+  .mockCard {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mockCard span {
+    text-align: left;
+  }
+}
+
+@media (max-width: 520px) {
+  .mockPatch {
+    padding: 20px;
+  }
+
+  .phone {
+    max-width: 100%;
+    min-height: 420px;
+  }
+}

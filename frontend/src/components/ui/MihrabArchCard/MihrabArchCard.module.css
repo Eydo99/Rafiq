@@ -1,0 +1,129 @@
+.card {
+  position: relative;
+  min-width: 0;
+  min-height: 420px;
+  padding: 34px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 190px 190px 12px 12px;
+  border: 2px dashed #f3e9d2;
+  color: #f3e9d2;
+  transition: 0.15s;
+}
+
+.card:hover {
+  transform: translate(-4px, -4px);
+  box-shadow: 4px 4px 0 var(--text);
+}
+
+.brick {
+  background: var(--brick);
+}
+
+.teal {
+  background: #0b7a6e;
+}
+
+.navy {
+  background: var(--navy);
+}
+
+:global(.dark) .card {
+  border: 2px solid var(--amber);
+  border-right-color: color-mix(in srgb, var(--amber) 35%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--amber) 35%, transparent);
+  border-left-color: color-mix(in srgb, var(--amber) 35%, transparent);
+  color: #f3ebd3;
+}
+
+:global(.dark) .brick {
+  background: #4a252d;
+}
+
+:global(.dark) .teal {
+  background: #173b35;
+}
+
+:global(.dark) .navy {
+  background: #1b3158;
+}
+
+:global(.dark) .card::after {
+  content: "";
+  position: absolute;
+  top: 28px;
+  right: 30px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+:global(.dark) .brick::after {
+  background: var(--ruby);
+}
+
+:global(.dark) .teal::after {
+  background: var(--emerald);
+}
+
+:global(.dark) .navy::after {
+  background: var(--cobalt);
+}
+
+.card h3 {
+  color: inherit;
+}
+
+.card p {
+  width: 100%;
+  color: inherit;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  margin: 0 0 24px;
+  background: #f3e9d2;
+  color: #101828;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+:global(.dark) .icon {
+  background: var(--amber);
+}
+
+.icon svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 1180px) {
+  .card {
+    padding-inline: 26px;
+  }
+}
+
+@media (max-width: 980px) {
+  .card {
+    min-height: 340px;
+    border-radius: 180px 180px 12px 12px;
+  }
+}
+
+@media (max-width: 800px) {
+  .card {
+    min-height: 0;
+    padding: 30px 24px;
+  }
+}

@@ -1,0 +1,150 @@
+.board {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  background: var(--color-panel);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--color-divider);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+  border: 2px solid var(--color-divider);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.toolbar button[aria-pressed="true"] {
+  border-color: var(--color-primary-teal);
+  background: color-mix(in srgb, var(--color-primary-teal) 14%, transparent);
+}
+
+.toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.toolbar button:focus-visible {
+  outline: 2px solid var(--color-primary-teal);
+  outline-offset: 2px;
+}
+
+.toolbar .swatch {
+  inline-size: 28px;
+  min-block-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 3px var(--color-panel);
+}
+
+.toolbar .swatch[aria-pressed="true"] {
+  background: var(--swatch);
+  border-color: var(--color-ink-primary);
+}
+
+.status {
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+  color: var(--color-ink-muted);
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  color: #8c2219;
+  background: color-mix(in srgb, #b03a2e 10%, var(--color-panel));
+  border-block-end: 1px solid color-mix(in srgb, #b03a2e 30%, transparent);
+}
+
+.errorBanner button {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--color-papyrus);
+}
+
+/*
+ * The paper itself: white sheets with a faint dot grid. The ink is drawn on a
+ * transparent canvas above it, so the eraser shows the paper again.
+ */
+.canvas {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 760px;
+  block-size: auto;
+  margin-inline: auto;
+  background-color: #fff;
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent calc(100% - 3px),
+      #c9ced6 calc(100% - 3px)
+    ),
+    radial-gradient(circle, #bfc6cf 1.3px, transparent 1.5px);
+  background-size:
+    100% calc(100% / var(--pages, 1)),
+    24px 24px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.canvas[data-tool="eraser"] {
+  cursor: cell;
+}
+
+.canvas:focus {
+  outline: none;
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
