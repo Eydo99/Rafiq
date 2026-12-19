@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,69 +39,232 @@ public class ClassAutomationStore {
   // --- Academic Classes & Leaders ---
 
   public List<AcademicClassDto> listAcademicClassesForUser(UUID userId, Set<String> appRoles) {
-    boolean isAdmin = appRoles != null && appRoles.contains("ADMIN");
-    List<UUID> classIds =
-        jdbc.sql(
-                """
-                select ac.id
-                from academic_class ac
-                where :isAdmin
-                   or exists (
-                       select 1 from class_leader cl
-                       where cl.class_id = ac.id and cl.user_id = :userId
-                   )
-                   or exists (
-                       select 1 from course c
-                       join student_course sc on sc.course_id = c.id
-                       where c.class_id = ac.id and sc.user_id = :userId
-                   )
-                   or exists (
-                       select 1 from course c
-                       join course_admin ca on ca.course_id = c.id
-                       where c.class_id = ac.id and ca.user_id = :userId
-                   )
-                order by lower(ac.name), ac.id
-                """)
-            .param("isAdmin", isAdmin)
-            .param("userId", userId)
-            .query(UUID.class)
-            .list();
-    List<AcademicClassDto> out = new ArrayList<>(classIds.size());
-    for (UUID classId : classIds) {
-      findAcademicClass(classId, userId, appRoles).ifPresent(out::add);
-    }
-    return out;
+    return loadAcademicClasses(userId, appRoles, null);
   }
 
   public Optional<AcademicClassDto> findAcademicClass(
       UUID classId, UUID userId, Set<String> appRoles) {
-    return jdbc.sql(
+    if (classId == null) return Optional.empty();
+    List<AcademicClassDto> matches = loadAcademicClasses(userId, appRoles, classId);
+    return matches.isEmpty() ? Optional.empty() : Optional.of(matches.get(0));
+  }
+
+  private record AcademicClassRow(
+      UUID id,
+      String name,
+      String faculty,
+      String academicYear,
+      String joinCode,
+      String status,
+      boolean canManage) {}
+
+  private List<AcademicClassDto> loadAcademicClasses(
+      UUID userId, Set<String> appRoles, UUID onlyClassId) {
+    boolean isAdmin = appRoles != null && appRoles.contains("ADMIN");
+    List<AcademicClassRow> rows =
+        jdbc.sql(
+                """
+                select ac.id, ac.name, ac.faculty, ac.academic_year, ac.join_code, ac.status,
+                       (
+                           :isAdmin
+                           or exists (
+                               select 1 from class_leader cl
+                               where cl.class_id = ac.id and cl.user_id = :userId
+                           )
+                       ) as can_manage
+                from academic_class ac
+                where (cast(:classId as uuid) is null or ac.id = :classId)
+                  and (
+                      cast(:classId as uuid) is not null
+                      or :isAdmin
+                      or exists (
+                          select 1 from class_leader cl
+                          where cl.class_id = ac.id and cl.user_id = :userId
+                      )
+                      or exists (
+                          select 1 from course c
+                          join student_course sc on sc.course_id = c.id
+                          where c.class_id = ac.id and sc.user_id = :userId
+                      )
+                      or exists (
+                          select 1 from course c
+                          join course_admin ca on ca.course_id = c.id
+                          where c.class_id = ac.id and ca.user_id = :userId
+                      )
+                  )
+                order by lower(ac.name), ac.id
+                """)
+            .param("isAdmin", isAdmin)
+            .param("userId", userId)
+            .param("classId", onlyClassId)
+            .query(
+                (rs, row) ->
+                    new AcademicClassRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getString("faculty"),
+                        rs.getString("academic_year"),
+                        rs.getString("join_code"),
+                        rs.getString("status"),
+                        rs.getBoolean("can_manage")))
+            .list();
+    if (rows.isEmpty()) return List.of();
+
+    List<UUID> classIds = rows.stream().map(AcademicClassRow::id).toList();
+    Map<UUID, List<ClassLeaderDto>> leadersByClass = loadLeadersByClass(classIds);
+    Map<UUID, List<ClassCourseSummaryDto>> coursesByClass = loadCoursesByClass(classIds);
+    Map<UUID, AcademicTermDto> activeTerms = loadActiveTermsForClasses(classIds);
+
+    List<AcademicClassDto> out = new ArrayList<>(rows.size());
+    for (AcademicClassRow row : rows) {
+      out.add(
+          new AcademicClassDto(
+              row.id(),
+              row.name(),
+              row.faculty(),
+              row.academicYear(),
+              row.joinCode(),
+              row.status(),
+              row.canManage(),
+              leadersByClass.getOrDefault(row.id(), List.of()),
+              coursesByClass.getOrDefault(row.id(), List.of()),
+              activeTerms.get(row.id())));
+    }
+    return out;
+  }
+
+  private Map<UUID, List<ClassLeaderDto>> loadLeadersByClass(Collection<UUID> classIds) {
+    if (classIds.isEmpty()) return Map.of();
+    Map<UUID, List<ClassLeaderDto>> out = new HashMap<>();
+    jdbc.sql(
             """
-            select id, name, faculty, academic_year, join_code, status
-            from academic_class
-            where id = :classId
+            select cl.class_id, cl.user_id, u.username, cl.role
+            from class_leader cl
+            join app_user u on u.id = cl.user_id
+            where cl.class_id in (:classIds)
+            order by cl.class_id, cl.role desc, lower(u.username)
             """)
-        .param("classId", classId)
+        .param("classIds", classIds)
         .query(
             (rs, row) -> {
-              UUID id = rs.getObject("id", UUID.class);
-              boolean canManage = canManageAcademicClass(userId, appRoles, id);
-              List<ClassLeaderDto> leaders = listClassLeaders(id);
-              List<ClassCourseSummaryDto> courses = listClassCourses(id);
-              AcademicTermDto activeTerm = findActiveTerm(id).orElse(null);
-              return new AcademicClassDto(
-                  id,
-                  rs.getString("name"),
-                  rs.getString("faculty"),
-                  rs.getString("academic_year"),
-                  rs.getString("join_code"),
-                  rs.getString("status"),
-                  canManage,
-                  leaders,
-                  courses,
-                  activeTerm);
+              UUID classId = rs.getObject("class_id", UUID.class);
+              out.computeIfAbsent(classId, key -> new ArrayList<>())
+                  .add(
+                      new ClassLeaderDto(
+                          rs.getObject("user_id", UUID.class),
+                          rs.getString("username"),
+                          rs.getString("role")));
+              return null;
             })
-        .optional();
+        .list();
+    return out;
+  }
+
+  private Map<UUID, List<ClassCourseSummaryDto>> loadCoursesByClass(Collection<UUID> classIds) {
+    if (classIds.isEmpty()) return Map.of();
+    Map<UUID, List<ClassCourseSummaryDto>> out = new HashMap<>();
+    jdbc.sql(
+            """
+            select id, class_id, name, code, status
+            from course
+            where class_id in (:classIds)
+            order by class_id, lower(name), id
+            """)
+        .param("classIds", classIds)
+        .query(
+            (rs, row) -> {
+              UUID classId = rs.getObject("class_id", UUID.class);
+              out.computeIfAbsent(classId, key -> new ArrayList<>())
+                  .add(
+                      new ClassCourseSummaryDto(
+                          rs.getObject("id", UUID.class),
+                          rs.getString("name"),
+                          rs.getString("code"),
+                          rs.getString("status")));
+              return null;
+            })
+        .list();
+    return out;
+  }
+
+  private Map<UUID, AcademicTermDto> loadActiveTermsForClasses(Collection<UUID> classIds) {
+    if (classIds.isEmpty()) return Map.of();
+    record TermBase(
+        UUID id,
+        UUID classId,
+        String name,
+        LocalDate startsOn,
+        LocalDate endsOn,
+        short weekStartDay,
+        String timezone,
+        boolean active) {}
+    List<TermBase> bases =
+        jdbc.sql(
+                """
+                select id, class_id, name, starts_on, ends_on, week_start_day, timezone, is_active
+                from academic_term
+                where class_id in (:classIds) and is_active
+                order by class_id, starts_on desc, id
+                """)
+            .param("classIds", classIds)
+            .query(
+                (rs, row) ->
+                    new TermBase(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("class_id", UUID.class),
+                        rs.getString("name"),
+                        rs.getObject("starts_on", LocalDate.class),
+                        rs.getObject("ends_on", LocalDate.class),
+                        rs.getShort("week_start_day"),
+                        rs.getString("timezone"),
+                        rs.getBoolean("is_active")))
+            .list();
+    if (bases.isEmpty()) return Map.of();
+
+    Map<UUID, TermBase> firstByClass = new LinkedHashMap<>();
+    for (TermBase base : bases) {
+      firstByClass.putIfAbsent(base.classId(), base);
+    }
+    List<UUID> termIds = firstByClass.values().stream().map(TermBase::id).toList();
+    Map<UUID, List<TermBlackoutDto>> blackoutsByTerm = loadBlackoutsByTerm(termIds);
+    Map<UUID, AcademicTermDto> out = new HashMap<>();
+    for (TermBase base : firstByClass.values()) {
+      out.put(
+          base.classId(),
+          new AcademicTermDto(
+              base.id(),
+              base.classId(),
+              base.name(),
+              base.startsOn(),
+              base.endsOn(),
+              base.weekStartDay(),
+              base.timezone(),
+              base.active(),
+              blackoutsByTerm.getOrDefault(base.id(), List.of())));
+    }
+    return out;
+  }
+
+  private Map<UUID, List<TermBlackoutDto>> loadBlackoutsByTerm(Collection<UUID> termIds) {
+    if (termIds.isEmpty()) return Map.of();
+    Map<UUID, List<TermBlackoutDto>> out = new HashMap<>();
+    jdbc.sql(
+            """
+            select id, term_id, from_date, to_date, kind, label, shift_minutes,
+                   duration_scale_pct, time_shift_json
+            from term_blackout
+            where term_id in (:termIds)
+            order by term_id, from_date, id
+            """)
+        .param("termIds", termIds)
+        .query(
+            (rs, row) -> {
+              TermBlackoutDto blackout = mapBlackout(rs);
+              out.computeIfAbsent(blackout.termId(), key -> new ArrayList<>()).add(blackout);
+              return blackout;
+            })
+        .list();
+    return out;
   }
 
   public boolean canManageAcademicClass(UUID userId, Set<String> appRoles, UUID classId) {
@@ -229,7 +393,16 @@ public class ClassAutomationStore {
   // --- Terms & Blackouts ---
 
   public List<AcademicTermDto> listTerms(UUID classId) {
-    List<AcademicTermDto> bases =
+    record TermBase(
+        UUID id,
+        UUID classId,
+        String name,
+        LocalDate startsOn,
+        LocalDate endsOn,
+        short weekStartDay,
+        String timezone,
+        boolean active) {}
+    List<TermBase> bases =
         jdbc.sql(
                 """
                 select id, class_id, name, starts_on, ends_on, week_start_day, timezone, is_active
@@ -238,10 +411,23 @@ public class ClassAutomationStore {
                 order by is_active desc, starts_on desc, id
                 """)
             .param("classId", classId)
-            .query((rs, row) -> mapTerm(rs, List.of()))
+            .query(
+                (rs, row) ->
+                    new TermBase(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("class_id", UUID.class),
+                        rs.getString("name"),
+                        rs.getObject("starts_on", LocalDate.class),
+                        rs.getObject("ends_on", LocalDate.class),
+                        rs.getShort("week_start_day"),
+                        rs.getString("timezone"),
+                        rs.getBoolean("is_active")))
             .list();
+    if (bases.isEmpty()) return List.of();
+    Map<UUID, List<TermBlackoutDto>> blackoutsByTerm =
+        loadBlackoutsByTerm(bases.stream().map(TermBase::id).toList());
     List<AcademicTermDto> out = new ArrayList<>(bases.size());
-    for (AcademicTermDto term : bases) {
+    for (TermBase term : bases) {
       out.add(
           new AcademicTermDto(
               term.id(),
@@ -252,7 +438,7 @@ public class ClassAutomationStore {
               term.weekStartDay(),
               term.timezone(),
               term.active(),
-              listBlackouts(term.id())));
+              blackoutsByTerm.getOrDefault(term.id(), List.of())));
     }
     return out;
   }
@@ -857,17 +1043,14 @@ public class ClassAutomationStore {
 
   private List<SeriesBundle> hydrateBundles(List<SeriesHeader> headers) {
     if (headers.isEmpty()) return List.of();
-    Map<UUID, AcademicTermDto> termCache = new HashMap<>();
+    List<UUID> seriesIds = headers.stream().map(SeriesHeader::id).toList();
+    List<UUID> classIds =
+        headers.stream().map(SeriesHeader::classId).filter(java.util.Objects::nonNull).distinct().toList();
+    Map<UUID, List<SeriesVersionRow>> versionsBySeries = loadVersionsBySeries(seriesIds);
+    Map<UUID, List<SessionExceptionDto>> exceptionsBySeries = loadExceptionsBySeries(seriesIds);
+    Map<UUID, AcademicTermDto> activeTerms = loadActiveTermsForClasses(classIds);
     List<SeriesBundle> out = new ArrayList<>(headers.size());
     for (SeriesHeader h : headers) {
-      AcademicTermDto term = null;
-      if (h.classId() != null) {
-        term =
-            termCache.computeIfAbsent(
-                h.classId(), cid -> findActiveTerm(cid).orElse(null));
-      }
-      List<SeriesVersionRow> versions = listVersions(h.id());
-      List<SessionExceptionDto> exceptions = listExceptions(h.id());
       out.add(
           new SeriesBundle(
               h.id(),
@@ -879,46 +1062,75 @@ public class ClassAutomationStore {
               h.status(),
               h.validFrom(),
               h.validUntil(),
-              versions,
-              exceptions,
-              term));
+              versionsBySeries.getOrDefault(h.id(), List.of()),
+              exceptionsBySeries.getOrDefault(h.id(), List.of()),
+              h.classId() != null ? activeTerms.get(h.classId()) : null));
     }
     return out;
   }
 
-  private List<SeriesVersionRow> listVersions(UUID seriesId) {
-    return jdbc.sql(
+  private Map<UUID, List<SeriesVersionRow>> loadVersionsBySeries(Collection<UUID> seriesIds) {
+    if (seriesIds.isEmpty()) return Map.of();
+    Map<UUID, List<SeriesVersionRow>> out = new HashMap<>();
+    jdbc.sql(
             """
             select series_id, version, effective_from, effective_until, session_type, title,
                    instructor, location, room, online_url, day_of_week, start_time, end_time,
                    timezone, week_pattern, custom_weeks, color, linked_resource_id
             from class_session_version
-            where series_id = :seriesId
-            order by version desc
+            where series_id in (:seriesIds)
+            order by series_id, version desc
             """)
-        .param("seriesId", seriesId)
+        .param("seriesIds", seriesIds)
         .query(
-            (rs, row) ->
-                new SeriesVersionRow(
-                    rs.getObject("series_id", UUID.class),
-                    rs.getInt("version"),
-                    rs.getObject("effective_from", LocalDate.class),
-                    rs.getObject("effective_until", LocalDate.class),
-                    rs.getString("session_type"),
-                    rs.getString("title"),
-                    rs.getString("instructor"),
-                    rs.getString("location"),
-                    rs.getString("room"),
-                    rs.getString("online_url"),
-                    rs.getInt("day_of_week"),
-                    rs.getTime("start_time").toLocalTime(),
-                    rs.getTime("end_time").toLocalTime(),
-                    PlannerEngine.safeZone(rs.getString("timezone")),
-                    rs.getString("week_pattern"),
-                    rs.getString("custom_weeks"),
-                    rs.getString("color"),
-                    rs.getObject("linked_resource_id", UUID.class)))
+            (rs, row) -> {
+              SeriesVersionRow version =
+                  new SeriesVersionRow(
+                      rs.getObject("series_id", UUID.class),
+                      rs.getInt("version"),
+                      rs.getObject("effective_from", LocalDate.class),
+                      rs.getObject("effective_until", LocalDate.class),
+                      rs.getString("session_type"),
+                      rs.getString("title"),
+                      rs.getString("instructor"),
+                      rs.getString("location"),
+                      rs.getString("room"),
+                      rs.getString("online_url"),
+                      rs.getInt("day_of_week"),
+                      rs.getTime("start_time").toLocalTime(),
+                      rs.getTime("end_time").toLocalTime(),
+                      PlannerEngine.safeZone(rs.getString("timezone")),
+                      rs.getString("week_pattern"),
+                      rs.getString("custom_weeks"),
+                      rs.getString("color"),
+                      rs.getObject("linked_resource_id", UUID.class));
+              out.computeIfAbsent(version.seriesId(), key -> new ArrayList<>()).add(version);
+              return version;
+            })
         .list();
+    return out;
+  }
+
+  private Map<UUID, List<SessionExceptionDto>> loadExceptionsBySeries(Collection<UUID> seriesIds) {
+    if (seriesIds.isEmpty()) return Map.of();
+    Map<UUID, List<SessionExceptionDto>> out = new HashMap<>();
+    jdbc.sql(
+            """
+            select id, series_id, original_date, action, new_date, new_start_time, new_end_time,
+                   new_location, new_room, new_online_url, new_instructor, reason, updated_at
+            from session_exception
+            where series_id in (:seriesIds)
+            order by series_id, original_date, id
+            """)
+        .param("seriesIds", seriesIds)
+        .query(
+            (rs, row) -> {
+              SessionExceptionDto exception = mapException(rs);
+              out.computeIfAbsent(exception.seriesId(), key -> new ArrayList<>()).add(exception);
+              return exception;
+            })
+        .list();
+    return out;
   }
 
   private void insertVersionRow(
@@ -976,11 +1188,10 @@ public class ClassAutomationStore {
 
   private List<SessionSeriesDto> attachExceptions(List<SessionSeriesDto> items) {
     if (items.isEmpty()) return items;
-    Map<UUID, List<SessionExceptionDto>> bySeries = new LinkedHashMap<>();
+    Map<UUID, List<SessionExceptionDto>> bySeries =
+        loadExceptionsBySeries(items.stream().map(SessionSeriesDto::id).distinct().toList());
     List<SessionSeriesDto> out = new ArrayList<>(items.size());
     for (SessionSeriesDto s : items) {
-      List<SessionExceptionDto> ex =
-          bySeries.computeIfAbsent(s.id(), this::listExceptions);
       out.add(
           new SessionSeriesDto(
               s.id(),
@@ -1006,7 +1217,7 @@ public class ClassAutomationStore {
               s.validFrom(),
               s.validUntil(),
               s.updatedAt(),
-              ex));
+              bySeries.getOrDefault(s.id(), List.of())));
     }
     return out;
   }

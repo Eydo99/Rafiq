@@ -17,17 +17,14 @@ public class ClassWorkspaceService {
     this.queries = queries;
   }
 
-  @Transactional(readOnly = true)
   public Items<ClassCard> listClasses(UUID student) {
     return new Items<>(queries.enrolledCourses(student));
   }
 
-  @Transactional(readOnly = true)
   public Items<CourseCatalogItem> listCatalog(UUID student) {
     return new Items<>(queries.courseCatalog(student));
   }
 
-  @Transactional(readOnly = true)
   public ClassDetail getClassDetail(UUID student, UUID courseId) {
     var record =
         queries
@@ -87,7 +84,6 @@ public class ClassWorkspaceService {
     }
   }
 
-  @Transactional(readOnly = true)
   public PendingEnrollmentRequestsResponse listPendingEnrollmentRequests(
       UUID userId, UUID courseId) {
     boolean canManage =

@@ -31,7 +31,11 @@ public class DashboardQueries {
       int assignmentsDone,
       int overdueAssignments,
       OffsetDateTime nextDeadlineAt,
-      String nextDeadlineTitle) {}
+      String nextDeadlineTitle,
+      boolean canManage) {}
+
+  public record CourseOption(
+      UUID id, String name, String code, String status, boolean canManage) {}
 
   public record StudyDay(LocalDate date, int minutes) {}
 
@@ -55,7 +59,25 @@ public class DashboardQueries {
                 coalesce(asg.done, 0)::int as assignments_done,
                 coalesce(asg.overdue, 0)::int as assignments_overdue,
                 nd.due_at as next_deadline_at,
-                nd.title as next_deadline_title
+                nd.title as next_deadline_title,
+                (
+                    exists (
+                        select 1 from course_admin ca
+                        where ca.course_id = c.id and ca.user_id = :student
+                    )
+                    or exists (
+                        select 1
+                        from class_leader cl
+                        join course c2 on c2.class_id = cl.class_id
+                        where c2.id = c.id and cl.user_id = :student
+                    )
+                    or exists (
+                        select 1 from student_course sc2
+                        where sc2.course_id = c.id
+                          and sc2.user_id = :student
+                          and sc2.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                    )
+                ) as can_manage
             from course c
             join student_course sc on sc.course_id = c.id and sc.user_id = :student
             left join lateral (
@@ -121,7 +143,50 @@ public class DashboardQueries {
                     rs.getInt("assignments_done"),
                     rs.getInt("assignments_overdue"),
                     time(rs, "next_deadline_at"),
-                    rs.getString("next_deadline_title")))
+                    rs.getString("next_deadline_title"),
+                    rs.getBoolean("can_manage")))
+        .list();
+  }
+
+  public List<CourseOption> courseOptions(UUID student) {
+    return jdbc.sql(
+            """
+            select
+                c.id,
+                c.name,
+                c.code,
+                c.status,
+                (
+                    exists (
+                        select 1 from course_admin ca
+                        where ca.course_id = c.id and ca.user_id = :student
+                    )
+                    or exists (
+                        select 1
+                        from class_leader cl
+                        join course c2 on c2.class_id = cl.class_id
+                        where c2.id = c.id and cl.user_id = :student
+                    )
+                    or exists (
+                        select 1 from student_course sc2
+                        where sc2.course_id = c.id
+                          and sc2.user_id = :student
+                          and sc2.class_role in ('LEADER', 'CO_LEADER', 'MODERATOR')
+                    )
+                ) as can_manage
+            from course c
+            join student_course sc on sc.course_id = c.id and sc.user_id = :student
+            order by lower(c.name), c.id
+            """)
+        .param("student", student)
+        .query(
+            (rs, row) ->
+                new CourseOption(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("name"),
+                    rs.getString("code"),
+                    rs.getString("status"),
+                    rs.getBoolean("can_manage")))
         .list();
   }
 

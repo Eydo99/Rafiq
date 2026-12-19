@@ -8,21 +8,31 @@ import type {
   PendingEnrollmentRequestsResponseDto,
   PinClassResponseDto,
 } from "../models/interfaces/classes.dto";
+import { createApiCache, withCacheInvalidation } from "./ApiCache";
 import { AuthSessionService } from "./AuthSessionService";
 import { HttpClient, IHttpClient, IHttpWriter } from "./HttpClient";
 
 export class ClassesApiService {
+  private readonly cache = createApiCache();
+  private readonly writer: IHttpWriter;
+
   constructor(
     private readonly http: IHttpClient = new HttpClient(),
-    private readonly writer: IHttpWriter = new SessionClassWriter(),
-  ) {}
+    writer: IHttpWriter = new SessionClassWriter(),
+  ) {
+    this.writer = withCacheInvalidation(writer);
+  }
 
   listClasses(): Promise<ClassesListResponseDto> {
-    return this.http.get<ClassesListResponseDto>("/classes");
+    return this.cache.getOrLoad("/classes", () =>
+      this.http.get<ClassesListResponseDto>("/classes"),
+    );
   }
 
   listCatalog(): Promise<CourseCatalogResponseDto> {
-    return this.http.get<CourseCatalogResponseDto>("/classes/catalog");
+    return this.cache.getOrLoad("/classes/catalog", () =>
+      this.http.get<CourseCatalogResponseDto>("/classes/catalog"),
+    );
   }
 
   requestEnrollment(
@@ -45,8 +55,12 @@ export class ClassesApiService {
     courseId?: string,
   ): Promise<PendingEnrollmentRequestsResponseDto> {
     const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
-    return this.http.get<PendingEnrollmentRequestsResponseDto>(
+    return this.cache.getOrLoad(
       `/classes/enrollment-requests/pending${query}`,
+      () =>
+        this.http.get<PendingEnrollmentRequestsResponseDto>(
+          `/classes/enrollment-requests/pending${query}`,
+        ),
     );
   }
 
@@ -67,8 +81,9 @@ export class ClassesApiService {
   }
 
   getClassDetail(courseId: string): Promise<ClassDetailDto> {
-    return this.http.get<ClassDetailDto>(
-      `/classes/${encodeURIComponent(courseId)}`,
+    const path = `/classes/${encodeURIComponent(courseId)}`;
+    return this.cache.getOrLoad(path, () =>
+      this.http.get<ClassDetailDto>(path),
     );
   }
 

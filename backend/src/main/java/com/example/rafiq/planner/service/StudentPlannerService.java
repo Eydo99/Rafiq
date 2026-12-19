@@ -70,7 +70,6 @@ public class StudentPlannerService {
     this.classQueries = classQueries;
   }
 
-  @Transactional
   public PlannerCalendarResponseDto calendar(
       AuthenticatedAccount actor,
       OffsetDateTime from,
@@ -89,8 +88,12 @@ public class StudentPlannerService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendar window is too large");
     }
 
-    List<TimetableDto> timetables = store.ensureAndListTimetables(student);
-    PlannerSettingsDto settings = store.getSettings(student);
+    StudentPlannerStore.CalendarBootstrap bootstrap = store.loadCalendarBootstrap(student);
+    List<TimetableDto> timetables = bootstrap.timetables();
+    if (timetables.stream().noneMatch(t -> t.system() && "college".equals(t.kind()))) {
+      timetables = store.ensureAndListTimetables(student);
+    }
+    PlannerSettingsDto settings = bootstrap.settings();
     Set<String> filterTypes = parseLowerSet(rawTypes);
 
     TimetableDto collegeTt =

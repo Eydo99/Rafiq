@@ -2,10 +2,11 @@ package com.example.rafiq.dashboard.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.dashboard.api.DashboardDtos.CalendarEvent;
+import com.example.rafiq.dashboard.api.DashboardDtos.CourseOptionDto;
+import com.example.rafiq.dashboard.api.DashboardDtos.Items;
 import com.example.rafiq.dashboard.api.DashboardDtos.CreateStudySessionRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.CreateTaskRequest;
 import com.example.rafiq.dashboard.api.DashboardDtos.DashboardOverview;
-import com.example.rafiq.dashboard.api.DashboardDtos.Items;
 import com.example.rafiq.dashboard.api.DashboardDtos.StudyGoal;
 import com.example.rafiq.dashboard.api.DashboardDtos.StudySession;
 import com.example.rafiq.dashboard.api.DashboardDtos.Task;
@@ -44,6 +45,12 @@ public class DashboardController {
   public ResponseEntity<DashboardOverview> overview(
       @AuthenticationPrincipal AuthenticatedAccount account) {
     return privateResponse(service.overview(requireAccount(account)));
+  }
+
+  @GetMapping("/courses")
+  public ResponseEntity<Items<CourseOptionDto>> courses(
+      @AuthenticationPrincipal AuthenticatedAccount account) {
+    return privateResponse(service.courseOptions(requireAccount(account)));
   }
 
   @GetMapping("/calendar")

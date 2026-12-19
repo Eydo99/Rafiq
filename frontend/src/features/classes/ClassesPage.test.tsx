@@ -301,5 +301,10 @@ it("lets a class admin approve a pending enrollment request", async () => {
       decision: "approved",
     });
   });
+  await waitFor(() => {
+    expect(
+      screen.queryByText("Requested by sara_student"),
+    ).not.toBeInTheDocument();
+  });
   expect(await screen.findByText("Operating Systems")).toBeVisible();
 });

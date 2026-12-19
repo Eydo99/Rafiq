@@ -23,6 +23,14 @@ export interface CourseHealthDto {
   readonly nextDeadlineTitle: string | null;
 }
 
+export interface CourseOptionDto {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string | null;
+  readonly status: string;
+  readonly canManage: boolean;
+}
+
 export interface ActivityItemDto {
   readonly id: string;
   readonly type: string;
