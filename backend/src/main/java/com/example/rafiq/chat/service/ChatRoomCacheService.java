@@ -1,5 +1,6 @@
 package com.example.rafiq.chat.service;
 
+import com.example.rafiq.chat.enums.ChatRoomType;
 import com.example.rafiq.chat.persistence.ChatRoomEntity;
 import com.example.rafiq.chat.repository.ChatRoomRepository;
 import java.util.List;
@@ -21,7 +22,9 @@ public class ChatRoomCacheService {
   @Cacheable(value = "chatRooms", key = "#classId", sync = true)
   @Transactional(readOnly = true)
   public List<ChatRoomEntity> getRoomsForClass(UUID classId) {
-    return chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId);
+    return chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(classId).stream()
+        .filter(room -> room.getRoomType() != ChatRoomType.SUBJECT)
+        .toList();
   }
 
   @CacheEvict(value = "chatRooms", key = "#classId")

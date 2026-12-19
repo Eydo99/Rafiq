@@ -59,16 +59,18 @@ class ChatRoomCacheIntegrationTest {
   }
 
   @Test
-  void getRoomsForClass_cacheHitQueriesRepositoryOnce() {
+  void getRoomsForClass_cacheHitQueriesRepositoryOnceAndExcludesLegacySubjectRooms() {
     ChatRoomEntity general = new ChatRoomEntity(CLASS_ID, null, ChatRoomType.GENERAL);
     ChatRoomEntity announcements = new ChatRoomEntity(CLASS_ID, null, ChatRoomType.ANNOUNCEMENTS);
+    ChatRoomEntity legacySubject =
+        new ChatRoomEntity(CLASS_ID, UUID.randomUUID(), ChatRoomType.SUBJECT);
     when(chatRoomRepository.findAllByClassIdOrderByCreatedAtAsc(CLASS_ID))
-        .thenReturn(List.of(general, announcements));
+        .thenReturn(List.of(general, announcements, legacySubject));
 
     List<ChatRoomEntity> first = chatRoomCacheService.getRoomsForClass(CLASS_ID);
     List<ChatRoomEntity> second = chatRoomCacheService.getRoomsForClass(CLASS_ID);
 
-    assertThat(first).hasSize(2);
+    assertThat(first).containsExactly(general, announcements);
     assertThat(second).isEqualTo(first);
     verify(chatRoomRepository, times(1)).findAllByClassIdOrderByCreatedAtAsc(CLASS_ID);
   }

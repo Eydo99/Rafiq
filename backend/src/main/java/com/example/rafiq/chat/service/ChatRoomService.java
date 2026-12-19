@@ -82,45 +82,29 @@ public class ChatRoomService {
     UUID userId = currentUserProvider.getCurrentUserId();
     requireMembership(classId, userId);
 
-    List<UUID> expectedSubjectIds =
-        classMembershipChecker.getSubjectIds(classId).stream().distinct().toList();
-    List<ChatRoomEntity> cachedRooms = chatRoomCacheService.getRoomsForClass(classId);
+    List<ChatRoomEntity> cachedRooms =
+        chatRoomCacheService.getRoomsForClass(classId).stream()
+            .filter(room -> room.getRoomType() != ChatRoomType.SUBJECT)
+            .toList();
 
     boolean hasGeneral =
         cachedRooms.stream().anyMatch(room -> room.getRoomType() == ChatRoomType.GENERAL);
     boolean hasAnnouncements =
         cachedRooms.stream().anyMatch(room -> room.getRoomType() == ChatRoomType.ANNOUNCEMENTS);
-    boolean hasAllSubjects =
-        expectedSubjectIds.stream()
-            .allMatch(
-                subjectId ->
-                    cachedRooms.stream()
-                        .anyMatch(
-                            room ->
-                                room.getRoomType() == ChatRoomType.SUBJECT
-                                    && subjectId.equals(room.getSubjectId())));
 
     List<ChatRoomEntity> rooms = cachedRooms;
-    if (!hasGeneral || !hasAnnouncements || !hasAllSubjects) {
+    if (!hasGeneral || !hasAnnouncements) {
       if (!hasGeneral) {
         ensureRoom(classId, ChatRoomType.GENERAL, null);
       }
       if (!hasAnnouncements) {
         ensureRoom(classId, ChatRoomType.ANNOUNCEMENTS, null);
       }
-      for (UUID subjectId : expectedSubjectIds) {
-        boolean exists =
-            cachedRooms.stream()
-                .anyMatch(
-                    room ->
-                        room.getRoomType() == ChatRoomType.SUBJECT
-                            && subjectId.equals(room.getSubjectId()));
-        if (!exists) {
-          ensureRoom(classId, ChatRoomType.SUBJECT, subjectId);
-        }
-      }
       chatRoomCacheService.evictClassRooms(classId);
-      rooms = chatRoomCacheService.getRoomsForClass(classId);
+      rooms =
+          chatRoomCacheService.getRoomsForClass(classId).stream()
+              .filter(room -> room.getRoomType() != ChatRoomType.SUBJECT)
+              .toList();
     }
 
     rooms.forEach(room -> chatReadStateRepository.initializeIfAbsent(room.getId(), userId));

@@ -122,27 +122,17 @@ class ChatRoomServiceTest {
   }
 
   @Test
-  void provisionsAndListsGeneralAnnouncementsAndEverySubjectRoom() {
+  void provisionsAndListsOnlyGeneralAndAnnouncementsRooms() {
     UUID classId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
-    UUID firstSubjectId = UUID.randomUUID();
-    UUID secondSubjectId = UUID.randomUUID();
     List<ChatRoomEntity> savedRooms = new ArrayList<>();
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
-    when(classMembershipChecker.getSubjectIds(classId))
-        .thenReturn(List.of(firstSubjectId, secondSubjectId));
     when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
             classId, ChatRoomType.GENERAL))
         .thenReturn(Optional.empty());
     when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectIdIsNull(
             classId, ChatRoomType.ANNOUNCEMENTS))
-        .thenReturn(Optional.empty());
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
-            classId, ChatRoomType.SUBJECT, firstSubjectId))
-        .thenReturn(Optional.empty());
-    when(chatRoomRepository.findByClassIdAndRoomTypeAndSubjectId(
-            classId, ChatRoomType.SUBJECT, secondSubjectId))
         .thenReturn(Optional.empty());
     when(chatRoomRepository.save(any(ChatRoomEntity.class)))
         .thenAnswer(
@@ -156,39 +146,33 @@ class ChatRoomServiceTest {
 
     List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
 
-    assertEquals(4, rooms.size());
+    assertEquals(2, rooms.size());
     assertEquals(
         1, rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.GENERAL).count());
     assertEquals(
         1, rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.ANNOUNCEMENTS).count());
-    List<ChatRoomEntity> subjectRooms =
-        rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.SUBJECT).toList();
-    assertEquals(2, subjectRooms.size());
     assertEquals(
-        List.of(firstSubjectId, secondSubjectId),
-        subjectRooms.stream().map(ChatRoomEntity::getSubjectId).toList());
+        0, rooms.stream().filter(room -> room.getRoomType() == ChatRoomType.SUBJECT).count());
     assertEquals(classId, rooms.getFirst().getClassId());
-    verify(chatRoomRepository, org.mockito.Mockito.times(4)).save(any(ChatRoomEntity.class));
+    verify(chatRoomRepository, org.mockito.Mockito.times(2)).save(any(ChatRoomEntity.class));
   }
 
   @Test
-  void returnsExistingRoomsWithoutCreatingDuplicates() {
+  void returnsExistingRoomsWithoutCreatingDuplicatesAndExcludesLegacySubjectRooms() {
     UUID classId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     UUID subjectId = UUID.randomUUID();
-    List<ChatRoomEntity> existingRooms =
-        List.of(
-            new ChatRoomEntity(classId, null, ChatRoomType.GENERAL),
-            new ChatRoomEntity(classId, null, ChatRoomType.ANNOUNCEMENTS),
-            new ChatRoomEntity(classId, subjectId, ChatRoomType.SUBJECT));
+    ChatRoomEntity general = new ChatRoomEntity(classId, null, ChatRoomType.GENERAL);
+    ChatRoomEntity announcements = new ChatRoomEntity(classId, null, ChatRoomType.ANNOUNCEMENTS);
+    ChatRoomEntity legacySubject = new ChatRoomEntity(classId, subjectId, ChatRoomType.SUBJECT);
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
-    when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
-    when(chatRoomCacheService.getRoomsForClass(classId)).thenReturn(existingRooms);
+    when(chatRoomCacheService.getRoomsForClass(classId))
+        .thenReturn(List.of(general, announcements, legacySubject));
 
     List<ChatRoomEntity> rooms = chatRoomService.listRooms(classId);
 
-    assertSame(existingRooms, rooms);
+    assertEquals(List.of(general, announcements), rooms);
     verify(chatRoomRepository, never()).save(any(ChatRoomEntity.class));
   }
 
@@ -350,7 +334,6 @@ class ChatRoomServiceTest {
     when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.LEADER));
     when(classMembershipChecker.getMemberIds(classId))
         .thenReturn(List.of(userId, UUID.randomUUID(), userId));
-    when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of());
     when(chatRoomCacheService.getRoomsForClass(classId))
         .thenReturn(List.of(generalRoom, announcementsRoom));
     when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
@@ -529,13 +512,11 @@ class ChatRoomServiceTest {
   }
 
   @Test
-  void listRoomsWithUnreadCountsAttachesLatestMessageMasksDeletedAndLeavesEmptyRoomsNull() {
+  void listRoomsWithUnreadCountsAttachesLatestMessageMasksDeletedAndExcludesLegacySubjects() {
     UUID classId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     UUID generalRoomId = UUID.randomUUID();
     UUID announcementsRoomId = UUID.randomUUID();
-    UUID subjectId = UUID.randomUUID();
-    UUID subjectRoomId = UUID.randomUUID();
 
     ChatRoomEntity generalRoom = mock(ChatRoomEntity.class);
     when(generalRoom.getId()).thenReturn(generalRoomId);
@@ -545,17 +526,14 @@ class ChatRoomServiceTest {
     when(announcementsRoom.getId()).thenReturn(announcementsRoomId);
     when(announcementsRoom.getRoomType()).thenReturn(ChatRoomType.ANNOUNCEMENTS);
 
-    ChatRoomEntity subjectRoom = mock(ChatRoomEntity.class);
-    when(subjectRoom.getId()).thenReturn(subjectRoomId);
-    when(subjectRoom.getRoomType()).thenReturn(ChatRoomType.SUBJECT);
+    ChatRoomEntity legacySubjectRoom = mock(ChatRoomEntity.class);
+    when(legacySubjectRoom.getRoomType()).thenReturn(ChatRoomType.SUBJECT);
 
     when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
     when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
-    when(classMembershipChecker.getSubjectIds(classId)).thenReturn(List.of(subjectId));
     when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.MEMBER));
-    when(subjectRoom.getSubjectId()).thenReturn(subjectId);
     when(chatRoomCacheService.getRoomsForClass(classId))
-        .thenReturn(List.of(generalRoom, announcementsRoom, subjectRoom));
+        .thenReturn(List.of(generalRoom, announcementsRoom, legacySubjectRoom));
     when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
         .thenReturn(List.of());
 
@@ -581,12 +559,12 @@ class ChatRoomServiceTest {
             true);
 
     when(chatMessageRepository.findLatestMessagesByRoomIds(
-            List.of(generalRoomId, announcementsRoomId, subjectRoomId)))
+            List.of(generalRoomId, announcementsRoomId)))
         .thenReturn(List.of(visibleProjection, deletedProjection));
 
     List<ChatRoomWithUnreadCount> result = chatRoomService.listRoomsWithUnreadCounts(classId);
 
-    assertEquals(3, result.size());
+    assertEquals(2, result.size());
 
     ChatRoomResponse.LastMessage generalLast = result.get(0).lastMessage();
     assertEquals(visibleMsgId, generalLast.id());
@@ -606,9 +584,41 @@ class ChatRoomServiceTest {
     assertTrue(announcementsLast.deleted());
     assertFalse(announcementsLast.hasAttachment());
 
-    assertNull(result.get(2).lastMessage());
     verify(chatMessageRepository)
-        .findLatestMessagesByRoomIds(List.of(generalRoomId, announcementsRoomId, subjectRoomId));
+        .findLatestMessagesByRoomIds(List.of(generalRoomId, announcementsRoomId));
+  }
+
+  @Test
+  void listRoomsWithUnreadCountsReturnsNullLastMessageForEmptyRooms() {
+    UUID classId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID generalRoomId = UUID.randomUUID();
+    UUID announcementsRoomId = UUID.randomUUID();
+
+    ChatRoomEntity generalRoom = mock(ChatRoomEntity.class);
+    when(generalRoom.getId()).thenReturn(generalRoomId);
+    when(generalRoom.getRoomType()).thenReturn(ChatRoomType.GENERAL);
+
+    ChatRoomEntity announcementsRoom = mock(ChatRoomEntity.class);
+    when(announcementsRoom.getId()).thenReturn(announcementsRoomId);
+    when(announcementsRoom.getRoomType()).thenReturn(ChatRoomType.ANNOUNCEMENTS);
+
+    when(currentUserProvider.getCurrentUserId()).thenReturn(userId);
+    when(classMembershipChecker.isMember(classId, userId)).thenReturn(true);
+    when(classMembershipChecker.getRole(classId, userId)).thenReturn(Optional.of(ClassRole.MEMBER));
+    when(chatRoomCacheService.getRoomsForClass(classId))
+        .thenReturn(List.of(generalRoom, announcementsRoom));
+    when(chatMessageRepository.findUnreadCountsByClassIdAndUserId(classId, userId))
+        .thenReturn(List.of());
+    when(chatMessageRepository.findLatestMessagesByRoomIds(
+            List.of(generalRoomId, announcementsRoomId)))
+        .thenReturn(List.of());
+
+    List<ChatRoomWithUnreadCount> result = chatRoomService.listRoomsWithUnreadCounts(classId);
+
+    assertEquals(2, result.size());
+    assertNull(result.get(0).lastMessage());
+    assertNull(result.get(1).lastMessage());
   }
 
   private ChatRoomLastMessageProjection lastMessageProjection(

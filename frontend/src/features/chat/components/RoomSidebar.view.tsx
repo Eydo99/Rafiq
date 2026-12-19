@@ -32,7 +32,6 @@ export function RoomSidebar({
     (r) => r.room.roomType === "ANNOUNCEMENTS",
   );
   const general = rooms.filter((r) => r.room.roomType === "GENERAL");
-  const subjects = rooms.filter((r) => r.room.roomType === "SUBJECT");
 
   return (
     <aside className={styles.sidebar} aria-label={t("rooms")}>
@@ -71,29 +70,6 @@ export function RoomSidebar({
       {general.length > 0 ? (
         <div className={styles.section}>
           {general.map((item) => (
-            <RoomRow
-              key={item.room.id}
-              id={item.room.id}
-              name={item.name}
-              roomType={item.room.roomType}
-              lastMessage={item.room.lastMessage}
-              currentUserId={currentUserId}
-              preview={item.preview}
-              timeLabel={item.timeLabel}
-              unreadCount={item.room.unreadCount}
-              isMuted={item.room.isMuted}
-              isLocked={item.room.isLocked}
-              isSelected={item.room.id === selectedRoomId}
-              onSelect={onSelectRoom}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      {subjects.length > 0 ? (
-        <div className={styles.section}>
-          <h2 className={styles.sectionLabel}>{t("subjects")}</h2>
-          {subjects.map((item) => (
             <RoomRow
               key={item.room.id}
               id={item.room.id}

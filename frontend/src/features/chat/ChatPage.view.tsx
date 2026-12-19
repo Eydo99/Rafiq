@@ -62,17 +62,29 @@ export interface ChatPageProps {
 
 const classesApiService = new ClassesApiService();
 
+function filterVisibleRooms(roomList: ReadonlyArray<ChatRoom>): ChatRoom[] {
+  return roomList.filter((r) => r.roomType !== "SUBJECT");
+}
+
 function resolveInitialRoomId(
   classId: string | null,
   roomList: ReadonlyArray<ChatRoom>,
+  preferredRoomId?: string | null,
 ): string | null {
-  if (!classId || roomList.length === 0) return null;
+  const visible = filterVisibleRooms(roomList);
+  if (!classId || visible.length === 0) return null;
+  if (preferredRoomId && visible.some((r) => r.id === preferredRoomId)) {
+    setLastSelectedRoomId(classId, preferredRoomId);
+    return preferredRoomId;
+  }
   const remembered = getLastSelectedRoomId(classId);
-  if (remembered && roomList.some((r) => r.id === remembered)) {
+  if (remembered && visible.some((r) => r.id === remembered)) {
     return remembered;
   }
-  const general = roomList.find((r) => r.roomType === "GENERAL");
-  return general ? general.id : roomList[0].id;
+  const general = visible.find((r) => r.roomType === "GENERAL");
+  const fallback = general ? general.id : visible[0].id;
+  setLastSelectedRoomId(classId, fallback);
+  return fallback;
 }
 
 export function ChatPage({
@@ -85,6 +97,7 @@ export function ChatPage({
   const userId = user?.userId ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClassId = searchParams.get("classId");
+  const queryRoomId = searchParams.get("roomId");
 
   ensureChatCacheUser(userId);
 
@@ -173,34 +186,38 @@ export function ChatPage({
       : undefined);
 
   const [rooms, setRooms] = useState<ChatRoom[]>(() =>
-    selectedClassId ? (getCachedRooms(selectedClassId) ?? []) : [],
+    selectedClassId
+      ? filterVisibleRooms(getCachedRooms(selectedClassId) ?? [])
+      : [],
   );
   const [isLoadingRooms, setIsLoadingRooms] = useState<boolean>(() => {
     if (!userId || !selectedClassId) return false;
-    const cached = getCachedRooms(selectedClassId);
-    return !(cached && cached.length > 0);
+    const cached = filterVisibleRooms(getCachedRooms(selectedClassId) ?? []);
+    return cached.length === 0;
   });
   const [roomsError, setRoomsError] = useState<
     "noAuth" | "notMember" | "roomsError" | null
   >(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(() => {
     if (!selectedClassId) return null;
-    const cached = getCachedRooms(selectedClassId);
-    return cached ? resolveInitialRoomId(selectedClassId, cached) : null;
+    const cached = filterVisibleRooms(getCachedRooms(selectedClassId) ?? []);
+    return cached.length > 0
+      ? resolveInitialRoomId(selectedClassId, cached, queryRoomId)
+      : null;
   });
 
   const handleSelectClass = useCallback(
     (nextClassId: string) => {
       setLastSelectedClassId(nextClassId);
       setSelectedClassId(nextClassId);
-      const cached = getCachedRooms(nextClassId);
-      if (cached && cached.length > 0) {
+      const cached = filterVisibleRooms(getCachedRooms(nextClassId) ?? []);
+      if (cached.length > 0) {
         const nextRoomId = resolveInitialRoomId(nextClassId, cached);
         setRooms(
           nextRoomId
             ? cached.map((r) =>
-                r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
-              )
+              r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+            )
             : cached,
         );
         setSelectedRoomId(nextRoomId);
@@ -313,16 +330,20 @@ export function ChatPage({
 
     setLastSelectedClassId(classId);
 
-    const cachedRooms = getCachedRooms(classId);
-    const hasCache = Boolean(cachedRooms && cachedRooms.length > 0);
+    const cachedRooms = filterVisibleRooms(getCachedRooms(classId) ?? []);
+    const hasCache = cachedRooms.length > 0;
 
-    if (hasCache && cachedRooms) {
-      const nextRoomId = resolveInitialRoomId(classId, cachedRooms);
+    if (hasCache) {
+      const nextRoomId = resolveInitialRoomId(
+        classId,
+        cachedRooms,
+        queryRoomId,
+      );
       setRooms(
         nextRoomId
           ? cachedRooms.map((r) =>
-              r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
-            )
+            r.id === nextRoomId ? { ...r, unreadCount: 0 } : r,
+          )
           : cachedRooms,
       );
       setSelectedRoomId((curr) =>
@@ -338,24 +359,25 @@ export function ChatPage({
     let cancelled = false;
     chatApi
       .getRooms(classId)
-      .then((list) => {
+      .then((rawList) => {
         if (cancelled) return;
+        const list = filterVisibleRooms(rawList);
         const currentSelected = selectedRoomIdRef.current;
         const activeRoomId =
           currentSelected && list.some((r) => r.id === currentSelected)
             ? currentSelected
-            : resolveInitialRoomId(classId, list);
+            : resolveInitialRoomId(classId, list, queryRoomId);
         const normalized = activeRoomId
           ? list.map((r) =>
-            r.id === activeRoomId ? { ...r, unreadCount: 0 } : r,
-          )
+              r.id === activeRoomId ? { ...r, unreadCount: 0 } : r,
+            )
           : list;
         setRooms(normalized);
         setCachedRooms(classId, normalized);
         setSelectedRoomId(activeRoomId);
         if (activeRoomId) {
           setLastSelectedRoomId(classId, activeRoomId);
-          void chatApi.markRoomRead(activeRoomId).catch(() => { });
+          void chatApi.markRoomRead(activeRoomId).catch(() => {});
         }
       })
       .catch((err: unknown) => {
@@ -377,7 +399,7 @@ export function ChatPage({
     return () => {
       cancelled = true;
     };
-  }, [classId, userId]);
+  }, [classId, userId, queryRoomId]);
 
   // Keep in-memory rooms cache synced with live unread/lastMessage updates
   useEffect(() => {
@@ -543,7 +565,7 @@ export function ChatPage({
       setRooms((prev) =>
         prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)),
       );
-      void chatApi.markRoomRead(roomId).catch(() => {});
+      void chatApi.markRoomRead(roomId).catch(() => { });
     },
     [classId],
   );
