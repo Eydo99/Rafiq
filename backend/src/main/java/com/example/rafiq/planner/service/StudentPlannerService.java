@@ -2,6 +2,7 @@ package com.example.rafiq.planner.service;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
+import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
@@ -11,6 +12,7 @@ import com.example.rafiq.planner.api.PlannerDtos.PlannerCalendarResponseDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerEventDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerNoteDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerSettingsDto;
+import com.example.rafiq.planner.api.PlannerDtos.SaveAttendanceOverrideRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventExceptionRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
@@ -18,6 +20,7 @@ import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SessionSeriesDto;
 import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
+import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.persistence.ClassAutomationStore;
 import com.example.rafiq.planner.persistence.StudentPlannerStore;
 import com.example.rafiq.planner.service.PlannerEngine.NoteFlags;
@@ -50,6 +53,8 @@ public class StudentPlannerService {
       Set.of("study", "work", "personal", "custom");
   private static final Set<String> FLEXIBILITIES = Set.of("fixed", "flexible");
   private static final Set<String> PERSONAL_EX_ACTIONS = Set.of("cancel", "move");
+  private static final Set<String> OVERRIDE_SCOPES = Set.of("occurrence", "following", "series");
+  private static final Set<String> OVERRIDE_ACTIONS = Set.of("skip", "hide");
   private static final Set<String> NOTE_VISIBILITIES = Set.of("private", "class");
   private static final Set<String> NOTE_TARGETS =
       Set.of("series", "occurrence", "course_event", "assignment", "personal_event");
@@ -130,8 +135,9 @@ public class StudentPlannerService {
 
     List<PlannerEventDto> combined = new ArrayList<>();
     List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(student, courseId);
+    List<AttendanceOverrideDto> overrides = store.listOverrides(student);
     combined.addAll(
-        PlannerEngine.expandClassSeries(bundles, List.of(), collegeTt, resolvedFrom, resolvedTo, false));
+        PlannerEngine.expandClassSeries(bundles, overrides, collegeTt, resolvedFrom, resolvedTo, false));
 
     List<PersonalEventDto> personal = store.listPersonalEvents(student, null);
     if (courseId != null) {
@@ -600,6 +606,141 @@ public class StudentPlannerService {
         normalizeOption(request.action(), PERSONAL_EX_ACTIONS, "Action must be cancel or move");
     return store.upsertPersonalEventException(
         eventId, request.originalDate(), action, request.newStartsAt(), request.newEndsAt());
+  }
+
+  // --- Strictly Private Skip / Hide Overrides & "Use This Time" ---
+
+  public record ParsedSessionOccurrence(UUID seriesId, LocalDate originalDate) {}
+
+  public static ParsedSessionOccurrence parseSessionOccurrenceKey(String key) {
+    if (key == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Occurrence key is required");
+    }
+    String[] parts = key.strip().split(":");
+    if (parts.length != 3 || !("session".equals(parts[0]) || "lecture".equals(parts[0]))) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Occurrence key must have format session:{seriesId}:{yyyy-MM-dd}");
+    }
+    try {
+      return new ParsedSessionOccurrence(UUID.fromString(parts[1]), LocalDate.parse(parts[2]));
+    } catch (RuntimeException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid occurrence key");
+    }
+  }
+
+  @Transactional
+  public AttendanceOverrideDto setOccurrenceOverride(
+      AuthenticatedAccount actor,
+      String occurrenceKey,
+      SaveAttendanceOverrideRequest request) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    SessionSeriesDto series =
+        classStore
+            .findSeries(null, parsed.seriesId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session series not found"));
+    if (!classQueries.isEnrolled(actor.getUserId(), series.courseId())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You can only override sessions of your enrolled courses");
+    }
+    String scope =
+        request == null || request.scope() == null
+            ? "occurrence"
+            : normalizeOption(request.scope(), OVERRIDE_SCOPES, "Invalid override scope");
+    String action =
+        request == null || request.action() == null
+            ? "skip"
+            : normalizeOption(request.action(), OVERRIDE_ACTIONS, "Action must be skip or hide");
+    String reason =
+        request == null ? null : normalizeOptional(request.reason(), 200, "Reason too long");
+    UUID replacementId = request != null ? request.replacementEventId() : null;
+    if (replacementId != null
+        && store.findPersonalEvent(actor.getUserId(), replacementId).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid replacementEventId");
+    }
+    return store.saveOverride(
+        actor.getUserId(),
+        parsed.seriesId(),
+        scope,
+        "series".equals(scope) ? null : parsed.originalDate(),
+        action,
+        replacementId,
+        reason);
+  }
+
+  @Transactional
+  public void clearOccurrenceOverride(AuthenticatedAccount actor, String occurrenceKey) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    store.clearOverrideForOccurrence(actor.getUserId(), parsed.seriesId(), parsed.originalDate());
+  }
+
+  @Transactional
+  public PersonalEventDto useSkippedTime(
+      AuthenticatedAccount actor, String occurrenceKey, UseSkippedTimeRequest request) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    SessionSeriesDto series =
+        classStore
+            .findSeries(null, parsed.seriesId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session series not found"));
+    if (!classQueries.isEnrolled(actor.getUserId(), series.courseId())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not enrolled in this course");
+    }
+    ZoneId zone = PlannerEngine.safeZone(series.timezone());
+    OffsetDateTime startsAt =
+        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.startTime()), zone)
+            .toOffsetDateTime();
+    OffsetDateTime endsAt =
+        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.endTime()), zone)
+            .toOffsetDateTime();
+
+    List<TimetableDto> timetables = store.ensureAndListTimetables(actor.getUserId());
+    TimetableDto tt =
+        resolvePersonalTimetable(
+            actor.getUserId(), timetables, request != null ? request.timetableId() : null);
+    String title =
+        request != null && request.title() != null && !request.title().isBlank()
+            ? normalizeRequired(request.title(), 200, "Title too long")
+            : ("Study block (" + series.courseName() + ")");
+    String flexibility =
+        request != null && request.flexibility() != null
+            ? normalizeOption(request.flexibility(), FLEXIBILITIES, "Invalid flexibility")
+            : ("study".equals(tt.kind()) ? "flexible" : "fixed");
+    String location =
+        request != null ? normalizeOptional(request.location(), 200, "Location too long") : null;
+    String notes =
+        request != null ? normalizeOptional(request.notes(), 4000, "Notes too long") : null;
+
+    PersonalEventDto created =
+        store.createPersonalEvent(
+            actor.getUserId(),
+            tt.id(),
+            title,
+            notes,
+            location,
+            startsAt,
+            endsAt,
+            zone.getId(),
+            false,
+            null,
+            null,
+            flexibility,
+            series.courseId(),
+            null,
+            null,
+            tt.defaultReminderMin());
+
+    store.saveOverride(
+        actor.getUserId(),
+        parsed.seriesId(),
+        "occurrence",
+        parsed.originalDate(),
+        "skip",
+        created.id(),
+        "Used freed slot for " + title);
+    return created;
   }
 
   // --- Rich-Text & Checklist Planner Notes ---

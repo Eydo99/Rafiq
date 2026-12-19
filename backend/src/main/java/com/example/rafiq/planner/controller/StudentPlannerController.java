@@ -1,6 +1,7 @@
 package com.example.rafiq.planner.controller;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
+import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
@@ -9,12 +10,14 @@ import com.example.rafiq.planner.api.PlannerDtos.PersonalEventExceptionDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerCalendarResponseDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerNoteDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerSettingsDto;
+import com.example.rafiq.planner.api.PlannerDtos.SaveAttendanceOverrideRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventExceptionRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
 import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
+import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.service.StudentPlannerService;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -138,6 +141,32 @@ public class StudentPlannerController {
       @RequestBody SavePersonalEventExceptionRequest request) {
     return created(
         service.upsertPersonalEventException(requireAccount(account), eventId, request));
+  }
+
+  // --- Strictly Private Skip / Hide Overrides & "Use This Time" ---
+
+  @PostMapping("/occurrences/{occurrenceKey}/override")
+  public ResponseEntity<AttendanceOverrideDto> setOverride(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable String occurrenceKey,
+      @RequestBody(required = false) SaveAttendanceOverrideRequest request) {
+    return privateResponse(
+        service.setOccurrenceOverride(requireAccount(account), occurrenceKey, request));
+  }
+
+  @DeleteMapping("/occurrences/{occurrenceKey}/override")
+  public ResponseEntity<Void> clearOverride(
+      @AuthenticationPrincipal AuthenticatedAccount account, @PathVariable String occurrenceKey) {
+    service.clearOccurrenceOverride(requireAccount(account), occurrenceKey);
+    return noContent();
+  }
+
+  @PostMapping("/occurrences/{occurrenceKey}/use-time")
+  public ResponseEntity<PersonalEventDto> useSkippedTime(
+      @AuthenticationPrincipal AuthenticatedAccount account,
+      @PathVariable String occurrenceKey,
+      @RequestBody(required = false) UseSkippedTimeRequest request) {
+    return created(service.useSkippedTime(requireAccount(account), occurrenceKey, request));
   }
 
   // --- Rich-Text & Checklist Notes ---

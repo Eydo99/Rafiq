@@ -185,14 +185,12 @@ class PlannerIntegrationTest {
         JsonPath.read(ttList.getResponse().getContentAsString(), "$.items[?(@.system == true)].id");
     assertEquals(1, systemIds.size());
 
-    // System College timetable cannot be deleted
     mvc.perform(
             delete("/api/v1/planner/timetables/" + systemIds.get(0))
                 .session(session)
                 .header("X-CSRF-TOKEN", csrfToken))
         .andExpect(status().isBadRequest());
 
-    // Create custom Gym timetable
     var gymRes =
         mvc.perform(
                 post("/api/v1/planner/timetables")
@@ -246,7 +244,6 @@ class PlannerIntegrationTest {
             "$.events[?(@.title == 'Evening Workout')].occurrenceKey");
     assertEquals(2, workoutsBefore.size());
 
-    // Cancel week 2 single date via exception
     mvc.perform(
             post("/api/v1/planner/events/" + eventId + "/exceptions")
                 .session(session)
@@ -270,6 +267,107 @@ class PlannerIntegrationTest {
             "$.events[?(@.title == 'Evening Workout')].occurrenceKey");
     assertEquals(1, workoutsAfter.size());
     assertTrue(workoutsAfter.get(0).endsWith(seedDate.toString()));
+  }
+
+  @Test
+  void privateAttendanceSkipsAndUseThisTimeConvertFreedSlotWithoutAffectingPeers()
+      throws Exception {
+    UUID leader = user("leader-skip");
+    UUID student1 = user("student-skip-1");
+    UUID student2 = user("student-skip-2");
+    user("outsider-skip");
+
+    UUID netCourse = course("Computer Networks", "CSE331");
+    makeCourseAdmin(leader, netCourse);
+    enroll(student1, netCourse);
+    enroll(student2, netCourse);
+
+    MockHttpSession leaderSession = login("leader-skip");
+    String leaderCsrf = csrf(leaderSession);
+    MockHttpSession s1Session = login("student-skip-1");
+    String s1Csrf = csrf(s1Session);
+    MockHttpSession s2Session = login("student-skip-2");
+    MockHttpSession outsiderSession = login("outsider-skip");
+    String outsiderCsrf = csrf(outsiderSession);
+
+    LocalDate today = LocalDate.now(CAIRO);
+    LocalDate targetDay = today.plusDays(2);
+    int dow = targetDay.getDayOfWeek().getValue();
+
+    var seriesRes =
+        mvc.perform(
+                post("/api/v1/courses/" + netCourse + "/sessions")
+                    .session(leaderSession)
+                    .header("X-CSRF-TOKEN", leaderCsrf)
+                    .contentType("application/json")
+                    .content(
+                        """
+                        {
+                          "sessionType": "section",
+                          "title": "Networks Lab",
+                          "dayOfWeek": %d,
+                          "startTime": "12:00",
+                          "endTime": "13:30",
+                          "room": "Lab 2",
+                          "validFrom": "%s"
+                        }
+                        """
+                            .formatted(dow, today.minusDays(7))))
+            .andExpect(status().isCreated())
+            .andReturn();
+    String seriesId = JsonPath.read(seriesRes.getResponse().getContentAsString(), "$.id");
+    String occurrenceKey = "session:" + seriesId + ":" + targetDay;
+
+    // Non-enrolled student cannot skip a course session (403)
+    mvc.perform(
+            post("/api/v1/planner/occurrences/" + occurrenceKey + "/override")
+                .session(outsiderSession)
+                .header("X-CSRF-TOKEN", outsiderCsrf)
+                .contentType("application/json")
+                .content("{\"scope\":\"occurrence\",\"action\":\"skip\"}"))
+        .andExpect(status().isForbidden());
+
+    // Student 1 skips & converts freed slot via /use-time
+    mvc.perform(
+            post("/api/v1/planner/occurrences/" + occurrenceKey + "/use-time")
+                .session(s1Session)
+                .header("X-CSRF-TOKEN", s1Csrf)
+                .contentType("application/json")
+                .content("{\"title\":\"Remote work standup\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.title").value("Remote work standup"));
+
+    String winFrom = today.minusDays(1).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+    String winTo = today.plusDays(6).atStartOfDay(CAIRO).toOffsetDateTime().toString();
+
+    var s1Cal =
+        mvc.perform(
+                get("/api/v1/planner/calendar")
+                    .session(s1Session)
+                    .param("from", winFrom)
+                    .param("to", winTo))
+            .andExpect(status().isOk())
+            .andReturn();
+    List<Boolean> s1Skipped =
+        JsonPath.read(
+            s1Cal.getResponse().getContentAsString(),
+            "$.events[?(@.title == 'Networks Lab')].skipped");
+    assertEquals(List.of(true), s1Skipped);
+
+    // Peer Student 2 STILL sees Networks Lab as NOT skipped!
+    var s2Cal =
+        mvc.perform(
+                get("/api/v1/planner/calendar")
+                    .session(s2Session)
+                    .param("from", winFrom)
+                    .param("to", winTo))
+            .andExpect(status().isOk())
+            .andReturn();
+    List<Boolean> s2Skipped =
+        JsonPath.read(
+            s2Cal.getResponse().getContentAsString(),
+            "$.events[?(@.title == 'Networks Lab')].skipped");
+    assertEquals(List.of(false), s2Skipped);
   }
 
   private MockHttpSession login(String username) throws Exception {
