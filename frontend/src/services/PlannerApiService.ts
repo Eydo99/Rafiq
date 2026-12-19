@@ -60,9 +60,7 @@ export class PlannerApiService {
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
     return this.cache.getOrLoad(`/planner/calendar${suffix}`, () =>
-      this.http.get<PlannerCalendarResponseDto>(
-        `/planner/calendar${suffix}`,
-      ),
+      this.http.get<PlannerCalendarResponseDto>(`/planner/calendar${suffix}`),
     );
   }
 
@@ -208,9 +206,7 @@ export class PlannerApiService {
     if (params.date) q.set("date", params.date);
     if (params.courseId) q.set("courseId", params.courseId);
     return this.cache.getOrLoad(`/planner/notes/bundle?${q.toString()}`, () =>
-      this.http.get<NoteBundleDto>(
-        `/planner/notes/bundle?${q.toString()}`,
-      ),
+      this.http.get<NoteBundleDto>(`/planner/notes/bundle?${q.toString()}`),
     );
   }
 

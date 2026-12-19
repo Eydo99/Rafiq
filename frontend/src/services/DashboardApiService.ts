@@ -72,9 +72,7 @@ export class DashboardApiService {
     }
     const suffix = params.toString() ? `?${params.toString()}` : "";
     return this.cache.getOrLoad(`/dashboard/calendar${suffix}`, () =>
-      this.http.get<ItemsDto<CalendarEventDto>>(
-        `/dashboard/calendar${suffix}`,
-      ),
+      this.http.get<ItemsDto<CalendarEventDto>>(`/dashboard/calendar${suffix}`),
     );
   }
 

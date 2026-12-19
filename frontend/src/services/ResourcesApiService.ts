@@ -108,9 +108,7 @@ export class ResourcesApiService {
       params.set("scope", filters.scope);
     }
     const query = params.toString();
-    const path = query
-      ? `/resources/overview?${query}`
-      : "/resources/overview";
+    const path = query ? `/resources/overview?${query}` : "/resources/overview";
     return this.cache.getOrLoad(path, () =>
       this.http.get<ResourceOverviewResponseDto>(path),
     );

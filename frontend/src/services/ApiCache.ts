@@ -87,9 +87,10 @@ export function withCacheInvalidation(writer: IHttpWriter): IHttpWriter {
       body: object,
       headers?: Record<string, string>,
     ): Promise<T> {
-      return (headers === undefined
-        ? writer.post<T>(path, body)
-        : writer.post<T>(path, body, headers)
+      return (
+        headers === undefined
+          ? writer.post<T>(path, body)
+          : writer.post<T>(path, body, headers)
       ).then((result) => {
         invalidateAllApiCaches();
         return result;
@@ -100,9 +101,10 @@ export function withCacheInvalidation(writer: IHttpWriter): IHttpWriter {
       body: object,
       headers?: Record<string, string>,
     ): Promise<T> {
-      return (headers === undefined
-        ? writer.put<T>(path, body)
-        : writer.put<T>(path, body, headers)
+      return (
+        headers === undefined
+          ? writer.put<T>(path, body)
+          : writer.put<T>(path, body, headers)
       ).then((result) => {
         invalidateAllApiCaches();
         return result;
@@ -113,21 +115,20 @@ export function withCacheInvalidation(writer: IHttpWriter): IHttpWriter {
       body: object,
       headers?: Record<string, string>,
     ): Promise<T> {
-      return (headers === undefined
-        ? writer.patch<T>(path, body)
-        : writer.patch<T>(path, body, headers)
+      return (
+        headers === undefined
+          ? writer.patch<T>(path, body)
+          : writer.patch<T>(path, body, headers)
       ).then((result) => {
         invalidateAllApiCaches();
         return result;
       });
     },
-    delete<T>(
-      path: string,
-      headers?: Record<string, string>,
-    ): Promise<T> {
-      return (headers === undefined
-        ? writer.delete<T>(path)
-        : writer.delete<T>(path, headers)
+    delete<T>(path: string, headers?: Record<string, string>): Promise<T> {
+      return (
+        headers === undefined
+          ? writer.delete<T>(path)
+          : writer.delete<T>(path, headers)
       ).then((result) => {
         invalidateAllApiCaches();
         return result;
