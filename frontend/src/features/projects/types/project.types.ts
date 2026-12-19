@@ -47,8 +47,9 @@ export interface ProjectTask {
   readonly description: string | null;
   readonly status: ProjectTaskStatus;
   readonly assigneeId: string | null;
+  readonly assigneeUsername: string | null;
   readonly dueDate: string | null;
-  readonly createdBy: string;
+  readonly createdBy: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
