@@ -44,8 +44,14 @@ export interface ClassesStrings {
   readonly classNotFound: string;
   readonly tabs: {
     readonly overview: string;
+    readonly projects: string;
     readonly resources: string;
     readonly about: string;
+  };
+  readonly projects: {
+    readonly loading: string;
+    readonly empty: string;
+    readonly error: string;
   };
   readonly overview: {
     readonly descriptionHeading: string;
@@ -185,8 +191,14 @@ const en: ClassesStrings = {
   classNotFound: "This class could not be found or you are not enrolled in it.",
   tabs: {
     overview: "Overview",
+    projects: "Projects",
     resources: "Resources",
     about: "About",
+  },
+  projects: {
+    loading: "Loading class projects…",
+    empty: "You don’t have any projects for this class yet.",
+    error: "Couldn’t load class projects.",
   },
   overview: {
     descriptionHeading: "Course overview",
@@ -334,8 +346,14 @@ const ar: ClassesStrings = {
   classNotFound: "تعذّر العثور على هذا المقرر أو لست مسجلاً فيه.",
   tabs: {
     overview: "نظرة عامة",
+    projects: "المشاريع",
     resources: "المصادر",
     about: "عن المقرر",
+  },
+  projects: {
+    loading: "جارٍ تحميل مشاريع المقرر…",
+    empty: "ليس لديك مشاريع في هذا المقرر بعد.",
+    error: "تعذّر تحميل مشاريع المقرر.",
   },
   overview: {
     descriptionHeading: "نبذة عن المقرر",

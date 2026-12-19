@@ -1,4 +1,9 @@
-export const classTabs = ["overview", "resources", "about"] as const;
+export const classTabs = [
+  "overview",
+  "projects",
+  "resources",
+  "about",
+] as const;
 
 export type ClassTab = (typeof classTabs)[number];
 

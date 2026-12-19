@@ -6,6 +6,7 @@ import { AppConfigProvider } from "../../controllers/AppConfigContext";
 import type { ClassDetailDto } from "../../models/interfaces/classes.dto";
 import { ClassesApiService } from "../../services/ClassesApiService";
 import { ResourcesApiService } from "../../services/ResourcesApiService";
+import { projectsApi } from "../projects/services/projectsApi";
 import { ClassWorkspace } from "./ClassWorkspace.view";
 
 const sampleDetail: ClassDetailDto = {
@@ -95,6 +96,8 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 it("renders Overview with course description, teaching team, admins, announcements, activity, and events", async () => {
   const get = jest.fn().mockResolvedValue(sampleDetail);
   renderWorkspace("/classes/course-1", new ClassesApiService({ get }));
@@ -113,6 +116,42 @@ it("renders Overview with course description, teaching team, admins, announcemen
   expect(screen.getByText("Lecture 5 — Greedy Algorithms")).toBeVisible();
   expect(screen.getByText("Sheet 3")).toBeVisible();
   expect(get).toHaveBeenCalledWith("/classes/course-1");
+});
+
+it("loads and displays projects for the current class in place", async () => {
+  const list = jest.spyOn(projectsApi, "list").mockResolvedValue([
+    {
+      id: "project-1",
+      title: "Algorithms report",
+      description: null,
+      courseId: "course-1",
+      status: "ACTIVE",
+      dueDate: null,
+      totalTasks: 2,
+      doneTasks: 1,
+      docCount: 0,
+      collaborators: [],
+    },
+  ]);
+  const get = jest.fn().mockResolvedValue(sampleDetail);
+  renderWorkspace("/classes/course-1", new ClassesApiService({ get }));
+
+  const projectsTab = await screen.findByRole("link", { name: "Projects" });
+  expect(list).not.toHaveBeenCalled();
+
+  fireEvent.click(projectsTab);
+
+  expect(
+    await screen.findByRole("link", { name: /Algorithms report/ }),
+  ).toHaveAttribute("href", "/projects/project-1");
+  expect(projectsTab).toHaveAttribute("aria-current", "page");
+  expect(projectsTab).toHaveAttribute("href", "/classes/course-1?tab=projects");
+  expect(list).toHaveBeenCalledWith({
+    courseId: "course-1",
+    search: "",
+    sort: "recent",
+  });
+  expect(screen.queryByText("Teaching team & class admins")).toBeNull();
 });
 
 it("defaults to Lectures without a search bar and switches between Lectures, Sheets, Assignments, Exams, and References", async () => {
