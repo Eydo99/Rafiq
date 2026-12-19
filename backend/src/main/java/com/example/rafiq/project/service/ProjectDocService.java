@@ -168,6 +168,7 @@ public class ProjectDocService {
     doc.setExternalUrl(url);
     doc.setUploadedBy(userId);
     ProjectDoc saved = documents.save(doc);
+    events.projectChanged(projectId);
     return response(saved, users.findById(userId).orElse(null), true);
   }
 
