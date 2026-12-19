@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
+import com.example.rafiq.project.dto.AttachProjectLinkRequest;
 import com.example.rafiq.project.entity.ProjectDoc;
 import com.example.rafiq.project.entity.ProjectMember;
+import com.example.rafiq.project.enums.ProjectDocTag;
+import com.example.rafiq.project.enums.ProjectDocType;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectDocRepository;
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -68,6 +73,67 @@ class ProjectDocServiceTest {
         .isInstanceOfSatisfying(
             ResponseStatusException.class,
             ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(documents);
+  }
+
+  @Test
+  void attachLinkSavesLinkForAcceptedMember() {
+    when(documents.save(any(ProjectDoc.class))).thenAnswer(call -> call.getArgument(0));
+    var result = service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest("  Design  ", " https://example.com/design ", ProjectDocTag.DESIGN));
+    assertThat(result.title()).isEqualTo("Design");
+    assertThat(result.docType()).isEqualTo(ProjectDocType.LINK);
+    assertThat(result.externalUrl()).isEqualTo("https://example.com/design");
+    assertThat(result.tag()).isEqualTo(ProjectDocTag.DESIGN);
+    assertThat(result.uploadedBy()).isEqualTo(uploader);
+    assertThat(result.canDelete()).isTrue();
+    verify(access).requireMember(projectId, uploader);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"http://example.com", "https://example.com/docs?view=1#notes"})
+  void attachLinkAcceptsHttpAndHttpsUrls(String url) {
+    when(documents.save(any(ProjectDoc.class))).thenAnswer(call -> call.getArgument(0));
+    var result = service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest("Reference", url, null));
+    assertThat(result.externalUrl()).isEqualTo(url);
+    assertThat(result.docType()).isEqualTo(ProjectDocType.LINK);
+    assertThat(result.tag()).isEqualTo(ProjectDocTag.OTHER);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ftp://example.com", "mailto:hello@example.com", "file:///document.pdf"})
+  void attachLinkRejectsUnsupportedUrlSchemes(String url) {
+    assertThatThrownBy(() -> service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest("Reference", url, null)))
+        .isInstanceOfSatisfying(ResponseStatusException.class,
+            ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(documents);
+  }
+
+  @Test
+  void attachLinkRejectsInvalidUrlsAndTitles() {
+    for (String url : new String[] {null, "", "example.com", "ftp://example.com", "https:///path", "https://bad host"}) {
+      assertThatThrownBy(() -> service.attachLink(projectId, uploader,
+          new AttachProjectLinkRequest("Title", url, null)))
+          .isInstanceOfSatisfying(ResponseStatusException.class,
+              ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+    assertThatThrownBy(() -> service.attachLink(projectId, uploader,
+        new AttachProjectLinkRequest(" ", "https://example.com", null)))
+        .isInstanceOfSatisfying(ResponseStatusException.class,
+            ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(documents);
+  }
+
+  @Test
+  void attachLinkRejectsNonMembers() {
+    doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
+        .when(access).requireMember(projectId, other);
+    assertThatThrownBy(() -> service.attachLink(projectId, other,
+        new AttachProjectLinkRequest("Title", "http://example.com", null)))
+        .isInstanceOfSatisfying(ResponseStatusException.class,
+            ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     verifyNoInteractions(documents);
   }
 
