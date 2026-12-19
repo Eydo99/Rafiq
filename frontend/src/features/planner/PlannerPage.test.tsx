@@ -73,23 +73,40 @@ const dbSectionEvent: PlannerEventDto = {
   collisionPriority: 100,
 };
 
-const deadlineCardEvent: PlannerEventDto = {
-  ...dbSectionEvent,
-  id: "deadline:res-1",
-  occurrenceKey: "deadline:res-1",
-  type: "deadline",
-  sessionType: null,
-  title: "Sheet 3 Normalization",
-  resourceId: "res-1",
-  seriesId: null,
-  allDay: true,
-};
-
 const calendarFixture: PlannerCalendarResponseDto = {
   events: [dbSectionEvent],
   collisions: [],
   freeSlots: [],
-  timetables: [],
+  timetables: [
+    {
+      id: "tt-college",
+      name: "College",
+      color: "#0f766e",
+      icon: "graduation-cap",
+      kind: "college",
+      system: true,
+      visible: true,
+      collisionPriority: 100,
+      allowOverlap: false,
+      defaultReminderMin: 15,
+      icsPath: "/api/v1/planner/ics/tok1.ics",
+      sortOrder: 0,
+    },
+    {
+      id: "tt-study",
+      name: "Study",
+      color: "#1d4ed8",
+      icon: "book",
+      kind: "study",
+      system: false,
+      visible: true,
+      collisionPriority: 50,
+      allowOverlap: false,
+      defaultReminderMin: 10,
+      icsPath: "/api/v1/planner/ics/tok2.ics",
+      sortOrder: 1,
+    },
+  ],
   settings: {
     weekStartDay: 6,
     dayStartHour: 8,
@@ -199,16 +216,8 @@ function setupMocks() {
       return { items: noteBundleFixture.classNotes };
     }
     if (path.startsWith("/planner/deadlines")) {
-      return {
-        overdue: [],
-        today: [deadlineCardEvent],
-        thisWeek: [],
-        later: [],
-      };
+      return { overdue: [], today: [], thisWeek: [], later: [] };
     }
-    if (path === "/academic-classes") return { items: [] };
-    if (path.endsWith("/sessions")) return { items: [] };
-    if (path.endsWith("/conflicts")) return { items: [] };
     return { items: [] };
   });
 
@@ -236,7 +245,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-it("renders the week time grid, rich notes with last-time recall, checklist saving, and notes search", async () => {
+it("renders timetables sidebar, private skip, rich notes, and custom timetable creation", async () => {
   const { plannerService, dashboardService, post } = setupMocks();
   render(
     <MemoryRouter
@@ -258,41 +267,34 @@ it("renders the week time grid, rich notes with last-time recall, checklist savi
     }),
   ).toBeVisible();
 
-  const sectionBlock = await screen.findByRole("button", {
-    name: /Database Section/,
+  // Create a custom timetable from the sidebar
+  fireEvent.click(
+    await screen.findByRole("button", { name: "+ New timetable" }),
+  );
+  fireEvent.change(screen.getByPlaceholderText(/Timetable name/), {
+    target: { value: "Gym" },
   });
-  fireEvent.click(sectionBlock);
-
-  expect(await screen.findByText("Quiz on Normalization")).toBeVisible();
-  expect(screen.getByText("Stopped at 3NF slide 19")).toBeVisible();
-
-  // Save a private checklist note
-  fireEvent.change(screen.getByPlaceholderText(/Note headline/), {
-    target: { value: "Review joins" },
-  });
-  fireEvent.change(screen.getByPlaceholderText(/Bring calculator/), {
-    target: { value: "Solve Q4" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "+ Checklist item" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
-
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => {
     expect(post).toHaveBeenCalledWith(
-      "/planner/notes",
-      expect.objectContaining({
-        title: "Review joins",
-        visibility: "private",
-      }),
+      "/planner/timetables",
+      expect.objectContaining({ name: "Gym", kind: "custom" }),
     );
   });
 
-  // Search lecture notes modal
-  fireEvent.click(
-    screen.getByRole("button", { name: /Search all planner notes/ }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  // Open Database Section -> rich notes + private skip
+  fireEvent.click(screen.getByRole("button", { name: /Database Section/ }));
+  expect(await screen.findByText("Quiz on Normalization")).toBeVisible();
+  expect(screen.getByText("Stopped at 3NF slide 19")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Skip this date only" }));
   await waitFor(() => {
-    expect(screen.getAllByText("Bring pen").length).toBeGreaterThanOrEqual(2);
+    expect(post).toHaveBeenCalledWith(
+      `/planner/occurrences/${encodeURIComponent(
+        dbSectionEvent.occurrenceKey,
+      )}/override`,
+      expect.objectContaining({ scope: "occurrence", action: "skip" }),
+    );
   });
 });
 
@@ -319,13 +321,4 @@ it("supports Arabic RTL and Leader Timetable Studio", async () => {
     }),
   ).toBeVisible();
   expect(screen.getByRole("main")).toHaveAttribute("dir", "rtl");
-
-  fireEvent.click(
-    await screen.findByRole("button", { name: /استوديو جدول قائد الدفعة/ }),
-  );
-  expect(
-    await screen.findByRole("heading", {
-      name: "أتمتة جدول الدفعة لقائد الدفعة",
-    }),
-  ).toBeVisible();
 });

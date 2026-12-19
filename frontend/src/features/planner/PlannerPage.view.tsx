@@ -7,6 +7,7 @@ import type {
   PlannerEventDto,
   PlannerNoteDto,
   PlannerSettingsDto,
+  TimetableDto,
 } from "../../models/interfaces/planner.dto";
 import { DashboardApiService } from "../../services/DashboardApiService";
 import { PlannerApiService } from "../../services/PlannerApiService";
@@ -18,6 +19,7 @@ import {
   customMonthGridDates,
   customWeekDates,
   endOfDayLocal,
+  isoDayOfWeek,
   layoutDayTimedEvents,
   localDateKey,
   parseLocalDateKey,
@@ -31,6 +33,16 @@ const defaultDashboardService = new DashboardApiService();
 
 type CalendarViewMode = "week" | "day" | "month" | "agenda" | "deadlines";
 
+const ICS_DAY_CODES: Record<number, string> = {
+  1: "MO",
+  2: "TU",
+  3: "WE",
+  4: "TH",
+  5: "FR",
+  6: "SA",
+  7: "SU",
+};
+
 function parseViewParam(raw: string | null): CalendarViewMode {
   if (
     raw === "week" ||
@@ -42,6 +54,13 @@ function parseViewParam(raw: string | null): CalendarViewMode {
     return raw;
   }
   return "week";
+}
+
+function toDatetimeLocalValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours(),
+  )}:${pad(d.getMinutes())}`;
 }
 
 function formatShortTime(iso: string, locale: string): string {
@@ -135,6 +154,7 @@ export function PlannerPage({
 
   const [courses, setCourses] = useState<ReadonlyArray<CourseHealthDto>>([]);
   const [events, setEvents] = useState<ReadonlyArray<PlannerEventDto>>([]);
+  const [timetables, setTimetables] = useState<ReadonlyArray<TimetableDto>>([]);
   const [settings, setSettings] = useState<PlannerSettingsDto>({
     weekStartDay: 6,
     dayStartHour: 8,
@@ -154,7 +174,35 @@ export function PlannerPage({
 
   const [courseFilter, setCourseFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [savedProfile, setSavedProfile] = useState<"full_week" | "exam_mode">(
+    "full_week",
+  );
+
+  // New Timetable form
+  const [addingTimetable, setAddingTimetable] = useState(false);
+  const [newTtName, setNewTtName] = useState("");
+  const [newTtColor, setNewTtColor] = useState("#0284c7");
+  const [newTtAllowOverlap, setNewTtAllowOverlap] = useState(false);
+
+  // Inspector selection / Private skip / Quick create
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
+  const [skipReason, setSkipReason] = useState("");
+  const [useTimeOpen, setUseTimeOpen] = useState(false);
+  const [useTimeTitle, setUseTimeTitle] = useState("");
+  const [useTimeTimetableId, setUseTimeTimetableId] = useState("");
+
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [qcTitle, setQcTitle] = useState("");
+  const [qcTimetableId, setQcTimetableId] = useState("");
+  const [qcStart, setQcStart] = useState("");
+  const [qcEnd, setQcEnd] = useState("");
+  const [qcLocation, setQcLocation] = useState("");
+  const [qcRepeat, setQcRepeat] = useState<
+    "none" | "daily" | "weekly" | "biweekly"
+  >("none");
+  const [qcFlexibility, setQcFlexibility] = useState<"fixed" | "flexible">(
+    "fixed",
+  );
 
   // Notes search modal
   const [notesSearchOpen, setNotesSearchOpen] = useState(false);
@@ -183,6 +231,16 @@ export function PlannerPage({
     [selectedDate, settings.weekStartDay],
   );
 
+  const activeTimetableParam = useMemo(() => {
+    if (timetables.length === 0) return undefined;
+    if (savedProfile === "exam_mode") {
+      return timetables
+        .filter((t) => t.kind === "college" || t.kind === "study")
+        .map((t) => t.id);
+    }
+    return undefined;
+  }, [savedProfile, timetables]);
+
   useEffect(() => {
     let cancelled = false;
     let rangeStart: Date;
@@ -208,10 +266,12 @@ export function PlannerPage({
         to: rangeEnd.toISOString(),
         courseId: courseFilter || undefined,
         types: typeFilter ? [typeFilter] : undefined,
+        timetables: activeTimetableParam,
       })
       .then((res) => {
         if (cancelled) return;
         setEvents(res.events ?? []);
+        setTimetables(res.timetables ?? []);
         if (res.settings) setSettings(res.settings);
         setStatus("ready");
       })
@@ -224,6 +284,7 @@ export function PlannerPage({
       cancelled = true;
     };
   }, [
+    activeTimetableParam,
     courseFilter,
     monthDays,
     plannerService,
@@ -300,10 +361,127 @@ export function PlannerPage({
     [courses],
   );
   const canOpenLeaderStudio = isAdmin || managedCourses.length > 0;
+  const personalTimetables = useMemo(
+    () => timetables.filter((t) => !t.system),
+    [timetables],
+  );
+
+  function openQuickCreateAt(day: Date, hour: number) {
+    const start = new Date(day);
+    start.setHours(hour, 0, 0, 0);
+    const end = new Date(day);
+    end.setHours(Math.min(23, hour + 1), 0, 0, 0);
+    setSelectedEventKey(null);
+    setQcTitle("");
+    setQcLocation("");
+    setQcStart(toDatetimeLocalValue(start));
+    setQcEnd(toDatetimeLocalValue(end));
+    const defaultTt =
+      personalTimetables.find((t) => t.kind === "study") ??
+      personalTimetables[0];
+    setQcTimetableId(defaultTt?.id ?? "");
+    setQcFlexibility(defaultTt?.kind === "study" ? "flexible" : "fixed");
+    setQcRepeat("none");
+    setQuickCreateOpen(true);
+  }
+
+  async function submitQuickCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!qcTitle.trim() || !qcStart || !qcEnd) return;
+    const startDate = new Date(qcStart);
+    const endDate = new Date(qcEnd);
+    const dowCode = ICS_DAY_CODES[isoDayOfWeek(startDate)] ?? "SA";
+    const rrule =
+      qcRepeat === "daily"
+        ? "FREQ=DAILY;INTERVAL=1"
+        : qcRepeat === "weekly"
+          ? `FREQ=WEEKLY;INTERVAL=1;BYDAY=${dowCode}`
+          : qcRepeat === "biweekly"
+            ? `FREQ=WEEKLY;INTERVAL=2;BYDAY=${dowCode}`
+            : null;
+
+    await plannerService.createPersonalEvent({
+      timetableId: qcTimetableId || null,
+      title: qcTitle.trim(),
+      location: qcLocation.trim() || null,
+      startsAt: startDate.toISOString(),
+      endsAt: endDate.toISOString(),
+      rrule,
+      flexibility: qcFlexibility,
+    });
+    setQuickCreateOpen(false);
+    bumpRefresh();
+  }
+
+  async function handleToggleTimetable(tt: TimetableDto) {
+    await plannerService.updateTimetable(tt.id, { visible: !tt.visible });
+    bumpRefresh();
+  }
+
+  async function handleCreateTimetable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTtName.trim()) return;
+    await plannerService.createTimetable({
+      name: newTtName.trim(),
+      color: newTtColor,
+      kind: "custom",
+      allowOverlap: newTtAllowOverlap,
+    });
+    setNewTtName("");
+    setAddingTimetable(false);
+    bumpRefresh();
+  }
 
   async function handleChangeWeekStart(day: number) {
     const updated = await plannerService.updateSettings({ weekStartDay: day });
     setSettings(updated);
+    bumpRefresh();
+  }
+
+  async function handleSkip(
+    ev: PlannerEventDto,
+    scope: "occurrence" | "following" | "series",
+  ) {
+    await plannerService.setOccurrenceOverride(ev.occurrenceKey, {
+      scope,
+      action: "skip",
+      reason: skipReason.trim() || null,
+    });
+    setSkipReason("");
+    bumpRefresh();
+  }
+
+  async function handleUndoSkip(ev: PlannerEventDto) {
+    await plannerService.clearOccurrenceOverride(ev.occurrenceKey);
+    bumpRefresh();
+  }
+
+  async function handleUseSkippedTime(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedEvent || !useTimeTitle.trim()) return;
+    await plannerService.useSkippedTime(selectedEvent.occurrenceKey, {
+      timetableId: useTimeTimetableId || personalTimetables[0]?.id || null,
+      title: useTimeTitle.trim(),
+    });
+    setUseTimeOpen(false);
+    setUseTimeTitle("");
+    bumpRefresh();
+  }
+
+  async function handleDeletePersonal(ev: PlannerEventDto) {
+    if (!ev.personalEventId) return;
+    await plannerService.deletePersonalEvent(ev.personalEventId);
+    setSelectedEventKey(null);
+    bumpRefresh();
+  }
+
+  async function handleSkipPersonalDate(ev: PlannerEventDto) {
+    if (!ev.personalEventId || !ev.originalDate) return;
+    await plannerService.addPersonalEventException(ev.personalEventId, {
+      originalDate: ev.originalDate,
+      action: "cancel",
+    });
+    setSelectedEventKey(null);
     bumpRefresh();
   }
 
@@ -404,7 +582,12 @@ export function PlannerPage({
             return (
               <div key={key} className={styles.dayTrack}>
                 {hoursList.map((hr) => (
-                  <div key={hr} className={styles.hourSlotCell} />
+                  <div
+                    key={hr}
+                    className={styles.hourSlotCell}
+                    title={`${s.quickCreate.heading} (${hr}:00)`}
+                    onClick={() => openQuickCreateAt(day, hr)}
+                  />
                 ))}
 
                 {key === todayKey && nowPct >= 0 && nowPct <= 100 ? (
@@ -423,6 +606,7 @@ export function PlannerPage({
                       key={ev.occurrenceKey}
                       type="button"
                       className={styles.gridEventBlock}
+                      data-skipped={ev.skipped}
                       data-cancelled={ev.status === "cancelled"}
                       style={{
                         top: `${pos.topPct}%`,
@@ -433,11 +617,14 @@ export function PlannerPage({
                       }}
                       onClick={(clickEv) => {
                         clickEv.stopPropagation();
+                        setQuickCreateOpen(false);
+                        setUseTimeOpen(false);
                         setSelectedEventKey(ev.occurrenceKey);
                       }}
                     >
                       <span className={styles.eventBlockTitle}>
                         {ev.hasClassNote || ev.hasMyNote ? "📝 " : ""}
+                        {ev.skipped ? "[Skipped] " : ""}
                         {ev.title}
                       </span>
                       <span className={styles.eventBlockMeta}>
@@ -561,6 +748,111 @@ export function PlannerPage({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className={styles.sideBlock}>
+            <h3 className={styles.sideHeading}>{s.sidebar.timetables}</h3>
+            <ul className={styles.timetableList}>
+              {timetables.map((tt) => (
+                <li key={tt.id} className={styles.timetableRow}>
+                  <label className={styles.timetableCheck}>
+                    <input
+                      type="checkbox"
+                      checked={tt.visible}
+                      onChange={() => void handleToggleTimetable(tt)}
+                    />
+                    <span
+                      className={styles.swatch}
+                      style={{ background: tt.color }}
+                    />
+                    <span>{tt.name}</span>
+                  </label>
+                  {!tt.system ? (
+                    <button
+                      type="button"
+                      className={styles.tinyBtn}
+                      aria-label={`Delete ${tt.name}`}
+                      onClick={() =>
+                        void plannerService
+                          .deleteTimetable(tt.id)
+                          .then(bumpRefresh)
+                      }
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {addingTimetable ? (
+              <form className={styles.stackSm} onSubmit={handleCreateTimetable}>
+                <input
+                  placeholder="Timetable name (e.g. Gym)"
+                  value={newTtName}
+                  onChange={(e) => setNewTtName(e.target.value)}
+                />
+                <div className={styles.inlineRow}>
+                  <input
+                    type="color"
+                    value={newTtColor}
+                    onChange={(e) => setNewTtColor(e.target.value)}
+                  />
+                  <label className={styles.pinToggle}>
+                    <input
+                      type="checkbox"
+                      checked={newTtAllowOverlap}
+                      onChange={(e) => setNewTtAllowOverlap(e.target.checked)}
+                    />
+                    <span>Can overlap</span>
+                  </label>
+                </div>
+                <div className={styles.inlineRow}>
+                  <button type="submit" className={styles.primaryBtn}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => setAddingTimetable(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                style={{ marginTop: "0.45rem", width: "100%" }}
+                onClick={() => setAddingTimetable(true)}
+              >
+                {s.sidebar.newTimetable}
+              </button>
+            )}
+          </div>
+
+          <div className={styles.sideBlock}>
+            <h3 className={styles.sideHeading}>{s.sidebar.savedViews}</h3>
+            <div className={styles.profileRadios}>
+              <label>
+                <input
+                  type="radio"
+                  name="planner-profile"
+                  checked={savedProfile === "full_week"}
+                  onChange={() => setSavedProfile("full_week")}
+                />
+                <span>{s.sidebar.fullWeek}</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="planner-profile"
+                  checked={savedProfile === "exam_mode"}
+                  onChange={() => setSavedProfile("exam_mode")}
+                />
+                <span>{s.sidebar.examMode}</span>
+              </label>
             </div>
           </div>
 
@@ -730,6 +1022,7 @@ export function PlannerPage({
                             </strong>{" "}
                             · {ev.title}
                             {ev.courseName ? ` (${ev.courseName})` : ""}
+                            {ev.skipped ? " [Skipped]" : ""}
                           </span>
                           <button
                             type="button"
@@ -787,27 +1080,128 @@ export function PlannerPage({
           )}
         </section>
 
-        {/* RIGHT INSPECTOR + RICH LECTURE NOTES */}
+        {/* RIGHT INSPECTOR / QUICK CREATE / PRIVATE SKIP / RICH NOTES */}
         <aside className={styles.inspector} aria-label={s.popover.heading}>
           <div className={styles.inspectorHead}>
-            <h3>{s.popover.heading}</h3>
-            {selectedEvent && (
+            <h3>
+              {quickCreateOpen ? s.quickCreate.heading : s.popover.heading}
+            </h3>
+            {(selectedEvent || quickCreateOpen) && (
               <button
                 type="button"
                 className={styles.tinyBtn}
-                onClick={() => setSelectedEventKey(null)}
+                onClick={() => {
+                  setSelectedEventKey(null);
+                  setQuickCreateOpen(false);
+                }}
               >
                 ×
               </button>
             )}
           </div>
 
-          {selectedEvent ? (
+          {quickCreateOpen ? (
+            <form
+              className={styles.quickCreateBox}
+              onSubmit={submitQuickCreate}
+            >
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.titleLabel}</span>
+                <input
+                  required
+                  value={qcTitle}
+                  onChange={(e) => setQcTitle(e.target.value)}
+                />
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.timetableLabel}</span>
+                <select
+                  value={qcTimetableId}
+                  onChange={(e) => setQcTimetableId(e.target.value)}
+                >
+                  {personalTimetables.map((tt) => (
+                    <option key={tt.id} value={tt.id}>
+                      {tt.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.startLabel}</span>
+                <input
+                  type="datetime-local"
+                  value={qcStart}
+                  onChange={(e) => setQcStart(e.target.value)}
+                />
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.endLabel}</span>
+                <input
+                  type="datetime-local"
+                  value={qcEnd}
+                  onChange={(e) => setQcEnd(e.target.value)}
+                />
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.locationLabel}</span>
+                <input
+                  value={qcLocation}
+                  onChange={(e) => setQcLocation(e.target.value)}
+                />
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.repeatLabel}</span>
+                <select
+                  value={qcRepeat}
+                  onChange={(e) =>
+                    setQcRepeat(
+                      e.target.value as
+                        "none" | "daily" | "weekly" | "biweekly",
+                    )
+                  }
+                >
+                  <option value="none">{s.quickCreate.repeatNone}</option>
+                  <option value="daily">{s.quickCreate.repeatDaily}</option>
+                  <option value="weekly">{s.quickCreate.repeatWeekly}</option>
+                  <option value="biweekly">
+                    {s.quickCreate.repeatBiweekly}
+                  </option>
+                </select>
+              </label>
+              <label className={styles.compactLabel}>
+                <span>{s.quickCreate.flexibilityLabel}</span>
+                <select
+                  value={qcFlexibility}
+                  onChange={(e) =>
+                    setQcFlexibility(e.target.value as "fixed" | "flexible")
+                  }
+                >
+                  <option value="fixed">{s.quickCreate.fixed}</option>
+                  <option value="flexible">{s.quickCreate.flexible}</option>
+                </select>
+              </label>
+              <div className={styles.inlineRow}>
+                <button type="submit" className={styles.primaryBtn}>
+                  {s.quickCreate.save}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => setQuickCreateOpen(false)}
+                >
+                  {s.quickCreate.cancel}
+                </button>
+              </div>
+            </form>
+          ) : selectedEvent ? (
             <div>
               <div className={styles.badgeRow}>
                 <span className={styles.pill}>
                   {s.eventTypes[selectedEvent.type] ?? selectedEvent.type}
                 </span>
+                {selectedEvent.skipped ? (
+                  <span className={styles.pill}>{s.popover.skippedBadge}</span>
+                ) : null}
                 {selectedEvent.status === "cancelled" ? (
                   <span className={styles.clashPill}>
                     {s.popover.cancelledBadge}
@@ -817,6 +1211,12 @@ export function PlannerPage({
                   <span className={styles.pill}>{s.popover.movedBadge}</span>
                 ) : null}
               </div>
+
+              {selectedEvent.movedAfterSkip ? (
+                <div className={styles.overloadBanner} role="status">
+                  {s.banners.movedSkipNotice}
+                </div>
+              ) : null}
 
               <h4 style={{ margin: "0.2rem 0 0.4rem" }}>
                 {selectedEvent.title}
@@ -854,6 +1254,11 @@ export function PlannerPage({
                     ℹ {selectedEvent.exceptionReason}
                   </span>
                 ) : null}
+                {selectedEvent.skipReason ? (
+                  <span className={styles.mutedSmall}>
+                    🔒 {selectedEvent.skipReason}
+                  </span>
+                ) : null}
               </div>
 
               <div className={styles.inlineRow} style={{ marginTop: "0.6rem" }}>
@@ -876,6 +1281,123 @@ export function PlannerPage({
                 ) : null}
               </div>
 
+              {selectedEvent.seriesId &&
+              selectedEvent.status !== "cancelled" ? (
+                <div className={styles.skipBox}>
+                  {!selectedEvent.skipped ? (
+                    <>
+                      <input
+                        placeholder={s.popover.skipReasonPlaceholder}
+                        value={skipReason}
+                        onChange={(e) => setSkipReason(e.target.value)}
+                      />
+                      <div className={styles.inlineRow}>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          onClick={() =>
+                            void handleSkip(selectedEvent, "occurrence")
+                          }
+                        >
+                          {s.popover.skipThis}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          onClick={() =>
+                            void handleSkip(selectedEvent, "following")
+                          }
+                        >
+                          {s.popover.skipFollowing}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.tinyBtn}
+                          onClick={() =>
+                            void handleSkip(selectedEvent, "series")
+                          }
+                        >
+                          {s.popover.skipSeries}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className={styles.inlineRow}>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          onClick={() => void handleUndoSkip(selectedEvent)}
+                        >
+                          ↩ {s.popover.undoSkip}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.primaryBtn}
+                          onClick={() => setUseTimeOpen((v) => !v)}
+                        >
+                          {s.popover.useThisTime}
+                        </button>
+                      </div>
+                      {useTimeOpen ? (
+                        <form
+                          className={styles.stackSm}
+                          onSubmit={handleUseSkippedTime}
+                        >
+                          <input
+                            required
+                            placeholder={s.popover.useTimeTitlePlaceholder}
+                            value={useTimeTitle}
+                            onChange={(e) => setUseTimeTitle(e.target.value)}
+                          />
+                          <select
+                            value={
+                              useTimeTimetableId ||
+                              personalTimetables[0]?.id ||
+                              ""
+                            }
+                            onChange={(e) =>
+                              setUseTimeTimetableId(e.target.value)
+                            }
+                          >
+                            {personalTimetables.map((tt) => (
+                              <option key={tt.id} value={tt.id}>
+                                {tt.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit" className={styles.primaryBtn}>
+                            {s.quickCreate.save}
+                          </button>
+                        </form>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              ) : null}
+
+              {selectedEvent.personalEventId ? (
+                <div
+                  className={styles.inlineRow}
+                  style={{ marginTop: "0.65rem" }}
+                >
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => void handleSkipPersonalDate(selectedEvent)}
+                  >
+                    {s.popover.cancelThisDate}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.dangerBtn}
+                    onClick={() => void handleDeletePersonal(selectedEvent)}
+                  >
+                    {s.popover.deleteEvent}
+                  </button>
+                </div>
+              ) : null}
+
               {noteTarget ? (
                 <RichNoteEditor
                   service={plannerService}
@@ -895,7 +1417,6 @@ export function PlannerPage({
         </aside>
       </div>
 
-      {/* Course & Global Lecture Notes Search Modal */}
       {notesSearchOpen ? (
         <div
           className={styles.modalBackdrop}
