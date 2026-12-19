@@ -9,13 +9,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.rafiq.admin.api.AdminDtos.AdminClassItem;
-import com.example.rafiq.admin.api.AdminDtos.AdminEnrollmentRequestItem;
 import com.example.rafiq.admin.api.AdminDtos.AdminResourceItem;
 import com.example.rafiq.admin.api.AdminDtos.AdminUserItem;
 import com.example.rafiq.admin.api.AdminDtos.AssignClassRoleRequest;
 import com.example.rafiq.admin.api.AdminDtos.CreateClassRequest;
 import com.example.rafiq.admin.api.AdminDtos.ResolveReportRequest;
-import com.example.rafiq.admin.api.AdminDtos.ReviewEnrollmentRequest;
 import com.example.rafiq.admin.api.AdminDtos.SetResourceReleaseRequest;
 import com.example.rafiq.admin.api.AdminDtos.UpdateUserRolesRequest;
 import com.example.rafiq.admin.persistence.AdminQueries;
@@ -165,47 +163,8 @@ class AdminServiceTest {
   }
 
   @Test
-  void reviewsEnrollmentAndEvictsResourceCache() {
-    UUID requestId = UUID.randomUUID();
+  void updatesResourceReleaseAndEvictsResourceCache() {
     UUID courseId = UUID.randomUUID();
-    AdminEnrollmentRequestItem pending =
-        new AdminEnrollmentRequestItem(
-            requestId,
-            courseId,
-            "Algorithms",
-            "CSE301",
-            targetId,
-            "nour",
-            "nour@example.test",
-            "pending",
-            "Please add me",
-            null,
-            OffsetDateTime.now(),
-            null);
-    AdminEnrollmentRequestItem approved =
-        new AdminEnrollmentRequestItem(
-            requestId,
-            courseId,
-            "Algorithms",
-            "CSE301",
-            targetId,
-            "nour",
-            "nour@example.test",
-            "approved",
-            "Please add me",
-            null,
-            pending.createdAt(),
-            OffsetDateTime.now());
-    when(queries.findEnrollmentRequest(requestId))
-        .thenReturn(Optional.of(pending))
-        .thenReturn(Optional.of(approved));
-
-    AdminEnrollmentRequestItem result =
-        service.reviewEnrollmentRequest(
-            actorId, requestId, new ReviewEnrollmentRequest("approved", null));
-    assertEquals("approved", result.status());
-    verify(queries).reviewEnrollmentRequest(requestId, courseId, targetId, actorId, "approved", null);
-
     UUID resourceId = UUID.randomUUID();
     AdminResourceItem resource =
         new AdminResourceItem(

@@ -1,5 +1,6 @@
 import type {
   ClassDetailDto,
+  ClassMembersResponseDto,
   ClassesListResponseDto,
   CourseCatalogResponseDto,
   EnrollmentRequestDto,
@@ -75,6 +76,60 @@ export class ClassesApiService {
     return this.writer.patch<PinClassResponseDto>(
       `/classes/${encodeURIComponent(courseId)}/pin`,
       { pinned },
+    );
+  }
+
+  listClassMembers(courseId: string): Promise<ClassMembersResponseDto> {
+    return this.http.get<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members`,
+    );
+  }
+
+  searchAvailableStudents(
+    courseId: string,
+    query: string,
+  ): Promise<ClassMembersResponseDto> {
+    return this.http.get<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members/search?q=${encodeURIComponent(query)}`,
+    );
+  }
+
+  addClassMember(
+    courseId: string,
+    userId: string,
+  ): Promise<ClassMembersResponseDto> {
+    return this.writer.post<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members`,
+      { userId },
+    );
+  }
+
+  removeClassStudent(
+    courseId: string,
+    userId: string,
+  ): Promise<ClassMembersResponseDto> {
+    return this.writer.delete<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members/${encodeURIComponent(userId)}`,
+    );
+  }
+
+  makeClassModerator(
+    courseId: string,
+    userId: string,
+  ): Promise<ClassMembersResponseDto> {
+    return this.writer.patch<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members/${encodeURIComponent(userId)}/role`,
+      { classRole: "MODERATOR" },
+    );
+  }
+
+  makeClassStudent(
+    courseId: string,
+    userId: string,
+  ): Promise<ClassMembersResponseDto> {
+    return this.writer.patch<ClassMembersResponseDto>(
+      `/classes/${encodeURIComponent(courseId)}/members/${encodeURIComponent(userId)}/role`,
+      { classRole: "STUDENT" },
     );
   }
 }

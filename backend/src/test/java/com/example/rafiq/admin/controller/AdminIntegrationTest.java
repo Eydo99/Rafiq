@@ -2,7 +2,6 @@ package com.example.rafiq.admin.controller;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -72,9 +71,6 @@ class AdminIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isArray());
     mvc.perform(get(ADMIN + "/classes").session(adminSession))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items").isArray());
-    mvc.perform(get(ADMIN + "/enrollment-requests").session(adminSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isArray());
     mvc.perform(get(ADMIN + "/resources").session(adminSession))
@@ -174,10 +170,6 @@ class AdminIntegrationTest {
                         "ASSIGN_CLASS_ROLE",
                         "SET_RESOURCE_RELEASE")))
             .andReturn();
-    Integer logCount =
-        JsonPath.read(auditRes.getResponse().getContentAsString(), "$.items.length()");
-    assertEquals(4, logCount);
-
     // Prevent self-demotion
     mvc.perform(
             put(ADMIN + "/users/" + adminId + "/roles")

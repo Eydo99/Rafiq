@@ -70,6 +70,18 @@ Each recommendation includes `kind`, `priority`, optional `courseId`/`resourceTi
 
 Base path: `/classes/{courseId}`. Reads require enrollment in the course or class-admin permission. Writes require class-admin permission (`course_admin` or `student_course.class_role` in `LEADER`/`CO_LEADER`/`MODERATOR`), returning `403` for other students and `404` for an unknown course.
 
+### Class members and moderators
+
+These controls are shown in the student dashboard's Class admin tab. Leaders and moderators can view the member list and manage class materials, but only the class leader can add or remove students, appoint moderators, or review enrollment requests. Only regular students can be removed through this member-management flow. The API does not support appointing another leader.
+
+- `GET /classes/{courseId}/members` — `{ canManage, canManageModerators, items: [{ userId, username, classRole }] }`.
+- `GET /classes/{courseId}/members/search?q={username}` — searches users by username who are not already enrolled in the class; requires at least two search characters and returns at most 20 results.
+- `POST /classes/{courseId}/members` — body `{ userId }`; directly adds an existing user as a student. Returns `409` if already enrolled.
+- `DELETE /classes/{courseId}/members/{userId}` — removes a regular student; returns `403` for a class leader or moderator target.
+- `PATCH /classes/{courseId}/members/{userId}/role` — body `{ classRole: "MODERATOR" | "STUDENT" }`; leader only. A student can be made a moderator, and a moderator can be returned to the student role. Returns `403` if called by a moderator.
+
+Enrollment request review (`GET /classes/enrollment-requests/pending` and `PATCH /classes/enrollment-requests/{requestId}`) is also leader-only; moderators are denied both listing and reviewing requests.
+
 ### Lecture schedules
 
 - `GET /classes/{courseId}/lecture-schedules` — `{ items: LectureSchedule[] }`.
