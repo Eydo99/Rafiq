@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useProjectEventRevision } from "./useProjectEvents";
 import { projectsApi } from "../services/projectsApi";
 import type {
   PendingProjectInvitation,
@@ -11,13 +12,17 @@ interface InvitationList {
   failed: boolean;
 }
 
+const INVITATION_REFRESH_MS = 5_000;
+
 export function useProjectInvitations(
   userId: string | undefined,
   onProjectsOverview: boolean,
+  socketConnected: boolean,
 ) {
   const [list, setList] = useState<InvitationList>();
   const [reload, setReload] = useState(0);
   const responseVersion = useRef(0);
+  const eventRevision = useProjectEventRevision("INVITATIONS_CHANGED");
   const retry = () => setReload((value) => value + 1);
 
   useEffect(() => {
@@ -26,14 +31,18 @@ export function useProjectInvitations(
       return;
     }
     let current = true;
-    const version = responseVersion.current;
-    void projectsApi.listInvitations().then(
-      (items) => {
+    let loading = false;
+
+    async function refresh() {
+      if (!userId || loading || document.visibilityState === "hidden") return;
+      loading = true;
+      const version = responseVersion.current;
+      try {
+        const items = await projectsApi.listInvitations();
         if (current && version === responseVersion.current) {
           setList({ userId, items, failed: false });
         }
-      },
-      () => {
+      } catch {
         if (current && version === responseVersion.current) {
           setList((previous) => ({
             userId,
@@ -41,12 +50,24 @@ export function useProjectInvitations(
             failed: true,
           }));
         }
-      },
-    );
+      } finally {
+        loading = false;
+      }
+    }
+
+    void refresh();
+    const interval = socketConnected
+      ? undefined
+      : window.setInterval(refresh, INVITATION_REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       current = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [userId, onProjectsOverview, reload]);
+  }, [userId, onProjectsOverview, reload, eventRevision, socketConnected]);
 
   async function respond(projectId: string, action: ProjectInvitationAction) {
     if (!userId) return;

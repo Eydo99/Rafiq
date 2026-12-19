@@ -7,6 +7,7 @@ import { ClassesApiService } from "../../../services/ClassesApiService";
 import { NewProjectModal } from "../components/NewProjectModal";
 import { ProjectInvitationsCard } from "../components/ProjectInvitationsCard";
 import type { useProjectInvitations } from "../hooks/useProjectInvitations";
+import { useProjectEventRevision } from "../hooks/useProjectEvents";
 import { projectsApi } from "../services/projectsApi";
 import type { ProjectSort } from "../services/projectsApi";
 import type { ProjectStatus, ProjectSummary } from "../types/project.types";
@@ -106,6 +107,7 @@ export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
   const [reload, setReload] = useState(0);
+  const liveRevision = useProjectEventRevision("PROJECT_CHANGED");
   const [showNewProject, setShowNewProject] = useState(false);
   const [lastInvitationResponse, setLastInvitationResponse] = useState<
     "accept" | "decline"
@@ -157,7 +159,7 @@ export function ProjectsPage({ locale, invitations }: ProjectsPageProps) {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [search, course, status, sort, reload]);
+  }, [search, course, status, sort, reload, liveRevision]);
 
   const courseLabels = new Map(
     courses.map(({ id, code, name }) => [id, code || name]),

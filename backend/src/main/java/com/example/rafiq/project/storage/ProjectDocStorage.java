@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -54,5 +56,15 @@ public class ProjectDocStorage {
     } catch (IOException ex) {
       logger.warn("Could not remove stored project document {}", relativePath, ex);
     }
+  }
+
+  public void deleteAfterCommit(String relativePath) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            deleteQuietly(relativePath);
+          }
+        });
   }
 }
