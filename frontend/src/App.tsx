@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { WorkspaceCompanion } from "./components/characters/WorkspaceCompanion";
 import { KhayamiyaCanvas } from "./components/layout/KhayamiyaCanvas";
 import { OuterLatticeFrame } from "./components/layout/OuterLatticeFrame";
 import { AppConfigProvider } from "./controllers/AppConfigContext";
@@ -217,6 +218,12 @@ function AppRoutes() {
             element={<RouteNotice path="*" locale={landing.locale} />}
           />
         </Routes>
+        <WorkspaceCompanion
+          locale={landing.locale}
+          username={account?.username}
+          userId={account?.userId}
+          signedIn={status === "signed-in"}
+        />
       </KhayamiyaCanvas>
     </OuterLatticeFrame>
   );

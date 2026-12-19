@@ -1,4 +1,5 @@
 import React from "react";
+import { CharacterStage } from "../../../../components/characters/CharacterStage";
 import {
   Doodle,
   PatternBand,
@@ -13,14 +14,6 @@ export interface HeroSectionProps {
   readonly data: LandingPageResponseDto["hero"];
   readonly onNavigate: (href: string) => void;
 }
-
-const CHARACTER_TONES = [
-  "saffron",
-  "teal",
-  "brick",
-  "cream",
-  "outline",
-] as const;
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   data,
@@ -64,13 +57,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             className={styles.hangingMark}
           />
           <div className={styles.characters}>
-            {CHARACTER_TONES.map((tone, index) => (
-              <i
-                className={styles[tone]}
-                key={tone}
-                style={{ height: `${46 + (index % 3) * 12}%` }}
-              />
-            ))}
+            <CharacterStage
+              introSrc="/characters/all-five-intro.webm"
+              loopSrc="/characters/all-five-loop.webm"
+              posterSrc="/characters/all-five-loop.webp"
+              alt="Rafiq, Malik, Rawi, Fajr, and Nagham"
+              className={styles.charactersVideo}
+            />
           </div>
           <div className={styles.ground} />
           <small>{data.archCaption}</small>

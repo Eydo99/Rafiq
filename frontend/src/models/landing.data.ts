@@ -34,7 +34,8 @@ const EN_LANDING_CONTENT: LandingPageResponseDto = {
       { id: "exam-panic", label: "Exam panic" },
       { id: "studying-alone", label: "Studying alone" },
     ],
-    archCaption: "3D animation: 5 characters (Blender, later)",
+    archCaption:
+      "Rawi · Fajr · Rafiq · Malik · Nagham — your academic companions",
   },
   threePillars: {
     eyebrow: "YOUR SPACE, YOUR CLASS, YOUR RAFIQ",
@@ -267,7 +268,7 @@ const AR_LANDING_CONTENT: LandingPageResponseDto = {
       { id: "exam-panic", label: "توتر الامتحانات" },
       { id: "studying-alone", label: "المذاكرة وحيداً" },
     ],
-    archCaption: "تحريك ثلاثي الأبعاد: 5 شخصيات (Blender، قريباً)",
+    archCaption: "راوي · فجر · رفيق · مالك · نغم — رفاق رحلتك الجامعية",
   },
   threePillars: {
     eyebrow: "مساحتك، دفعتك، رفيقك",

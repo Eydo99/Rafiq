@@ -52,13 +52,14 @@
 }
 
 .heroScene {
-  height: 370px;
+  height: 390px;
   position: relative;
   overflow: hidden;
-  padding: 16px 24px 22px;
+  padding: 14px 18px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   background: var(--navy);
   border: 2px dashed #f3e9d2;
   border-radius: 260px 260px 12px 12px;
@@ -80,50 +81,28 @@
 }
 
 .hangingMark {
-  width: 48px;
-  height: 56px;
+  width: 44px;
+  height: 50px;
   object-fit: contain;
   z-index: 2;
+  flex-shrink: 0;
 }
 
 .characters {
-  height: 225px;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: clamp(8px, 1.1vw, 16px);
+  position: relative;
+  z-index: 2;
 }
 
-.characters i {
-  display: block;
-  width: clamp(44px, 4.3vw, 62px);
-  border: 2px solid #101828;
-  border-radius: 40px 40px 8px 8px;
-}
-
-:global(.dark) .characters i {
-  border-color: var(--amber);
-}
-
-.saffron {
-  background: var(--saffron);
-}
-
-.teal {
-  background: #0b7a6e;
-}
-
-.brick {
-  background: var(--brick);
-}
-
-.cream {
-  background: #f3e9d2;
-}
-
-.outline {
-  border: 2px solid #101828;
+.charactersVideo {
+  width: 108%;
+  height: 106%;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.35));
 }
 
 .ground {

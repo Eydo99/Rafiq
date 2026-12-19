@@ -1,0 +1,41 @@
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.posterBackdrop,
+.staticImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.posterBackdrop {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  will-change: opacity;
+}
+
+.layer[data-visible="true"] {
+  opacity: 1;
+}
