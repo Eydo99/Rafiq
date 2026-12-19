@@ -2,18 +2,25 @@ package com.example.rafiq.planner.service;
 
 import com.example.rafiq.auth.service.account.AuthenticatedAccount;
 import com.example.rafiq.classes.persistence.ClassWorkspaceQueries;
+import com.example.rafiq.planner.api.PlannerDtos.AttendanceOverrideDto;
 import com.example.rafiq.planner.api.PlannerDtos.DeadlinesBoardDto;
 import com.example.rafiq.planner.api.PlannerDtos.Items;
 import com.example.rafiq.planner.api.PlannerDtos.NoteBundleDto;
 import com.example.rafiq.planner.api.PlannerDtos.PersonalEventDto;
+import com.example.rafiq.planner.api.PlannerDtos.PersonalEventExceptionDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerCalendarResponseDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerEventDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerNoteDto;
 import com.example.rafiq.planner.api.PlannerDtos.PlannerSettingsDto;
+import com.example.rafiq.planner.api.PlannerDtos.SaveAttendanceOverrideRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventExceptionRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SavePersonalEventRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerNoteRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SavePlannerSettingsRequest;
+import com.example.rafiq.planner.api.PlannerDtos.SaveTimetableRequest;
 import com.example.rafiq.planner.api.PlannerDtos.SessionSeriesDto;
 import com.example.rafiq.planner.api.PlannerDtos.TimetableDto;
+import com.example.rafiq.planner.api.PlannerDtos.UseSkippedTimeRequest;
 import com.example.rafiq.planner.persistence.ClassAutomationStore;
 import com.example.rafiq.planner.persistence.StudentPlannerStore;
 import com.example.rafiq.planner.service.PlannerEngine.NoteFlags;
@@ -26,6 +33,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +49,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StudentPlannerService {
   private static final int MAX_CALENDAR_DAYS = 800;
+  private static final Set<String> TIMETABLE_KINDS =
+      Set.of("study", "work", "personal", "custom");
+  private static final Set<String> FLEXIBILITIES = Set.of("fixed", "flexible");
+  private static final Set<String> PERSONAL_EX_ACTIONS = Set.of("cancel", "move");
+  private static final Set<String> OVERRIDE_SCOPES = Set.of("occurrence", "following", "series");
+  private static final Set<String> OVERRIDE_ACTIONS = Set.of("skip", "hide");
   private static final Set<String> NOTE_VISIBILITIES = Set.of("private", "class");
   private static final Set<String> NOTE_TARGETS =
       Set.of("series", "occurrence", "course_event", "assignment", "personal_event");
@@ -74,6 +88,7 @@ public class StudentPlannerService {
       AuthenticatedAccount actor,
       OffsetDateTime from,
       OffsetDateTime to,
+      String rawTimetables,
       String rawTypes,
       UUID courseId) {
     UUID student = actor.getUserId();
@@ -94,20 +109,46 @@ public class StudentPlannerService {
       timetables = store.ensureAndListTimetables(student);
     }
     PlannerSettingsDto settings = bootstrap.settings();
+    Set<UUID> filterTt = parseUuidSet(rawTimetables);
     Set<String> filterTypes = parseLowerSet(rawTypes);
 
-    TimetableDto collegeTt =
-        timetables.stream()
-            .filter(t -> t.system() && "college".equals(t.kind()))
-            .findFirst()
-            .orElse(null);
-    TimetableDto studyTt =
-        timetables.stream().filter(t -> "study".equals(t.kind())).findFirst().orElse(null);
+    Map<UUID, TimetableDto> effectiveTimetables = new LinkedHashMap<>();
+    TimetableDto collegeTt = null;
+    TimetableDto studyTt = null;
+    for (TimetableDto tt : timetables) {
+      boolean visible = filterTt == null ? tt.visible() : filterTt.contains(tt.id());
+      TimetableDto copy =
+          new TimetableDto(
+              tt.id(),
+              tt.name(),
+              tt.color(),
+              tt.icon(),
+              tt.kind(),
+              tt.system(),
+              visible,
+              tt.collisionPriority(),
+              tt.allowOverlap(),
+              tt.defaultReminderMin(),
+              tt.icsPath(),
+              tt.sortOrder());
+      effectiveTimetables.put(copy.id(), copy);
+      if (copy.system() && "college".equals(copy.kind())) collegeTt = copy;
+      if ("study".equals(copy.kind()) && studyTt == null) studyTt = copy;
+    }
 
     List<PlannerEventDto> combined = new ArrayList<>();
     List<SeriesBundle> bundles = classStore.loadStudentSeriesBundles(student, courseId);
+    List<AttendanceOverrideDto> overrides = store.listOverrides(student);
     combined.addAll(
-        PlannerEngine.expandClassSeries(bundles, List.of(), collegeTt, resolvedFrom, resolvedTo, false));
+        PlannerEngine.expandClassSeries(bundles, overrides, collegeTt, resolvedFrom, resolvedTo, false));
+
+    List<PersonalEventDto> personal = store.listPersonalEvents(student, null);
+    if (courseId != null) {
+      personal = personal.stream().filter(p -> courseId.equals(p.courseId())).toList();
+    }
+    combined.addAll(
+        PlannerEngine.expandPersonalEvents(personal, effectiveTimetables, resolvedFrom, resolvedTo));
+
     combined.addAll(
         store.loadDeadlineAndExamEvents(
             student, collegeTt, studyTt, resolvedFrom, resolvedTo, courseId, now));
@@ -212,6 +253,38 @@ public class StudentPlannerService {
             .orElse(null);
     TimetableDto studyTt =
         timetables.stream().filter(t -> "study".equals(t.kind())).findFirst().orElse(null);
+    if (collegeTt != null && !collegeTt.visible()) {
+      collegeTt =
+          new TimetableDto(
+              collegeTt.id(),
+              collegeTt.name(),
+              collegeTt.color(),
+              collegeTt.icon(),
+              collegeTt.kind(),
+              true,
+              true,
+              collegeTt.collisionPriority(),
+              collegeTt.allowOverlap(),
+              collegeTt.defaultReminderMin(),
+              collegeTt.icsPath(),
+              collegeTt.sortOrder());
+    }
+    if (studyTt != null && !studyTt.visible()) {
+      studyTt =
+          new TimetableDto(
+              studyTt.id(),
+              studyTt.name(),
+              studyTt.color(),
+              studyTt.icon(),
+              studyTt.kind(),
+              false,
+              true,
+              studyTt.collisionPriority(),
+              studyTt.allowOverlap(),
+              studyTt.defaultReminderMin(),
+              studyTt.icsPath(),
+              studyTt.sortOrder());
+    }
 
     List<PlannerEventDto> all =
         store.loadDeadlineAndExamEvents(
@@ -249,6 +322,428 @@ public class StudentPlannerService {
       }
     }
     return new DeadlinesBoardDto(overdue, today, thisWeek, later);
+  }
+
+  // --- Timetables CRUD ---
+
+  @Transactional
+  public Items<TimetableDto> listTimetables(AuthenticatedAccount actor) {
+    return new Items<>(store.ensureAndListTimetables(actor.getUserId()));
+  }
+
+  @Transactional
+  public TimetableDto createTimetable(AuthenticatedAccount actor, SaveTimetableRequest request) {
+    if (request == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Timetable payload is required");
+    }
+    String name =
+        normalizeRequired(request.name(), 100, "Enter a timetable name up to 100 characters");
+    String color =
+        request.color() == null || request.color().isBlank()
+            ? "#2563eb"
+            : normalizeRequired(request.color(), 24, "Invalid color");
+    String icon =
+        request.icon() == null || request.icon().isBlank()
+            ? "calendar"
+            : normalizeRequired(request.icon(), 40, "Invalid icon");
+    String kind =
+        request.kind() == null
+            ? "custom"
+            : normalizeOption(request.kind(), TIMETABLE_KINDS, "Invalid timetable kind");
+    boolean visible = request.visible() == null || request.visible();
+    short priority = validatePriority(request.collisionPriority(), (short) 50);
+    boolean allowOverlap = Boolean.TRUE.equals(request.allowOverlap());
+    Integer reminder = validateReminder(request.defaultReminderMin());
+    short sortOrder = request.sortOrder() == null ? (short) 10 : request.sortOrder();
+
+    store.ensureAndListTimetables(actor.getUserId());
+    return store.createTimetable(
+        actor.getUserId(),
+        name,
+        color,
+        icon,
+        kind,
+        visible,
+        priority,
+        allowOverlap,
+        reminder,
+        sortOrder);
+  }
+
+  @Transactional
+  public TimetableDto updateTimetable(
+      AuthenticatedAccount actor, UUID timetableId, SaveTimetableRequest request) {
+    if (request == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Timetable payload is required");
+    }
+    TimetableDto existing =
+        store
+            .findTimetable(actor.getUserId(), timetableId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Timetable not found"));
+    String name =
+        request.name() == null || existing.system()
+            ? existing.name()
+            : normalizeRequired(request.name(), 100, "Enter a timetable name up to 100 characters");
+    String color =
+        request.color() == null
+            ? existing.color()
+            : normalizeRequired(request.color(), 24, "Invalid color");
+    String icon =
+        request.icon() == null
+            ? existing.icon()
+            : normalizeRequired(request.icon(), 40, "Invalid icon");
+    boolean visible = request.visible() == null ? existing.visible() : request.visible();
+    short priority =
+        request.collisionPriority() == null
+            ? existing.collisionPriority()
+            : validatePriority(request.collisionPriority(), existing.collisionPriority());
+    boolean allowOverlap =
+        request.allowOverlap() == null ? existing.allowOverlap() : request.allowOverlap();
+    Integer reminder =
+        request.defaultReminderMin() == null
+            ? existing.defaultReminderMin()
+            : validateReminder(request.defaultReminderMin());
+    short sortOrder = request.sortOrder() == null ? existing.sortOrder() : request.sortOrder();
+
+    return store
+        .updateTimetable(
+            actor.getUserId(),
+            timetableId,
+            name,
+            color,
+            icon,
+            visible,
+            priority,
+            allowOverlap,
+            reminder,
+            sortOrder)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Timetable not found"));
+  }
+
+  @Transactional
+  public void deleteTimetable(AuthenticatedAccount actor, UUID timetableId) {
+    TimetableDto existing =
+        store
+            .findTimetable(actor.getUserId(), timetableId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Timetable not found"));
+    if (existing.system()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "The system College timetable cannot be deleted");
+    }
+    store.deleteTimetable(actor.getUserId(), timetableId);
+  }
+
+  // --- Personal Events & Recurrence Exceptions ---
+
+  @Transactional(readOnly = true)
+  public Items<PersonalEventDto> listPersonalEvents(
+      AuthenticatedAccount actor, UUID optionalTimetableId) {
+    return new Items<>(store.listPersonalEvents(actor.getUserId(), optionalTimetableId));
+  }
+
+  @Transactional
+  public PersonalEventDto createPersonalEvent(
+      AuthenticatedAccount actor, SavePersonalEventRequest request) {
+    UUID userId = actor.getUserId();
+    if (request == null || request.startsAt() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Event title and startsAt are required");
+    }
+    List<TimetableDto> timetables = store.ensureAndListTimetables(userId);
+    TimetableDto tt = resolvePersonalTimetable(userId, timetables, request.timetableId());
+    String title =
+        normalizeRequired(request.title(), 200, "Enter an event title up to 200 characters");
+    String notes =
+        normalizeOptional(request.notes(), 4000, "Notes must be 4000 characters or fewer");
+    String location =
+        normalizeOptional(request.location(), 200, "Location must be 200 characters or fewer");
+    OffsetDateTime startsAt = request.startsAt();
+    OffsetDateTime endsAt =
+        request.endsAt() != null ? request.endsAt() : startsAt.plusMinutes(60);
+    if (endsAt.isBefore(startsAt)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
+    }
+    String timezone =
+        request.timezone() == null || request.timezone().isBlank()
+            ? "Africa/Cairo"
+            : PlannerEngine.safeZone(request.timezone()).getId();
+    boolean allDay = Boolean.TRUE.equals(request.allDay());
+    String rrule = normalizeOptional(request.rrule(), 400, "RRULE too long");
+    String flexibility =
+        request.flexibility() == null
+            ? ("study".equals(tt.kind()) ? "flexible" : "fixed")
+            : normalizeOption(
+                request.flexibility(), FLEXIBILITIES, "Flexibility must be fixed or flexible");
+    requireEnrolledIfPresent(userId, request.courseId());
+    String color = normalizeOptional(request.color(), 24, "Color too long");
+    Integer reminder = validateReminder(request.reminderMin());
+
+    return store.createPersonalEvent(
+        userId,
+        tt.id(),
+        title,
+        notes,
+        location,
+        startsAt,
+        endsAt,
+        timezone,
+        allDay,
+        rrule,
+        request.rruleUntil(),
+        flexibility,
+        request.courseId(),
+        request.taskId(),
+        color,
+        reminder);
+  }
+
+  @Transactional
+  public PersonalEventDto updatePersonalEvent(
+      AuthenticatedAccount actor, UUID eventId, SavePersonalEventRequest request) {
+    UUID userId = actor.getUserId();
+    if (request == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event payload is required");
+    }
+    PersonalEventDto existing =
+        store
+            .findPersonalEvent(userId, eventId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Personal event not found"));
+    List<TimetableDto> timetables = store.ensureAndListTimetables(userId);
+    TimetableDto tt =
+        request.timetableId() == null
+            ? store.findTimetable(userId, existing.timetableId()).orElseThrow()
+            : resolvePersonalTimetable(userId, timetables, request.timetableId());
+    String title =
+        request.title() == null
+            ? existing.title()
+            : normalizeRequired(request.title(), 200, "Enter an event title up to 200 characters");
+    String notes =
+        request.notes() == null
+            ? existing.notes()
+            : normalizeOptional(request.notes(), 4000, "Notes too long");
+    String location =
+        request.location() == null
+            ? existing.location()
+            : normalizeOptional(request.location(), 200, "Location too long");
+    OffsetDateTime startsAt = request.startsAt() == null ? existing.startsAt() : request.startsAt();
+    OffsetDateTime endsAt = request.endsAt() == null ? existing.endsAt() : request.endsAt();
+    if (endsAt.isBefore(startsAt)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "endsAt must be on or after startsAt");
+    }
+    String timezone =
+        request.timezone() == null || request.timezone().isBlank()
+            ? existing.timezone()
+            : PlannerEngine.safeZone(request.timezone()).getId();
+    boolean allDay = request.allDay() == null ? existing.allDay() : request.allDay();
+    String rrule =
+        request.rrule() == null
+            ? existing.rrule()
+            : normalizeOptional(request.rrule(), 400, "RRULE too long");
+    LocalDate rruleUntil =
+        request.rruleUntil() == null ? existing.rruleUntil() : request.rruleUntil();
+    String flexibility =
+        request.flexibility() == null
+            ? existing.flexibility()
+            : normalizeOption(request.flexibility(), FLEXIBILITIES, "Invalid flexibility");
+    UUID courseId = request.courseId() == null ? existing.courseId() : request.courseId();
+    requireEnrolledIfPresent(userId, courseId);
+    UUID taskId = request.taskId() == null ? existing.taskId() : request.taskId();
+    String color =
+        request.color() == null
+            ? existing.color()
+            : normalizeOptional(request.color(), 24, "Color too long");
+    Integer reminder =
+        request.reminderMin() == null
+            ? existing.reminderMin()
+            : validateReminder(request.reminderMin());
+
+    return store
+        .updatePersonalEvent(
+            userId,
+            eventId,
+            tt.id(),
+            title,
+            notes,
+            location,
+            startsAt,
+            endsAt,
+            timezone,
+            allDay,
+            rrule,
+            rruleUntil,
+            flexibility,
+            courseId,
+            taskId,
+            color,
+            reminder)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Personal event not found"));
+  }
+
+  @Transactional
+  public void deletePersonalEvent(AuthenticatedAccount actor, UUID eventId) {
+    if (!store.deletePersonalEvent(actor.getUserId(), eventId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Personal event not found");
+    }
+  }
+
+  @Transactional
+  public PersonalEventExceptionDto upsertPersonalEventException(
+      AuthenticatedAccount actor,
+      UUID eventId,
+      SavePersonalEventExceptionRequest request) {
+    store
+        .findPersonalEvent(actor.getUserId(), eventId)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Personal event not found"));
+    if (request == null || request.originalDate() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "originalDate is required");
+    }
+    String action =
+        normalizeOption(request.action(), PERSONAL_EX_ACTIONS, "Action must be cancel or move");
+    return store.upsertPersonalEventException(
+        eventId, request.originalDate(), action, request.newStartsAt(), request.newEndsAt());
+  }
+
+  // --- Strictly Private Skip / Hide Overrides & "Use This Time" ---
+
+  public record ParsedSessionOccurrence(UUID seriesId, LocalDate originalDate) {}
+
+  public static ParsedSessionOccurrence parseSessionOccurrenceKey(String key) {
+    if (key == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Occurrence key is required");
+    }
+    String[] parts = key.strip().split(":");
+    if (parts.length != 3 || !("session".equals(parts[0]) || "lecture".equals(parts[0]))) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Occurrence key must have format session:{seriesId}:{yyyy-MM-dd}");
+    }
+    try {
+      return new ParsedSessionOccurrence(UUID.fromString(parts[1]), LocalDate.parse(parts[2]));
+    } catch (RuntimeException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid occurrence key");
+    }
+  }
+
+  @Transactional
+  public AttendanceOverrideDto setOccurrenceOverride(
+      AuthenticatedAccount actor,
+      String occurrenceKey,
+      SaveAttendanceOverrideRequest request) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    SessionSeriesDto series =
+        classStore
+            .findSeries(null, parsed.seriesId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session series not found"));
+    if (!classQueries.isEnrolled(actor.getUserId(), series.courseId())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You can only override sessions of your enrolled courses");
+    }
+    String scope =
+        request == null || request.scope() == null
+            ? "occurrence"
+            : normalizeOption(request.scope(), OVERRIDE_SCOPES, "Invalid override scope");
+    String action =
+        request == null || request.action() == null
+            ? "skip"
+            : normalizeOption(request.action(), OVERRIDE_ACTIONS, "Action must be skip or hide");
+    String reason =
+        request == null ? null : normalizeOptional(request.reason(), 200, "Reason too long");
+    UUID replacementId = request != null ? request.replacementEventId() : null;
+    if (replacementId != null
+        && store.findPersonalEvent(actor.getUserId(), replacementId).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid replacementEventId");
+    }
+    return store.saveOverride(
+        actor.getUserId(),
+        parsed.seriesId(),
+        scope,
+        "series".equals(scope) ? null : parsed.originalDate(),
+        action,
+        replacementId,
+        reason);
+  }
+
+  @Transactional
+  public void clearOccurrenceOverride(AuthenticatedAccount actor, String occurrenceKey) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    store.clearOverrideForOccurrence(actor.getUserId(), parsed.seriesId(), parsed.originalDate());
+  }
+
+  @Transactional
+  public PersonalEventDto useSkippedTime(
+      AuthenticatedAccount actor, String occurrenceKey, UseSkippedTimeRequest request) {
+    ParsedSessionOccurrence parsed = parseSessionOccurrenceKey(occurrenceKey);
+    SessionSeriesDto series =
+        classStore
+            .findSeries(null, parsed.seriesId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session series not found"));
+    if (!classQueries.isEnrolled(actor.getUserId(), series.courseId())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not enrolled in this course");
+    }
+    ZoneId zone = PlannerEngine.safeZone(series.timezone());
+    OffsetDateTime startsAt =
+        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.startTime()), zone)
+            .toOffsetDateTime();
+    OffsetDateTime endsAt =
+        ZonedDateTime.of(parsed.originalDate(), LocalTime.parse(series.endTime()), zone)
+            .toOffsetDateTime();
+
+    List<TimetableDto> timetables = store.ensureAndListTimetables(actor.getUserId());
+    TimetableDto tt =
+        resolvePersonalTimetable(
+            actor.getUserId(), timetables, request != null ? request.timetableId() : null);
+    String title =
+        request != null && request.title() != null && !request.title().isBlank()
+            ? normalizeRequired(request.title(), 200, "Title too long")
+            : ("Study block (" + series.courseName() + ")");
+    String flexibility =
+        request != null && request.flexibility() != null
+            ? normalizeOption(request.flexibility(), FLEXIBILITIES, "Invalid flexibility")
+            : ("study".equals(tt.kind()) ? "flexible" : "fixed");
+    String location =
+        request != null ? normalizeOptional(request.location(), 200, "Location too long") : null;
+    String notes =
+        request != null ? normalizeOptional(request.notes(), 4000, "Notes too long") : null;
+
+    PersonalEventDto created =
+        store.createPersonalEvent(
+            actor.getUserId(),
+            tt.id(),
+            title,
+            notes,
+            location,
+            startsAt,
+            endsAt,
+            zone.getId(),
+            false,
+            null,
+            null,
+            flexibility,
+            series.courseId(),
+            null,
+            null,
+            tt.defaultReminderMin());
+
+    store.saveOverride(
+        actor.getUserId(),
+        parsed.seriesId(),
+        "occurrence",
+        parsed.originalDate(),
+        "skip",
+        created.id(),
+        "Used freed slot for " + title);
+    return created;
   }
 
   // --- Rich-Text & Checklist Planner Notes ---
@@ -451,20 +946,45 @@ public class StudentPlannerService {
     }
     short buffer =
         request.travelBufferMin() == null ? cur.travelBufferMin() : request.travelBufferMin();
+    if (buffer < 0 || buffer > 120) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "travelBufferMin must be 0..120");
+    }
     String view =
         request.defaultView() == null
             ? cur.defaultView()
             : normalizeOption(request.defaultView(), PLANNER_VIEWS, "Invalid defaultView");
+    String profile =
+        request.activeProfile() == null
+            ? cur.activeProfile()
+            : normalizeRequired(request.activeProfile(), 40, "Invalid activeProfile");
+    String profilesJson =
+        request.profilesJson() == null ? cur.profilesJson() : request.profilesJson();
+
     return store.saveSettings(
         actor.getUserId(),
-        new PlannerSettingsDto(
-            weekStart,
-            dayStart,
-            dayEnd,
-            buffer,
-            view,
-            cur.activeProfile(),
-            cur.profilesJson()));
+        new PlannerSettingsDto(weekStart, dayStart, dayEnd, buffer, view, profile, profilesJson));
+  }
+
+  private TimetableDto resolvePersonalTimetable(
+      UUID userId, List<TimetableDto> timetables, UUID requestedId) {
+    if (requestedId != null) {
+      TimetableDto found =
+          store
+              .findTimetable(userId, requestedId)
+              .orElseThrow(
+                  () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Timetable not found"));
+      if (found.system()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "The College timetable is managed by class leaders; choose Study, Work, Personal, or a custom timetable");
+      }
+      return found;
+    }
+    return timetables.stream()
+        .filter(t -> !t.system())
+        .findFirst()
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No personal timetable found"));
   }
 
   private UUID resolveTargetCourseId(
@@ -488,6 +1008,14 @@ public class StudentPlannerService {
     return fallbackCourseId;
   }
 
+  private void requireEnrolledIfPresent(UUID student, UUID courseId) {
+    if (courseId == null) return;
+    if (!classQueries.isEnrolled(student, courseId)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Choose one of your enrolled courses");
+    }
+  }
+
   public static String sanitizeRichHtml(String raw) {
     if (raw == null || raw.isBlank()) return "";
     String cleaned = SCRIPT_TAG.matcher(raw).replaceAll("");
@@ -500,6 +1028,38 @@ public class StudentPlannerService {
   private static String stripTags(String html) {
     if (html == null || html.isBlank()) return "";
     return HTML_TAGS.matcher(html).replaceAll(" ").replaceAll("\\s+", " ").strip();
+  }
+
+  private static short validatePriority(Short value, short fallback) {
+    if (value == null) return fallback;
+    if (value < 1 || value > 100) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "collisionPriority must be between 1 and 100");
+    }
+    return value;
+  }
+
+  private static Integer validateReminder(Integer value) {
+    if (value == null) return null;
+    if (value < 0 || value > 10080) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Reminder minutes must be between 0 and 10080");
+    }
+    return value;
+  }
+
+  private static Set<UUID> parseUuidSet(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    Set<UUID> out = new LinkedHashSet<>();
+    for (String part : raw.split(",")) {
+      if (part.isBlank()) continue;
+      try {
+        out.add(UUID.fromString(part.strip()));
+      } catch (IllegalArgumentException ex) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid timetable UUID");
+      }
+    }
+    return out;
   }
 
   private static Set<String> parseLowerSet(String raw) {
