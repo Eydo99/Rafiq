@@ -68,6 +68,7 @@ public class SecurityConfig {
                         "/index.html",
                         "/static/**",
                         "/brand/**",
+                        "/characters/**",
                         "/favicon.ico",
                         "/logo192.png",
                         "/logo512.png",
