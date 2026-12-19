@@ -1,5 +1,5 @@
 .page {
-  max-width: 1440px;
+  max-width: 1480px;
   margin: 0 auto;
   padding: 1.5rem 1.25rem 3.5rem;
   color: var(--ink-primary, #10252b);
@@ -11,7 +11,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.1rem;
+  margin-bottom: 1rem;
 }
 
 .eyebrow {
@@ -25,7 +25,7 @@
 
 .topBar h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 2.5vw, 2.05rem);
+  font-size: clamp(1.5rem, 2.5vw, 2.08rem);
   line-height: 1.2;
 }
 
@@ -40,6 +40,84 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
+}
+
+/* Horizontally Scrollable Schedule Group Deck */
+.scheduleDeck {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding: 0.35rem 0.15rem 0.65rem;
+  margin-bottom: 0.65rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scheduleGroupPill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.52rem 0.95rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(16, 37, 43, 0.15);
+  background: var(--surface-card, rgba(255, 251, 240, 0.92));
+  color: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.scheduleGroupPill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(16, 37, 43, 0.08);
+}
+
+.scheduleGroupPill[data-active="true"] {
+  background: var(--group-accent, #0f766e);
+  border-color: var(--group-accent, #0f766e);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.22);
+}
+
+.groupDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--group-accent, #0f766e);
+  flex-shrink: 0;
+}
+
+.scheduleGroupPill[data-active="true"] .groupDot {
+  background: #ffffff;
+}
+
+.groupCount {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(16, 37, 43, 0.09);
+}
+
+.scheduleGroupPill[data-active="true"] .groupCount {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.groupClashTag {
+  font-size: 0.7rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 800;
 }
 
 .statusBar {
@@ -60,7 +138,10 @@
 :global([data-theme="dark"]) .mainStage,
 :global([data-theme="dark"]) .inspector,
 :global([data-theme="dark"]) .leaderCard,
-:global([data-theme="dark"]) .modalCard {
+:global([data-theme="dark"]) .modalCard,
+:global([data-theme="dark"]) .scheduleGroupPill:not([data-active="true"]),
+:global([data-theme="dark"]) .dayPreviewPanel,
+:global([data-theme="dark"]) .dayStreamCard {
   background: rgba(18, 29, 36, 0.94);
   border-color: rgba(255, 255, 255, 0.14);
   color: #f1f5f9;
@@ -85,6 +166,11 @@
   font-weight: 700;
   font-size: 0.82rem;
   cursor: pointer;
+  transition: transform 160ms ease;
+}
+
+.clashPill:hover {
+  transform: scale(1.02);
 }
 
 :global([data-theme="dark"]) .clashPill {
@@ -136,11 +222,12 @@
   margin-bottom: 1rem;
   border-radius: 14px;
   border: 1.5px solid rgba(220, 38, 38, 0.35);
-  background: rgba(254, 242, 242, 0.92);
+  background: rgba(254, 242, 242, 0.95);
+  animation: expandIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :global([data-theme="dark"]) .clashDrawer {
-  background: rgba(69, 10, 10, 0.45);
+  background: rgba(69, 10, 10, 0.52);
 }
 
 .clashRow {
@@ -163,24 +250,27 @@
   gap: 0.4rem;
 }
 
-/* 3-Column Google Calendar Workspace */
+/* 3-Column Responsive Workspace */
 .shell {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 340px;
+  grid-template-columns: 256px minmax(0, 1fr) 356px;
   gap: 1rem;
   align-items: start;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1220px) {
   .shell {
-    grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
   }
   .inspector {
     grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px) {
+  .page {
+    padding: 1rem 0.75rem 2.75rem;
+  }
   .shell {
     grid-template-columns: 1fr;
   }
@@ -189,10 +279,26 @@
 .sidebar,
 .mainStage,
 .inspector {
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1.5px solid rgba(16, 37, 43, 0.15);
-  background: var(--surface-card, rgba(255, 251, 240, 0.94));
+  background: var(--surface-card, rgba(255, 251, 240, 0.95));
   padding: 1rem;
+  box-shadow: 0 8px 24px rgba(16, 37, 43, 0.04);
+}
+
+.inspector {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 1220px) {
+  .inspector {
+    position: static;
+    max-height: none;
+  }
 }
 
 .sideBlock {
@@ -240,6 +346,13 @@
   font-size: 0.76rem;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.miniDayBtn:hover {
+  background: rgba(15, 118, 110, 0.12);
 }
 
 .miniDayBtn[data-outside="true"] {
@@ -283,9 +396,9 @@
 }
 
 .swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
   display: inline-block;
 }
 
@@ -312,11 +425,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.85rem;
 }
 
 .navBtns {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }
@@ -324,6 +438,39 @@
 .periodTitle {
   font-size: 1.05rem;
   font-weight: 800;
+}
+
+.stageControlsRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.densityPills {
+  display: inline-flex;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 37, 43, 0.14);
+  overflow: hidden;
+}
+
+.densityBtn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.32rem 0.52rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.densityBtn[data-active="true"] {
+  background: rgba(15, 118, 110, 0.16);
+  color: #0f766e;
+}
+
+:global([data-theme="dark"]) .densityBtn[data-active="true"] {
+  color: #5eead4;
 }
 
 .viewTabs {
@@ -342,6 +489,9 @@
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .viewTabBtn[aria-pressed="true"] {
@@ -349,22 +499,201 @@
   color: #ffffff;
 }
 
-/* Week / Day Hour Time Grid */
-.timeGridWrap {
-  border: 1px solid rgba(16, 37, 43, 0.14);
-  border-radius: 12px;
+/* Smooth Animated Day Expansion & Day Preview Card */
+@keyframes expandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dayPreviewPanel {
+  margin-bottom: 0.9rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  border: 1.5px solid rgba(15, 118, 110, 0.32);
+  background: linear-gradient(
+    135deg,
+    rgba(15, 118, 110, 0.08),
+    rgba(255, 251, 240, 0.96)
+  );
+  box-shadow: 0 10px 26px rgba(15, 118, 110, 0.1);
+  animation: expandIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dayPreviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+
+.dayPreviewTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.dayPreviewTitleWrap h4 {
+  margin: 0;
+  font-size: 1.04rem;
+}
+
+.dayPreviewRail {
+  display: flex;
+  gap: 0.65rem;
   overflow-x: auto;
+  padding-bottom: 0.35rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+
+.dayPreviewCard {
+  flex: 0 0 225px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 37, 43, 0.12);
+  border-inline-start: 4px solid var(--card-color, #0f766e);
+  background: rgba(255, 255, 255, 0.82);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+:global([data-theme="dark"]) .dayPreviewCard {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dayPreviewCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(16, 37, 43, 0.11);
+}
+
+/* Horizontal Scrollable Schedule Stream Strip */
+.dayStreamRail {
+  display: flex;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding: 0.15rem 0.1rem 0.65rem;
+  margin-bottom: 0.7rem;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dayStreamCard {
+  flex: 1 0 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 13px;
+  border: 1.5px solid rgba(16, 37, 43, 0.13);
+  background: rgba(255, 255, 255, 0.62);
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+  transition:
+    flex 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.dayStreamCard:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 118, 110, 0.45);
+}
+
+.dayStreamCard[data-expanded="true"] {
+  flex: 1.85 0 210px;
+  border-color: #0f766e;
+  background: rgba(15, 118, 110, 0.11);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.14);
+}
+
+.dayStreamTop {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.dayStreamDots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0.15rem;
+}
+
+.dayStreamDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Scrollable & Animated Week / Day Hour Time Grid */
+.timeGridWrap {
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+  border-radius: 14px;
+  max-height: 70vh;
+  overflow: auto;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+:global([data-theme="dark"]) .timeGridWrap {
+  background: rgba(15, 23, 42, 0.45);
 }
 
 .timeGridHeader {
-  display: grid;
-  grid-template-columns: 56px repeat(var(--cols, 7), minmax(112px, 1fr));
-  border-bottom: 1px solid rgba(16, 37, 43, 0.14);
-  background: rgba(15, 118, 110, 0.05);
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  border-bottom: 1.5px solid rgba(16, 37, 43, 0.14);
+  background: rgba(247, 244, 233, 0.94);
+  backdrop-filter: blur(10px);
+}
+
+:global([data-theme="dark"]) .timeGridHeader {
+  background: rgba(18, 29, 36, 0.94);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.cornerAxisCell {
+  flex: 0 0 58px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 13;
+  background: inherit;
 }
 
 .dayColHeader {
-  padding: 0.5rem 0.35rem;
+  flex: 1 1 124px;
+  min-width: 124px;
+  padding: 0.55rem 0.4rem;
   text-align: center;
   border-inline-start: 1px solid rgba(16, 37, 43, 0.1);
   background: transparent;
@@ -373,56 +702,115 @@
   border-inline-end: 0;
   color: inherit;
   cursor: pointer;
+  transition:
+    flex 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+}
+
+.dayColHeader:hover {
+  background: rgba(15, 118, 110, 0.08);
 }
 
 .dayColHeader[data-today="true"] {
-  background: rgba(15, 118, 110, 0.14);
+  background: rgba(15, 118, 110, 0.13);
   font-weight: 800;
+}
+
+.dayColHeader[data-expanded="true"] {
+  flex: 2.35 1 250px;
+  min-width: 250px;
+  background: rgba(15, 118, 110, 0.18);
+  box-shadow: inset 0 -3px 0 #0f766e;
 }
 
 .dayColHeader span {
   display: block;
-  font-size: 0.75rem;
-  opacity: 0.75;
+  font-size: 0.74rem;
+  opacity: 0.78;
 }
 
 .dayColHeader strong {
-  font-size: 1rem;
+  font-size: 1.02rem;
+}
+
+.dayHeaderMeta {
+  display: inline-block;
+  margin-top: 0.15rem;
+  padding: 0.06rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+}
+
+:global([data-theme="dark"]) .dayHeaderMeta {
+  color: #5eead4;
 }
 
 .timeGridBody {
-  display: grid;
-  grid-template-columns: 56px repeat(var(--cols, 7), minmax(112px, 1fr));
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
   position: relative;
 }
 
 .hourAxis {
+  flex: 0 0 58px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 9;
   display: flex;
   flex-direction: column;
+  background: rgba(252, 249, 240, 0.95);
+  backdrop-filter: blur(6px);
+}
+
+:global([data-theme="dark"]) .hourAxis {
+  background: rgba(18, 29, 36, 0.95);
 }
 
 .hourLabel {
-  height: 54px;
-  padding: 0.2rem 0.35rem;
+  height: var(--hour-h, 58px);
+  box-sizing: border-box;
+  padding: 0.22rem 0.4rem;
   font-size: 0.72rem;
-  opacity: 0.68;
+  font-weight: 600;
+  opacity: 0.7;
   text-align: end;
   border-bottom: 1px dashed rgba(16, 37, 43, 0.08);
+  transition: height 220ms ease;
 }
 
 .dayTrack {
+  flex: 1 1 124px;
+  min-width: 124px;
   position: relative;
   border-inline-start: 1px solid rgba(16, 37, 43, 0.1);
+  transition:
+    flex 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms ease;
+}
+
+.dayTrack[data-expanded="true"] {
+  flex: 2.35 1 250px;
+  min-width: 250px;
+  background: rgba(15, 118, 110, 0.045);
 }
 
 .hourSlotCell {
-  height: 54px;
+  height: var(--hour-h, 58px);
+  box-sizing: border-box;
   border-bottom: 1px dashed rgba(16, 37, 43, 0.09);
   cursor: crosshair;
+  transition:
+    background-color 140ms ease,
+    height 220ms ease;
 }
 
 .hourSlotCell:hover {
-  background: rgba(15, 118, 110, 0.06);
+  background: rgba(15, 118, 110, 0.08);
 }
 
 .nowLine {
@@ -461,10 +849,10 @@
 .ghostSuggestionBlock {
   position: absolute;
   inset-inline: 4px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1.5px dashed #2563eb;
-  background: rgba(37, 99, 235, 0.11);
-  padding: 0.25rem 0.4rem;
+  background: rgba(37, 99, 235, 0.12);
+  padding: 0.28rem 0.45rem;
   font-size: 0.73rem;
   z-index: 3;
   display: flex;
@@ -480,17 +868,29 @@
 
 .gridEventBlock {
   position: absolute;
-  border-radius: 8px;
-  padding: 0.25rem 0.4rem;
-  font-size: 0.75rem;
-  line-height: 1.25;
+  border-radius: 10px;
+  padding: 0.3rem 0.46rem;
+  font-size: 0.76rem;
+  line-height: 1.28;
   text-align: start;
   color: #ffffff;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-inline-start: 4px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
   overflow: hidden;
   cursor: pointer;
   z-index: 4;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    inset-inline-start 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gridEventBlock:hover {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+  z-index: 7;
 }
 
 .gridEventBlock[data-skipped="true"] {
@@ -512,12 +912,14 @@
 }
 
 .gridEventBlock[data-clash="hard"] {
-  border: 2px solid #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.28);
+  border: 2px solid #fecaca;
+  outline: 2px solid #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
 }
 
 .gridEventBlock[data-clash="soft"] {
-  border: 2px solid #f59e0b;
+  border: 2px solid #fde68a;
+  outline: 2px solid #f59e0b;
 }
 
 .eventBlockTitle {
@@ -528,10 +930,15 @@
   text-overflow: ellipsis;
 }
 
+.dayTrack[data-expanded="true"] .eventBlockTitle,
+.dayTrack[data-expanded="true"] .eventBlockMeta {
+  white-space: normal;
+}
+
 .eventBlockMeta {
   display: block;
-  font-size: 0.68rem;
-  opacity: 0.9;
+  font-size: 0.69rem;
+  opacity: 0.92;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -541,17 +948,39 @@
 .monthGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.35rem;
+  gap: 0.4rem;
+}
+
+@media (max-width: 680px) {
+  .monthGrid {
+    min-width: 560px;
+  }
 }
 
 .monthCell {
-  min-height: 98px;
-  padding: 0.4rem;
-  border-radius: 10px;
-  border: 1px solid rgba(16, 37, 43, 0.12);
+  min-height: 104px;
+  padding: 0.45rem;
+  border-radius: 12px;
+  border: 1.5px solid rgba(16, 37, 43, 0.12);
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.26rem;
+  cursor: pointer;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.monthCell:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 118, 110, 0.45);
+}
+
+.monthCell[data-expanded="true"] {
+  border-color: #0f766e;
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.16);
+  background: rgba(15, 118, 110, 0.08);
 }
 
 .monthCell[data-heat="busy"] {
@@ -565,7 +994,7 @@
 .monthChip {
   border: 0;
   border-radius: 6px;
-  padding: 0.18rem 0.35rem;
+  padding: 0.2rem 0.38rem;
   font-size: 0.72rem;
   color: #fff;
   text-align: start;
@@ -580,12 +1009,20 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
 }
 
 .agendaDayCard {
-  padding: 0.75rem;
-  border-radius: 12px;
+  padding: 0.85rem;
+  border-radius: 14px;
   border: 1px solid rgba(16, 37, 43, 0.12);
+  transition: border-color 180ms ease;
+}
+
+.agendaDayCard:hover {
+  border-color: rgba(15, 118, 110, 0.4);
 }
 
 .deadlinesBoard {
@@ -600,23 +1037,39 @@
   }
 }
 
+@media (max-width: 540px) {
+  .deadlinesBoard {
+    grid-template-columns: 1fr;
+  }
+}
+
 .deadlineCol {
   padding: 0.75rem;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid rgba(16, 37, 43, 0.14);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  max-height: 68vh;
+  overflow-y: auto;
 }
 
 .deadlineCard {
   border: 1px solid rgba(16, 37, 43, 0.14);
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.65);
   border-radius: 10px;
-  padding: 0.55rem;
+  padding: 0.6rem;
   text-align: start;
   color: inherit;
   cursor: pointer;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.deadlineCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(16, 37, 43, 0.08);
 }
 
 :global([data-theme="dark"]) .deadlineCard {
@@ -640,7 +1093,7 @@
   background: rgba(220, 38, 38, 0.07);
 }
 
-/* Inspector & Rich Notes */
+/* Inspector, Customizable Card Studio & Rich Notes */
 .inspectorHead {
   display: flex;
   align-items: center;
@@ -676,12 +1129,79 @@
 
 .skipBox,
 .quickCreateBox {
-  margin-top: 0.75rem;
-  padding: 0.7rem;
-  border-radius: 12px;
-  border: 1px solid rgba(16, 37, 43, 0.14);
+  margin-top: 0.5rem;
+  padding: 0.85rem;
+  border-radius: 14px;
+  border: 1.5px solid rgba(16, 37, 43, 0.14);
+  background: rgba(255, 255, 255, 0.55);
   display: flex;
   flex-direction: column;
+  gap: 0.55rem;
+  animation: expandIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global([data-theme="dark"]) .skipBox,
+:global([data-theme="dark"]) .quickCreateBox {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.presetChipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.presetChip {
+  border: 1px solid rgba(16, 37, 43, 0.18);
+  background: rgba(15, 118, 110, 0.06);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.22rem 0.58rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.presetChip:hover,
+.presetChip[data-active="true"] {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.paletteRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.paletteSwatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.paletteSwatch:hover {
+  transform: scale(1.14);
+}
+
+.paletteSwatch[data-active="true"] {
+  outline: 2.5px solid #0f766e;
+  transform: scale(1.15);
+}
+
+.twoColFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
@@ -858,20 +1378,22 @@
 }
 
 /* Inputs & Buttons */
-.page input:not([type="checkbox"]):not([type="radio"]),
+.page input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
 .page select,
 .page textarea {
-  padding: 0.42rem 0.6rem;
-  border-radius: 8px;
+  padding: 0.44rem 0.62rem;
+  border-radius: 9px;
   border: 1px solid rgba(16, 37, 43, 0.22);
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
   color: inherit;
   font-size: 0.84rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 :global([data-theme="dark"])
   .page
-  input:not([type="checkbox"]):not([type="radio"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
 :global([data-theme="dark"]) .page select,
 :global([data-theme="dark"]) .page textarea {
   background: rgba(15, 23, 42, 0.85);
@@ -889,7 +1411,7 @@
 .secondaryBtn,
 .dangerBtn,
 .tinyBtn {
-  border-radius: 8px;
+  border-radius: 9px;
   font-weight: 600;
   cursor: pointer;
   font-size: 0.82rem;
@@ -898,6 +1420,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease;
+}
+
+.primaryBtn:hover,
+.accentBtn:hover,
+.secondaryBtn:hover {
+  transform: translateY(-1px);
 }
 
 .primaryBtn {
@@ -928,7 +1459,7 @@
   border: 1px solid rgba(16, 37, 43, 0.18);
   background: transparent;
   color: inherit;
-  padding: 0.15rem 0.42rem;
+  padding: 0.16rem 0.46rem;
   font-size: 0.74rem;
 }
 
@@ -949,7 +1480,7 @@
 
 .leaderColumns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   gap: 1rem;
 }
 
@@ -977,7 +1508,7 @@
 .compactLabel {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.22rem;
   font-size: 0.78rem;
 }
 
@@ -1100,6 +1631,7 @@
   background: rgba(220, 38, 38, 0.14);
   color: #b91c1c;
   font-weight: 600;
+  font-size: 0.8rem;
 }
 
 .mutedSmall {
@@ -1137,6 +1669,9 @@
 
 @media print {
   .topActions,
+  .scheduleDeck,
+  .dayStreamRail,
+  .dayPreviewPanel,
   .sidebar,
   .inspector,
   .leaderStudio {
@@ -1144,5 +1679,9 @@
   }
   .shell {
     grid-template-columns: 1fr !important;
+  }
+  .timeGridWrap {
+    max-height: none !important;
+    overflow: visible !important;
   }
 }
