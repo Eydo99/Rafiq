@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBrowserSession } from "../../auth/useBrowserSession";
+import { useProjectEventRevision } from "../hooks/useProjectEvents";
 import {
   getAssignees,
   getTasks,
@@ -189,6 +190,15 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
   >({ open: false });
   const [deletingTask, setDeletingTask] = useState<ProjectTask | null>(null);
 
+  const tasksEventRevision = useProjectEventRevision(
+    "TASKS_CHANGED",
+    projectId,
+  );
+  const projectEventRevision = useProjectEventRevision(
+    "PROJECT_CHANGED",
+    projectId,
+  );
+
   const syncTasksInBackground = useCallback(async () => {
     if (!projectId) return;
     try {
@@ -198,6 +208,26 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
       // Keep current optimistic/reconciled local state on background refresh failure
     }
   }, [projectId]);
+
+  const syncAssigneesInBackground = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const freshAssignees = await getAssignees(projectId);
+      setAssignees(freshAssignees);
+    } catch {
+      // Keep current assignees state on background refresh failure
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (tasksEventRevision === 0) return;
+    void syncTasksInBackground();
+  }, [tasksEventRevision, syncTasksInBackground]);
+
+  useEffect(() => {
+    if (projectEventRevision === 0) return;
+    void syncAssigneesInBackground();
+  }, [projectEventRevision, syncAssigneesInBackground]);
 
   const loadData = useCallback(async () => {
     if (!projectId) {
@@ -290,13 +320,11 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
         : prev.map((item) => (item.id === savedTask.id ? savedTask : item)),
     );
     setTaskModalState({ open: false });
-    void syncTasksInBackground();
   };
 
   const handleTaskDeleted = (taskId: string) => {
     setTasks((prev) => prev.filter((item) => item.id !== taskId));
     setDeletingTask(null);
-    void syncTasksInBackground();
   };
 
   const handleClearFilters = () => {

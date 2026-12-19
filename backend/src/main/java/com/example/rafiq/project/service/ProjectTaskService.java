@@ -10,6 +10,7 @@ import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.entity.ProjectTask;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectTaskStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository;
 import java.time.Instant;
@@ -28,18 +29,21 @@ public class ProjectTaskService {
     private final ProjectMemberRepository projectMemberRepository;
     private final ApplicationUserRepository applicationUserRepository;
     private final ProjectTaskCacheService projectTaskCacheService;
+    private final ProjectEvents projectEvents;
 
     public ProjectTaskService(
             ProjectAccessService projectAccessService,
             ProjectTaskRepository projectTaskRepository,
             ProjectMemberRepository projectMemberRepository,
             ApplicationUserRepository applicationUserRepository,
-            ProjectTaskCacheService projectTaskCacheService) {
+            ProjectTaskCacheService projectTaskCacheService,
+            ProjectEvents projectEvents) {
         this.projectAccessService = projectAccessService;
         this.projectTaskRepository = projectTaskRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.applicationUserRepository = applicationUserRepository;
         this.projectTaskCacheService = projectTaskCacheService;
+        this.projectEvents = projectEvents;
     }
 
     public List<ProjectTaskResponse> listTasks(
@@ -83,6 +87,7 @@ public class ProjectTaskService {
 
         ProjectTask saved = projectTaskRepository.save(task);
         projectTaskCacheService.evictProjectTasks(projectId);
+        projectEvents.tasksChanged(projectId, currentUserId);
         return toResponse(saved);
     }
 
@@ -133,6 +138,7 @@ public class ProjectTaskService {
         task.setUpdatedAt(Instant.now());
         ProjectTask saved = projectTaskRepository.save(task);
         projectTaskCacheService.evictProjectTasks(projectId);
+        projectEvents.tasksChanged(projectId, currentUserId);
         return toResponse(saved);
     }
 
@@ -151,6 +157,7 @@ public class ProjectTaskService {
 
         projectTaskRepository.delete(task);
         projectTaskCacheService.evictProjectTasks(projectId);
+        projectEvents.tasksChanged(projectId, currentUserId);
     }
 
     private void validateAcceptedAssignee(UUID projectId, UUID assigneeId) {

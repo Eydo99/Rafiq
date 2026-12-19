@@ -16,7 +16,8 @@ public class ProjectEvents {
 
   public enum Type {
     INVITATIONS_CHANGED,
-    PROJECT_CHANGED
+    PROJECT_CHANGED,
+    TASKS_CHANGED
   }
 
   public record Notice(Type type, UUID projectId) {}
@@ -56,6 +57,18 @@ public class ProjectEvents {
     }
     if (affectedUserId != null) recipients.add(affectedUserId);
     publish(recipients, new Notice(Type.PROJECT_CHANGED, projectId));
+  }
+
+  public void tasksChanged(UUID projectId, UUID actorUserId) {
+    Set<UUID> recipients = new HashSet<>();
+    for (ProjectMember member :
+        members.findByIdProjectIdAndStatus(projectId, ProjectMemberStatus.ACCEPTED)) {
+      UUID memberUserId = member.getId().getUserId();
+      if (actorUserId == null || !actorUserId.equals(memberUserId)) {
+        recipients.add(memberUserId);
+      }
+    }
+    publish(recipients, new Notice(Type.TASKS_CHANGED, projectId));
   }
 
   public void projectDeleted(UUID projectId) {

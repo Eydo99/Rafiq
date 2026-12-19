@@ -21,6 +21,7 @@ import com.example.rafiq.project.entity.ProjectTask;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectTaskStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
 import com.example.rafiq.project.repository.ProjectTaskRepository;
 import java.time.Instant;
@@ -50,6 +51,7 @@ class ProjectTaskServiceTest {
     @Mock private ProjectMemberRepository projectMemberRepository;
     @Mock private ApplicationUserRepository applicationUserRepository;
     @Mock private ProjectTaskCacheService projectTaskCacheService;
+    @Mock private ProjectEvents projectEvents;
 
     private ProjectTaskService service;
 
@@ -61,7 +63,8 @@ class ProjectTaskServiceTest {
                         projectTaskRepository,
                         projectMemberRepository,
                         applicationUserRepository,
-                        projectTaskCacheService);
+                        projectTaskCacheService,
+                        projectEvents);
     }
 
     // --- Access control & fail-fast ---
@@ -109,7 +112,7 @@ class ProjectTaskServiceTest {
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        verifyNoInteractions(projectTaskRepository, projectTaskCacheService);
+        verifyNoInteractions(projectTaskRepository, projectTaskCacheService, projectEvents);
     }
 
     @Test
@@ -171,6 +174,7 @@ class ProjectTaskServiceTest {
         assertThat(res.assigneeUsername()).isNull();
         assertThat(res.createdBy()).isEqualTo(USER_ID);
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     @Test
@@ -192,6 +196,7 @@ class ProjectTaskServiceTest {
         assertThat(res.assigneeId()).isEqualTo(ASSIGNEE_ID);
         assertThat(res.assigneeUsername()).isEqualTo("ahmed");
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     @Test
@@ -226,6 +231,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).save(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     // --- Update task ---
@@ -251,6 +257,7 @@ class ProjectTaskServiceTest {
         assertThat(res.assigneeId()).isEqualTo(ASSIGNEE_ID);
         assertThat(res.dueDate()).isEqualTo(due);
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     @Test
@@ -307,6 +314,7 @@ class ProjectTaskServiceTest {
         assertThat(res.assigneeId()).isNull();
         assertThat(res.dueDate()).isNull();
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     @Test
@@ -328,6 +336,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).save(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     @Test
@@ -361,6 +370,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).save(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     @Test
@@ -380,6 +390,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).save(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     @Test
@@ -402,6 +413,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).save(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     @Test
@@ -429,6 +441,7 @@ class ProjectTaskServiceTest {
         assertThat(response.dueDate()).isEqualTo(overdueDate);
         verify(projectTaskRepository).save(existing);
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     // --- Delete task ---
@@ -442,6 +455,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository).delete(existing);
         verify(projectTaskCacheService).evictProjectTasks(PROJECT_ID);
+        verify(projectEvents).tasksChanged(PROJECT_ID, USER_ID);
     }
 
     @Test
@@ -461,6 +475,7 @@ class ProjectTaskServiceTest {
 
         verify(projectTaskRepository, never()).delete(any());
         verify(projectTaskCacheService, never()).evictProjectTasks(any());
+        verifyNoInteractions(projectEvents);
     }
 
     // --- Helpers ---
