@@ -1,8 +1,11 @@
 package com.example.rafiq.auth.config;
 
+import com.example.rafiq.config.ProductionFrontendConfig;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -43,7 +46,10 @@ public class SecurityConfig {
   // SecurityFilterChain runs before the request reaches a controller.
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
+      HttpSecurity http,
+      SecurityContextRepository securityContextRepository,
+      Environment environment)
+      throws Exception {
     return http
 
         /*
@@ -52,27 +58,46 @@ public class SecurityConfig {
         - Every other request requires authentication.
          */
         .authorizeHttpRequests(
-            authorize ->
+            authorize -> {
+              if (environment.acceptsProfiles(Profiles.of("prod"))) {
                 authorize
+                    .requestMatchers(HttpMethod.GET, ProductionFrontendConfig.PAGE_PATHS)
+                    .permitAll()
                     .requestMatchers(
                         HttpMethod.GET,
-                        "/api/auth/csrf",
-                        "/api/auth/signup/google",
-                        "/api/v1/planner/ics/*")
-                    .permitAll()
-                    .requestMatchers(
-                        HttpMethod.POST,
-                        "/api/auth/signup",
-                        "/api/auth/signup/resend",
-                        "/api/auth/signup/verify",
-                        "/api/auth/login",
-                        "/api/auth/login/mfa/verify",
-                        "/api/auth/login/mfa/enrollment/start",
-                        "/api/auth/login/mfa/enrollment/start/google",
-                        "/api/auth/login/mfa/enrollment/confirm")
-                    .permitAll()
-                    .anyRequest()
-                    .authenticated())
+                        "/index.html",
+                        "/static/**",
+                        "/brand/**",
+                        "/favicon.ico",
+                        "/logo192.png",
+                        "/logo512.png",
+                        "/manifest.json",
+                        "/pdf.worker.min.js",
+                        "/rafiq-mark-dark.png",
+                        "/robots.txt")
+                    .permitAll();
+              }
+              authorize
+                  .requestMatchers(
+                      HttpMethod.GET,
+                      "/api/auth/csrf",
+                      "/api/auth/signup/google",
+                      "/api/v1/planner/ics/*")
+                  .permitAll()
+                  .requestMatchers(
+                      HttpMethod.POST,
+                      "/api/auth/signup",
+                      "/api/auth/signup/resend",
+                      "/api/auth/signup/verify",
+                      "/api/auth/login",
+                      "/api/auth/login/mfa/verify",
+                      "/api/auth/login/mfa/enrollment/start",
+                      "/api/auth/login/mfa/enrollment/start/google",
+                      "/api/auth/login/mfa/enrollment/confirm")
+                  .permitAll()
+                  .anyRequest()
+                  .authenticated();
+            })
 
         /*
         This keeps Spring Security’s default CSRF protection enabled. CSRF protection requires a valid token
