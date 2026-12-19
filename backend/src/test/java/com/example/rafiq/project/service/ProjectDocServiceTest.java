@@ -8,6 +8,7 @@ import com.example.rafiq.auth.persistence.repository.ApplicationUserRepository;
 import com.example.rafiq.project.entity.ProjectDoc;
 import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.enums.ProjectMemberRole;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.storage.ProjectDocStorage;
 import java.nio.file.Files;
@@ -36,13 +37,14 @@ class ProjectDocServiceTest {
   @Mock ProjectDocRepository documents;
   @Mock ProjectAccessService access;
   @Mock ApplicationUserRepository users;
+  @Mock ProjectEvents events;
   private ProjectDocStorage storage;
   private ProjectDocService service;
 
   @BeforeEach
   void setUp() {
     storage = new ProjectDocStorage(directory.toString());
-    service = new ProjectDocService(documents, access, storage, users, 16);
+    service = new ProjectDocService(documents, access, storage, users, events, 16);
   }
 
   @AfterEach
@@ -63,7 +65,8 @@ class ProjectDocServiceTest {
 
   private void assertBadUpload(MockMultipartFile file) {
     assertThatThrownBy(() -> service.upload(projectId, uploader, null, null, file))
-        .isInstanceOfSatisfying(ResponseStatusException.class,
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
             ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     verifyNoInteractions(documents);
   }
@@ -73,10 +76,12 @@ class ProjectDocServiceTest {
     ProjectDoc doc = document();
     when(documents.findByIdAndProjectId(docId, projectId)).thenReturn(Optional.of(doc));
     assertThatThrownBy(() -> service.download(projectId, docId, other))
-        .isInstanceOfSatisfying(ResponseStatusException.class,
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
             ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     Files.write(directory.resolve("file.pdf"), new byte[] {1});
-    assertThat(service.download(projectId, docId, other).path()).isEqualTo(directory.resolve("file.pdf"));
+    assertThat(service.download(projectId, docId, other).path())
+        .isEqualTo(directory.resolve("file.pdf"));
   }
 
   @Test
@@ -106,9 +111,11 @@ class ProjectDocServiceTest {
   void regularMemberCannotDeleteAnotherMembersDocument() {
     when(documents.findByIdAndProjectId(docId, projectId)).thenReturn(Optional.of(document()));
     doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
-        .when(access).requireOwner(projectId, other);
+        .when(access)
+        .requireOwner(projectId, other);
     assertThatThrownBy(() -> service.delete(projectId, docId, other))
-        .isInstanceOfSatisfying(ResponseStatusException.class,
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
             ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     verify(documents, never()).delete(any());
   }

@@ -14,6 +14,7 @@ import { ProjectHeader } from "../components/ProjectHeader";
 import type { ProjectAction, ProjectTab } from "../components/ProjectHeader";
 import { ProjectWorkspaceDialog } from "../components/ProjectWorkspaceDialog";
 import { ProjectDocsTab } from "../docs/ProjectDocsTab";
+import { useProjectEventRevision } from "../hooks/useProjectEvents";
 import { projectsApi } from "../services/projectsApi";
 import type {
   ProjectDetail,
@@ -51,6 +52,7 @@ function ProjectWorkspace({
   const [project, setProject] = useState<ProjectDetail>();
   const [loadError, setLoadError] = useState<number>();
   const [reload, setReload] = useState(0);
+  const liveRevision = useProjectEventRevision("PROJECT_CHANGED", projectId);
   const [dialog, setDialog] = useState<ProjectAction>();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<number>();
@@ -62,17 +64,25 @@ function ProjectWorkspace({
     let current = true;
     void projectsApi.detail(projectId).then(
       (detail) => {
-        if (current) setProject(detail);
+        if (current) {
+          setProject(detail);
+          setLoadError(undefined);
+        }
       },
       (error: unknown) => {
-        if (current)
-          setLoadError(error instanceof ApiNetworkError ? error.statusCode : 0);
+        if (!current) return;
+        const status = error instanceof ApiNetworkError ? error.statusCode : 0;
+        setLoadError(status);
+        if (status === 401 || status === 403 || status === 404) {
+          setProject(undefined);
+          setDialog(undefined);
+        }
       },
     );
     return () => {
       current = false;
     };
-  }, [projectId, reload]);
+  }, [projectId, reload, liveRevision]);
 
   function changeDialog(action?: ProjectAction) {
     setFailure(undefined);

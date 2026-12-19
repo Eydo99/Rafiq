@@ -16,6 +16,7 @@ import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.exception.ProjectServiceException;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.repository.ProjectDocRepository.DocCount;
@@ -44,6 +45,7 @@ public class ProjectService {
   private final ProjectMemberRepository memberRepo;
   private final ProjectAccessService accessService;
   private final ProjectDocStorage docStorage;
+  private final ProjectEvents events;
 
   public ProjectService(
       ProjectRepository projects,
@@ -51,13 +53,15 @@ public class ProjectService {
       ProjectDocRepository docs,
       ProjectMemberRepository members,
       ProjectAccessService accessService,
-      ProjectDocStorage docStorage) {
+      ProjectDocStorage docStorage,
+      ProjectEvents events) {
     this.projectRepo = projects;
     this.taskRepo = taskRepo;
     this.docRepo = docs;
     this.memberRepo = members;
     this.accessService = accessService;
     this.docStorage = docStorage;
+    this.events = events;
   }
 
   // get the project details
@@ -105,6 +109,11 @@ public class ProjectService {
     // change the due date if required
     if (request.hasDueDate()) project.setDueDate(request.dueDate());
 
+    events.projectChanged(projectId);
+    if (request.title() != null || request.hasCourseId()) {
+      events.pendingInvitationsChanged(projectId);
+    }
+
     // return the new details
     return detail(project, ProjectMemberRole.OWNER);
   }
@@ -125,6 +134,8 @@ public class ProjectService {
         .filter(Objects::nonNull)
         .filter(path -> !path.isBlank())
         .forEach(docStorage::deleteAfterCommit);
+
+    events.projectDeleted(projectId);
 
     // delete the project itself
     projectRepo.delete(project);
@@ -195,6 +206,7 @@ public class ProjectService {
 
     // save the owner in the database
     memberRepo.save(owner);
+    events.projectChanged(savedProject.getId(), creatorId);
 
     // return the created object
     return savedProject;

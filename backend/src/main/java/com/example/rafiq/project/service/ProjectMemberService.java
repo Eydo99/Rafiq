@@ -8,6 +8,7 @@ import com.example.rafiq.project.dto.ProjectMemberInvitation;
 import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.exception.InvitationException;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
 import com.example.rafiq.project.repository.ProjectRepository;
@@ -26,16 +27,19 @@ public class ProjectMemberService {
   private final ApplicationUserRepository userRepo;
   private final ProjectMemberRepository memberRepo;
   private final ProjectRepository projectRepo;
+  private final ProjectEvents events;
 
   public ProjectMemberService(
       ProjectAccessService access,
       ApplicationUserRepository users,
       ProjectMemberRepository members,
-      ProjectRepository projects) {
+      ProjectRepository projects,
+      ProjectEvents events) {
     this.accessService = access;
     this.userRepo = users;
     this.memberRepo = members;
     this.projectRepo = projects;
+    this.events = events;
   }
 
   @Transactional
@@ -81,6 +85,12 @@ public class ProjectMemberService {
 
     // remove the member from the project
     memberRepo.delete(target);
+    if (target.getStatus() == ProjectMemberStatus.PENDING) {
+      events.invitationsChanged(targetUserId);
+      events.projectChanged(projectId);
+    } else {
+      events.projectChanged(projectId, targetUserId);
+    }
   }
 
   // get all pending invitations for a user
@@ -101,11 +111,15 @@ public class ProjectMemberService {
   @Transactional
   public void acceptInvitation(UUID projectId, UUID userId) {
     requireUpdatedInvitation(memberRepo.acceptPendingInvitation(projectId, userId, Instant.now()));
+    events.invitationsChanged(userId);
+    events.projectChanged(projectId);
   }
 
   @Transactional
   public void declineInvitation(UUID projectId, UUID userId) {
     requireUpdatedInvitation(memberRepo.declinePendingInvitation(projectId, userId));
+    events.invitationsChanged(userId);
+    events.projectChanged(projectId);
   }
 
   private static void requireUpdatedInvitation(int changedRows) {
@@ -157,6 +171,8 @@ public class ProjectMemberService {
 
     // get the  invitee membership
     ProjectMember invitation = membership.orElseThrow();
+    events.invitationsChanged(inviteeId);
+    events.projectChanged(projectId);
 
     return new ProjectMemberInvitation(
         projectId,

@@ -12,6 +12,7 @@ import com.example.rafiq.project.entity.ProjectMember;
 import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.exception.InvitationException;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
 import com.example.rafiq.project.repository.ProjectRepository;
@@ -25,11 +26,14 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.web.server.ResponseStatusException;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ProjectMemberService.class, ProjectAccessService.class})
+@Import({ProjectMemberService.class, ProjectAccessService.class, ProjectEvents.class})
+@RecordApplicationEvents
 class ProjectMemberServiceTest {
 
   @Autowired private ProjectMemberService service;
@@ -37,6 +41,7 @@ class ProjectMemberServiceTest {
   @Autowired private ProjectRepository projects;
   @Autowired private ProjectMemberRepository members;
   @Autowired private EntityManager entityManager;
+  @Autowired private ApplicationEvents applicationEvents;
 
   private UUID ownerId;
   private UUID inviteeId;
@@ -48,6 +53,23 @@ class ProjectMemberServiceTest {
     inviteeId = createUser("invite_test_recipient");
     projectId = projects.save(new Project("Invitations test", null, null, null, ownerId)).getId();
     addMembership(ownerId, ProjectMemberRole.OWNER, ProjectMemberStatus.ACCEPTED);
+  }
+
+  @Test
+  void sendingAndCancelingAnInviteRefreshesOnlyTheInviteesInvitationList() {
+    inviteRecipient(ProjectMemberRole.MEMBER);
+    service.removeMember(projectId, ownerId, inviteeId);
+
+    assertThat(
+            applicationEvents.stream(ProjectEvents.Delivery.class)
+                .filter(event -> event.notice().type() == ProjectEvents.Type.INVITATIONS_CHANGED)
+                .toList())
+        .hasSize(2)
+        .allSatisfy(
+            event -> {
+              assertThat(event.recipients()).containsExactly(inviteeId);
+              assertThat(event.notice().projectId()).isNull();
+            });
   }
 
   @Test

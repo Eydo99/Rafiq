@@ -13,6 +13,7 @@ import com.example.rafiq.project.entity.ProjectMemberId;
 import com.example.rafiq.project.enums.ProjectMemberRole;
 import com.example.rafiq.project.enums.ProjectMemberStatus;
 import com.example.rafiq.project.enums.ProjectStatus;
+import com.example.rafiq.project.event.ProjectEvents;
 import com.example.rafiq.project.repository.ProjectDocRepository;
 import com.example.rafiq.project.repository.ProjectMemberRepository;
 import com.example.rafiq.project.repository.ProjectRepository;
@@ -33,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ProjectService.class, ProjectAccessService.class})
+@Import({ProjectService.class, ProjectAccessService.class, ProjectEvents.class})
 class ProjectDetailsIntegrationTest {
 
   @Autowired private ProjectService service;
