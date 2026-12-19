@@ -89,7 +89,10 @@ function AppRoutes() {
                 locale={landing.locale}
                 title={landing.locale === "ar" ? "المشاريع" : "Projects"}
               >
-                <ProjectWorkspacePage />
+                <ProjectWorkspacePage
+                  locale={landing.locale}
+                  userId={account?.userId}
+                />
               </WorkspaceGate>
             }
           />
